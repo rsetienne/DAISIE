@@ -221,6 +221,7 @@ DAISIE_DE_DD_logpEC <- function(brts,
   # each branching time
   k <- S
   t_prev <- 0
+  log_scale <- 0
   for (idx in seq_along(ti)) {
     system1 <- DAISIE_DE_DD_system("interval2_EC", k, rates, n_cap)
     y <- DAISIE_DE_DD_state(system1, values)
@@ -239,6 +240,13 @@ DAISIE_DE_DD_logpEC <- function(brts,
       # (k = 0 lineages before it), which leaves the two observed lineages
       values$DM2 <- rates$clado(n_A + 1) * DA3
     }
+    # rescale so that the values do not become too small for the solver;
+    # the scale factor is added back to the loglikelihood at the end
+    scale <- sum(unlist(values))
+    if (scale > 0) {
+      values <- lapply(values, function(v) v / scale)
+      log_scale <- log_scale + log(scale)
+    }
     k <- k - 1
     t_prev <- ti[idx]
   }
@@ -249,5 +257,5 @@ DAISIE_DE_DD_logpEC <- function(brts,
                                           stac = stac_stem, rates = rates,
                                           n_cap = n_cap, methode = methode,
                                           atol = abstolint, rtol = reltolint)
-  logL + DAISIE_DE_DD_sampling_term(missnumspec, S, sampling)
+  logL + log_scale + DAISIE_DE_DD_sampling_term(missnumspec, S, sampling)
 }
