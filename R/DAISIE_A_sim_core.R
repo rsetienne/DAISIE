@@ -43,12 +43,16 @@
 #' @param pars A \code{DAISIE_A_pars} object.
 #' @param total_time Simulation time.
 #' @param protracted Logical, see \code{\link{DAISIE_A_sim}()}.
+#' @param sampler \code{"list"} or \code{"tree"}, see
+#'   \code{\link{DAISIE_A_sim}()}.
 #' @return List of settings used by both implementations of the core. The C++
 #'   implementation also needs the element \code{mainland_n} and accepts an
 #'   optional element \code{ages} (sampling ages, see
 #'   \code{\link{DAISIE_A_call_cpp}()}).
 #' @keywords internal
-DAISIE_A_core_cfg <- function(pars, total_time, protracted) {
+DAISIE_A_core_cfg <- function(pars, total_time, protracted,
+                              sampler = "list") {
+  sampler <- match.arg(sampler, c("list", "tree"))
   n <- pars$n_islands
   n1 <- n + 1L
   A1 <- matrix(FALSE, n1, n1)
@@ -62,7 +66,7 @@ DAISIE_A_core_cfg <- function(pars, total_time, protracted) {
        protracted = isTRUE(protracted),
        emerge = DAISIE_A_emergence_times(pars, total_time),
        submerge = DAISIE_A_submergence_times(pars, total_time),
-       total_time = total_time)
+       total_time = total_time, sampler = sampler)
 }
 
 #' Internal function of the DAISIE_A simulation: one clade (or island-wide)
@@ -79,6 +83,8 @@ DAISIE_A_core_cfg <- function(pars, total_time, protracted) {
 #' @param protracted Logical, see \code{\link{DAISIE_A_sim}()}.
 #' @param use_cpp Logical; use the C++ implementation (default) or the R
 #'   reference implementation. Both give the same result for the same seed.
+#' @param sampler \code{"list"} (default) or \code{"tree"}, see
+#'   \code{\link{DAISIE_A_sim}()}.
 #'
 #' @return A list as returned by \code{\link{DAISIE_create_island}()}
 #'   (\code{stt_table}, \code{branching_times}, \code{stac},
@@ -91,7 +97,8 @@ DAISIE_A_sim_core <- function(time,
                               mainland_n = 1,
                               pars,
                               protracted = FALSE,
-                              use_cpp = TRUE) {
+                              use_cpp = TRUE,
+                              sampler = "list") {
   testit::assert(DAISIE_A_are_pars(pars))
   if (all(pars$gam == 0)) {
     stop("Archipelago has no species and the rate of
@@ -99,10 +106,10 @@ DAISIE_A_sim_core <- function(time,
   }
   core <- if (use_cpp) {
     DAISIE_A_sim_core_cpp(time = time, mainland_n = mainland_n, pars = pars,
-                          protracted = protracted)
+                          protracted = protracted, sampler = sampler)
   } else {
     DAISIE_A_sim_core_R(time = time, mainland_n = mainland_n, pars = pars,
-                        protracted = protracted)
+                        protracted = protracted, sampler = sampler)
   }
   DAISIE_A_create_island(core = core, total_time = time,
                          mainland_n = mainland_n, pars = pars,
@@ -114,8 +121,9 @@ DAISIE_A_sim_core <- function(time,
 #' @inheritParams DAISIE_A_sim_core
 #' @return See \code{\link{DAISIE_A_sim_core_R}()}.
 #' @keywords internal
-DAISIE_A_sim_core_cpp <- function(time, mainland_n, pars, protracted) {
-  cfg <- DAISIE_A_core_cfg(pars, time, protracted)
+DAISIE_A_sim_core_cpp <- function(time, mainland_n, pars, protracted,
+                                  sampler = "list") {
+  cfg <- DAISIE_A_core_cfg(pars, time, protracted, sampler)
   cfg$mainland_n <- as.integer(mainland_n)
   DAISIE_A_call_cpp(cfg)
 }
@@ -159,22 +167,26 @@ DAISIE_A_sample_ages <- function(total_time, sample_freq) {
 #'   side, clade, and the range as 0/1 columns), \code{gen} (genealogy),
 #'   \code{stt_table}, \code{stt_islands} and \code{n_events}.
 #' @keywords internal
-DAISIE_A_sim_core_R <- function(time, mainland_n, pars, protracted) {
+DAISIE_A_sim_core_R <- function(time, mainland_n, pars, protracted,
+                                sampler = "list") {
   total_time <- time
-  cfg <- DAISIE_A_core_cfg(pars, total_time, protracted)
+  cfg <- DAISIE_A_core_cfg(pars, total_time, protracted, sampler)
+  tree <- cfg$sampler == "tree"
   n <- cfg$n
   st <- list(lin = list(),
              gen = matrix(NA_real_, nrow = 64, ncol = 8,
                           dimnames = list(NULL, .DA_GEN_COLS)),
              n_gen = 0L, n_clades = 0L, maxspecID = mainland_n,
-             mainland_n = mainland_n)
+             mainland_n = mainland_n,
+             slot = integer(0), free_slots = integer(0), next_slot = 0L)
   stt <- DAISIE_A_init_stt(total_time = total_time, n_islands = n)
   timeval <- 0
   n_events <- 0
   debug <- isTRUE(getOption("DAISIE_A.debug", FALSE))
   while (timeval < total_time) {
-    ev <- da_events(st, cfg, timeval)
-    total <- if (ev$n > 0) ev$cs[ev$n] else 0
+    ev <- if (tree) da_events_tree(st, cfg, timeval) else
+      da_events(st, cfg, timeval)
+    total <- if (length(ev$cs) > 0) ev$cs[length(ev$cs)] else 0
     if (total > 0) {
       new_time <- timeval + stats::rexp(1, total)
     } else {
@@ -199,8 +211,13 @@ DAISIE_A_sim_core_R <- function(time, mainland_n, pars, protracted) {
     timeval <- new_time
     if (timeval < total_time) {
       target <- stats::runif(1) * total
-      e <- 1L
-      while (ev$cs[e] <= target) e <- e + 1L
+      if (tree) {
+        ev <- da_select_tree(st, ev, target)
+        e <- 1L
+      } else {
+        e <- 1L
+        while (ev$cs[e] <= target) e <- e + 1L
+      }
       st <- da_apply(st, ev, e, timeval, cfg)
       if (debug) da_check_invariants(st, cfg)
       n_events <- n_events + 1
@@ -242,38 +259,60 @@ DAISIE_A_sim_core_R <- function(time, mainland_n, pars, protracted) {
 #' @keywords internal
 da_events <- function(st, cfg, timeval) {
   n <- cfg$n
-  n1 <- n + 1L
-  k <- cfg$k
   exists <- cfg$emerge <= timeval & cfg$submerge > timeval
   ni <- numeric(n)
   for (L in st$lin) ni <- ni + L$occ
   f <- pmax(0, 1 - ni / cfg$K)
+  col <- da_colonization_events(st, cfg, f, exists)
+  rate <- list(col$rate)
+  type <- list(rep(1L, length(col$rate)))
+  er <- list(col$r)
+  ea <- list(col$a)
+  eb <- list(integer(length(col$rate)))
+  for (r in seq_along(st$lin)) {
+    e <- da_lineage_entries(st$lin[[r]], cfg, exists)
+    x <- e$base
+    dd <- e$dd > 0
+    x[dd] <- e$base[dd] * f[e$dd[dd]]
+    keep <- x > 0
+    rate[[r + 1L]] <- x[keep]
+    type[[r + 1L]] <- e$type[keep]
+    er[[r + 1L]] <- rep(r, sum(keep))
+    ea[[r + 1L]] <- e$a[keep]
+    eb[[r + 1L]] <- e$b[keep]
+  }
+  rate <- unlist(rate)
+  m_ev <- length(rate)
+  cs <- numeric(m_ev)
+  acc <- 0
+  for (e in seq_len(m_ev)) {
+    acc <- acc + rate[e]
+    cs[e] <- acc
+  }
+  list(n = m_ev, cs = cs, type = unlist(type), r = unlist(er),
+       a = unlist(ea), b = unlist(eb))
+}
+
+#' Colonization events of the DAISIE_A simulation
+#'
+#' @param st State list.
+#' @param cfg Settings, see \code{\link{DAISIE_A_core_cfg}()}.
+#' @param f Diversity-dependence factors of the islands.
+#' @param exists Logical vector: which islands exist.
+#' @return List with the rates \code{rate}, mainland species \code{r} and
+#'   islands \code{a} of the colonizations with a positive rate (per mainland
+#'   species, per island).
+#' @keywords internal
+da_colonization_events <- function(st, cfg, f, exists) {
+  n <- cfg$n
+  n1 <- n + 1L
   ne_row <- integer(st$mainland_n)
   for (r in seq_along(st$lin)) {
     if (st$lin[[r]]$type == 1) ne_row[st$lin[[r]]$id] <- r
   }
-  cap <- 64L
-  rate <- numeric(cap)
-  type <- integer(cap)
-  er <- integer(cap)
-  ea <- integer(cap)
-  eb <- integer(cap)
-  m_ev <- 0L
-  add <- function(x, ty, r, a, b = 0L) {
-    m_ev <<- m_ev + 1L
-    if (m_ev > length(rate)) {
-      rate <<- c(rate, numeric(length(rate)))
-      type <<- c(type, integer(length(type)))
-      er <<- c(er, integer(length(er)))
-      ea <<- c(ea, integer(length(ea)))
-      eb <<- c(eb, integer(length(eb)))
-    }
-    rate[m_ev] <<- x
-    type[m_ev] <<- ty
-    er[m_ev] <<- r
-    ea[m_ev] <<- a
-    eb[m_ev] <<- b
-  }
+  rate <- numeric(0)
+  er <- integer(0)
+  ea <- integer(0)
   for (m in seq_len(st$mainland_n)) {
     for (i in seq_len(n)) {
       if (!exists[i] || cfg$gam[i] == 0) next
@@ -292,55 +331,230 @@ da_events <- function(st, cfg, timeval) {
           x <- 0
         }
       }
-      if (x > 0) add(x, 1L, m, i)
-    }
-  }
-  for (r in seq_along(st$lin)) {
-    L <- st$lin[[r]]
-    R <- which(L$occ == 1L)
-    for (i in R) {
-      if (cfg$mu[i] > 0) add(cfg$mu[i], 2L, r, i)
-    }
-    for (i in R) {
-      if (cfg$protracted) {
-        x <- if (L$s[i] == k - 1L) cfg$beta[i] * f[i] else cfg$beta[i]
-      } else {
-        x <- cfg$lac[i] * f[i]
-      }
-      if (x > 0) add(x, 3L, r, i)
-    }
-    for (i in R) {
-      for (j in seq_len(n)) {
-        if (j == i || cfg$D[i, j] == 0 || !exists[j]) next
-        if (L$occ[j] == 0L) {
-          x <- cfg$D[i, j] * f[j]
-        } else if (L$S[i, j] > 0 || (cfg$protracted && L$s[j] > 0L)) {
-          x <- cfg$D[i, j]
-        } else {
-          x <- 0
-        }
-        if (x > 0) add(x, 4L, r, i, j)
-      }
-    }
-    if (cfg$alpha > 0) {
-      nodes <- da_nodes(L, n)
-      for (a in nodes) {
-        for (b in nodes) {
-          if (a < b && L$S[a, b] >= 0 && L$S[a, b] < k) {
-            add(cfg$alpha, 5L, r, a, b)
-          }
-        }
+      if (x > 0) {
+        rate <- c(rate, x)
+        er <- c(er, m)
+        ea <- c(ea, i)
       }
     }
   }
-  cs <- numeric(m_ev)
+  list(rate = rate, r = er, a = ea)
+}
+
+#' Possible events of one lineage of the DAISIE_A simulation
+#'
+#' @description The events of one lineage other than colonization, in the
+#'   order of \code{\link{da_events}()}: local extinctions, within-island
+#'   speciation (or within-island steps), dispersal and divergence steps.
+#'
+#' @param L Lineage.
+#' @param cfg Settings.
+#' @param exists Logical vector: which islands exist.
+#' @return List with, per event, the rate \code{base} without the
+#'   diversity-dependence factor, the island \code{dd} whose factor
+#'   multiplies it (0: none), and \code{type}, \code{a} and \code{b} (0 if
+#'   not used) as in \code{\link{da_events}()}.
+#' @keywords internal
+da_lineage_entries <- function(L, cfg, exists) {
+  n <- cfg$n
+  k <- cfg$k
+  base <- numeric(0)
+  dd <- integer(0)
+  type <- integer(0)
+  ea <- integer(0)
+  eb <- integer(0)
+  add <- function(x, d, ty, a, b = 0L) {
+    base <<- c(base, x)
+    dd <<- c(dd, d)
+    type <<- c(type, ty)
+    ea <<- c(ea, a)
+    eb <<- c(eb, b)
+  }
+  R <- which(L$occ == 1L)
+  for (i in R) {
+    if (cfg$mu[i] > 0) add(cfg$mu[i], 0L, 2L, i)
+  }
+  for (i in R) {
+    if (cfg$protracted) {
+      if (cfg$beta[i] > 0) {
+        add(cfg$beta[i], if (L$s[i] == k - 1L) i else 0L, 3L, i)
+      }
+    } else if (cfg$lac[i] > 0) {
+      add(cfg$lac[i], i, 3L, i)
+    }
+  }
+  for (i in R) {
+    for (j in seq_len(n)) {
+      if (j == i || cfg$D[i, j] == 0 || !exists[j]) next
+      if (L$occ[j] == 0L) {
+        add(cfg$D[i, j], j, 4L, i, j)
+      } else if (L$S[i, j] > 0 || (cfg$protracted && L$s[j] > 0L)) {
+        add(cfg$D[i, j], 0L, 4L, i, j)
+      }
+    }
+  }
+  if (cfg$alpha > 0) {
+    nodes <- da_nodes(L, n)
+    for (a in nodes) {
+      for (b in nodes) {
+        if (a < b && L$S[a, b] >= 0 && L$S[a, b] < k) {
+          add(cfg$alpha, 0L, 5L, a, b)
+        }
+      }
+    }
+  }
+  list(base = base, dd = dd, type = type, a = ea, b = eb)
+}
+
+#' Events of the DAISIE_A simulation for the tree sampler
+#'
+#' @description The colonizations as in \code{\link{da_events}()}, and the
+#'   events of the lineages summed in sum trees: one tree for the events
+#'   without a diversity-dependence factor and one per island for the events
+#'   multiplied by that island's factor. The leaves are the slots of the
+#'   lineages (\code{st$slot}); each internal node is the sum of its two
+#'   children. The C++ implementation updates the same trees when lineages
+#'   change; because every node is the sum of its children, the values are
+#'   the same.
+#'
+#' @inheritParams da_events
+#' @return List with the cumulative rates \code{cs} (the colonizations, then
+#'   the components: no factor, island 1, ..., island n), the number of
+#'   colonizations \code{nc}, the colonizations \code{col}, the trees
+#'   \code{trees} (component 0 first), their number of leaves \code{cap},
+#'   the events of the lineages \code{ent} (see
+#'   \code{\link{da_lineage_entries}()}) and the factors \code{f}.
+#' @keywords internal
+da_events_tree <- function(st, cfg, timeval) {
+  n <- cfg$n
+  exists <- cfg$emerge <= timeval & cfg$submerge > timeval
+  ni <- numeric(n)
+  for (L in st$lin) ni <- ni + L$occ
+  f <- pmax(0, 1 - ni / cfg$K)
+  col <- da_colonization_events(st, cfg, f, exists)
+  ent <- lapply(st$lin, da_lineage_entries, cfg = cfg, exists = exists)
+  n_slots <- if (length(st$slot) > 0) max(st$slot) + 1L else 1L
+  cap <- 1L
+  while (cap < n_slots) cap <- 2L * cap
+  trees <- vector("list", n + 1L)
+  for (comp in 0:n) {
+    leaves <- numeric(cap)
+    for (r in seq_along(st$lin)) {
+      e <- ent[[r]]
+      acc <- 0
+      for (q in which(e$dd == comp)) acc <- acc + e$base[q]
+      leaves[st$slot[r] + 1L] <- acc
+    }
+    trees[[comp + 1L]] <- da_sum_tree(leaves)
+  }
+  nc <- length(col$rate)
+  cs <- numeric(nc + n + 1L)
   acc <- 0
-  for (e in seq_len(m_ev)) {
-    acc <- acc + rate[e]
+  for (e in seq_len(nc)) {
+    acc <- acc + col$rate[e]
     cs[e] <- acc
   }
-  list(n = m_ev, cs = cs, type = type[seq_len(m_ev)], r = er[seq_len(m_ev)],
-       a = ea[seq_len(m_ev)], b = eb[seq_len(m_ev)])
+  acc <- acc + trees[[1]][1]
+  cs[nc + 1L] <- acc
+  for (j in seq_len(n)) {
+    x <- f[j] * trees[[j + 1L]][1]
+    acc <- acc + x
+    cs[nc + 1L + j] <- acc
+  }
+  list(cs = cs, nc = nc, col = col, trees = trees, cap = cap, ent = ent,
+       f = f)
+}
+
+#' Sum tree over leaves
+#'
+#' @param leaves Numeric vector; its length is a power of 2.
+#' @return Vector of length \code{2 * length(leaves) - 1}: node \code{q} has
+#'   children \code{2 q} and \code{2 q + 1}, the leaves are at
+#'   \code{length(leaves) + 0, 1, ...}, and node 1 is the root (the total).
+#' @keywords internal
+da_sum_tree <- function(leaves) {
+  cap <- length(leaves)
+  tree <- c(numeric(cap - 1L), leaves)
+  lo <- cap %/% 2L
+  while (lo >= 1L) {
+    idx <- lo:(2L * lo - 1L)
+    tree[idx] <- tree[2L * idx] + tree[2L * idx + 1L]
+    lo <- lo %/% 2L
+  }
+  tree
+}
+
+#' Select the event of the tree sampler
+#'
+#' @param st State list.
+#' @param ev Output of \code{\link{da_events_tree}()}.
+#' @param target Uniform random number times the total rate.
+#' @return The event, as a list with \code{type}, \code{r}, \code{a} and
+#'   \code{b} (one element each, see \code{\link{da_events}()}).
+#' @keywords internal
+da_select_tree <- function(st, ev, target) {
+  e <- 1L
+  while (ev$cs[e] <= target) e <- e + 1L
+  if (e <= ev$nc) {
+    return(list(type = 1L, r = ev$col$r[e], a = ev$col$a[e], b = 0L))
+  }
+  comp <- e - ev$nc - 1L
+  v <- target - (if (e > 1L) ev$cs[e - 1L] else 0)
+  if (comp > 0L) v <- v / ev$f[comp]
+  tree <- ev$trees[[comp + 1L]]
+  node <- 1L
+  while (node < ev$cap) {
+    left <- tree[2L * node]
+    right <- tree[2L * node + 1L]
+    if (v < left || right == 0) {
+      node <- 2L * node
+    } else {
+      v <- v - left
+      node <- 2L * node + 1L
+    }
+  }
+  r <- which(st$slot == node - ev$cap)
+  ent <- ev$ent[[r]]
+  acc <- 0
+  chosen <- 0L
+  for (q in which(ent$dd == comp)) {
+    chosen <- q
+    acc <- acc + ent$base[q]
+    if (v < acc) break
+  }
+  list(type = ent$type[chosen], r = r, a = ent$a[chosen], b = ent$b[chosen])
+}
+
+#' Add a lineage to the state of the DAISIE_A simulation
+#'
+#' @param st State list.
+#' @param L Lineage.
+#' @return Updated state list; the lineage takes the lowest free slot.
+#' @keywords internal
+da_push <- function(st, L) {
+  st$lin[[length(st$lin) + 1L]] <- L
+  if (length(st$free_slots) > 0) {
+    s <- st$free_slots[1]
+    st$free_slots <- st$free_slots[-1]
+  } else {
+    s <- st$next_slot
+    st$next_slot <- st$next_slot + 1L
+  }
+  st$slot <- c(st$slot, s)
+  st
+}
+
+#' Remove a lineage from the state of the DAISIE_A simulation
+#'
+#' @param st State list.
+#' @param r Lineage.
+#' @return Updated state list; the slot of the lineage becomes free.
+#' @keywords internal
+da_erase <- function(st, r) {
+  st$free_slots <- sort(c(st$free_slots, st$slot[r]))
+  st$slot <- st$slot[-r]
+  st$lin[[r]] <- NULL
+  st
 }
 
 #' Make a sampled event of the DAISIE_A simulation happen
@@ -386,7 +600,7 @@ da_apply <- function(st, ev, e, t, cfg) {
       L$S[i, n1] <- 0
       L$S[n1, i] <- 0
       if (r == 0L) {
-        st$lin[[length(st$lin) + 1L]] <- L
+        st <- da_push(st, L)
       } else {
         st$lin[[r]] <- L
         st <- da_clade_singleton(st, old$clade)
@@ -413,7 +627,7 @@ da_apply <- function(st, ev, e, t, cfg) {
       st <- da_add_node(st, parent = L$node, time = t, kind = 3,
                         side = L$side, clade = L$clade, species = L$id,
                         time_split = t)
-      st$lin[[r]] <- NULL
+      st <- da_erase(st, r)
       st <- da_clade_singleton(st, L$clade)
     } else {
       st$lin[[r]] <- da_remove_island(L, a, cfg)
@@ -466,7 +680,7 @@ da_within_speciation <- function(st, r, i, t, cfg) {
     # as in DAISIE: two new endemic species replace the parent
     st <- da_two_new_species(st, L, i, v)
     st$lin[[r]] <- st$new_a
-    st$lin[[length(st$lin) + 1L]] <- st$new_b
+    st <- da_push(st, st$new_b)
   } else {
     # budding: the parent keeps its identity and range, one new endemic
     # species appears on this island
@@ -478,7 +692,7 @@ da_within_speciation <- function(st, r, i, t, cfg) {
                         type = 3, ana = 0, node = v, side = 2,
                         clade = L$clade, n = cfg$n)
     B$occ[i] <- 1L
-    st$lin[[length(st$lin) + 1L]] <- B
+    st <- da_push(st, B)
   }
   st$new_a <- NULL
   st$new_b <- NULL
@@ -510,7 +724,7 @@ da_within_step <- function(st, r, i, t, cfg) {
                       time_split = t)
     st <- da_two_new_species(st, L, i, st$n_gen)
     st$lin[[r]] <- st$new_a
-    st$lin[[length(st$lin) + 1L]] <- st$new_b
+    st <- da_push(st, st$new_b)
   } else {
     t_start <- max(L$stau[i], st$gen[L$node, "time"])
     st <- da_add_node(st, parent = L$node, time = t_start, kind = 2,
@@ -523,8 +737,8 @@ da_within_step <- function(st, r, i, t, cfg) {
     L$node <- v1
     L$side <- 1
     st$lin[[r]] <- da_remove_island(L, i, cfg)
-    st$lin[[length(st$lin) + 1L]] <- st$new_a
-    st$lin[[length(st$lin) + 1L]] <- st$new_b
+    st <- da_push(st, st$new_a)
+    st <- da_push(st, st$new_b)
     st <- da_check_split(st, r, t, cfg)
   }
   st$new_a <- NULL
@@ -573,7 +787,7 @@ da_submerge <- function(st, i, t, cfg) {
       st <- da_add_node(st, parent = L$node, time = t, kind = 3,
                         side = L$side, clade = L$clade, species = L$id,
                         time_split = t)
-      st$lin[[r]] <- NULL
+      st <- da_erase(st, r)
       st <- da_clade_singleton(st, L$clade)
       next
     }
@@ -975,7 +1189,7 @@ da_peel <- function(st, r, ord, n_peel, extra, t, cfg) {
     L$node <- v
     L$side <- 1
     st$lin[[r]] <- L
-    st$lin[[length(st$lin) + 1L]] <- B
+    st <- da_push(st, B)
   }
   st
 }
@@ -1185,5 +1399,13 @@ da_check_invariants <- function(st, cfg) {
     }
   }
   if (any(duplicated(ne))) stop("two non-endemic lineages of one mainland species")
+  if (!is.null(st$slot)) {
+    used <- st$slot
+    if (length(used) != length(st$lin) || any(duplicated(used)) ||
+        any(used %in% st$free_slots) || any(used >= st$next_slot) ||
+        !setequal(c(used, st$free_slots), seq_len(st$next_slot) - 1L)) {
+      stop("inconsistent slots")
+    }
+  }
   invisible(TRUE)
 }

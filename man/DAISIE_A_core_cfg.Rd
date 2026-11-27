@@ -4,7 +4,7 @@
 \alias{DAISIE_A_core_cfg}
 \title{Settings of the DAISIE_A simulation core}
 \usage{
-DAISIE_A_core_cfg(pars, total_time, protracted)
+DAISIE_A_core_cfg(pars, total_time, protracted, sampler = "list")
 }
 \arguments{
 \item{pars}{A \code{DAISIE_A_pars} object.}
@@ -12,6 +12,9 @@ DAISIE_A_core_cfg(pars, total_time, protracted)
 \item{total_time}{Simulation time.}
 
 \item{protracted}{Logical, see \code{\link{DAISIE_A_sim}()}.}
+
+\item{sampler}{\code{"list"} or \code{"tree"}, see
+\code{\link{DAISIE_A_sim}()}.}
 }
 \value{
 List of settings used by both implementations of the core. The C++

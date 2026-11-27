@@ -1,6 +1,7 @@
 # Independent check of the simulation: the distribution of the final state of
 # one mainland species, computed exactly from the master equation of the
-# model (helper-DAISIE_A_exact.R), against the frequencies in simulations.
+# model (helper-DAISIE_A_exact.R), against the frequencies in simulations
+# with both samplers.
 
 test_that("the exact chain of one island with K = 1 has 3 states", {
   # empty -> I (gam), I -> A (alpha: the mainland pair reaches k = 1),
@@ -53,21 +54,24 @@ test_that("simulated final states agree with the exact distribution", {
     p <- exact_distribution(chain, x$t)
     expect_equal(sum(p), 1, tolerance = 1e-10)
     expected <- tapply(p, vapply(chain$states, exact_summary, ""), sum)
-    cfg <- DAISIE_A_core_cfg(x$pars, x$t, protracted = FALSE)
-    cfg$mainland_n <- 1L
-    set.seed(q)
-    sims <- vapply(seq_len(n_sims), function(i) {
-      exact_sim_summary(DAISIE_A_call_cpp(cfg), x$pars$n_islands)
-    }, "")
-    # every simulated configuration is possible in the exact model
-    expect_true(all(sims %in% names(expected)))
-    observed <- table(factor(sims, levels = names(expected)))
-    e <- n_sims * expected
-    keep <- e >= 5
-    o <- c(observed[keep], sum(observed[!keep]))
-    e <- c(e[keep], sum(e[!keep]))
-    chi2 <- sum((o - e)^2 / e)
-    expect_gt(stats::pchisq(chi2, df = length(o) - 1, lower.tail = FALSE),
-              1e-3)
+    for (sampler in c("list", "tree")) {
+      cfg <- DAISIE_A_core_cfg(x$pars, x$t, protracted = FALSE,
+                               sampler = sampler)
+      cfg$mainland_n <- 1L
+      set.seed(q)
+      sims <- vapply(seq_len(n_sims), function(i) {
+        exact_sim_summary(DAISIE_A_call_cpp(cfg), x$pars$n_islands)
+      }, "")
+      # every simulated configuration is possible in the exact model
+      expect_true(all(sims %in% names(expected)))
+      observed <- table(factor(sims, levels = names(expected)))
+      e <- n_sims * expected
+      keep <- e >= 5
+      o <- c(observed[keep], sum(observed[!keep]))
+      e <- c(e[keep], sum(e[!keep]))
+      chi2 <- sum((o - e)^2 / e)
+      expect_gt(stats::pchisq(chi2, df = length(o) - 1, lower.tail = FALSE),
+                1e-3)
+    }
   }
 })

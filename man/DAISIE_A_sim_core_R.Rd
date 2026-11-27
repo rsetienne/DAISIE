@@ -4,7 +4,7 @@
 \alias{DAISIE_A_sim_core_R}
 \title{R reference implementation of the DAISIE_A simulation core}
 \usage{
-DAISIE_A_sim_core_R(time, mainland_n, pars, protracted)
+DAISIE_A_sim_core_R(time, mainland_n, pars, protracted, sampler = "list")
 }
 \arguments{
 \item{time}{Simulation time (age of the oldest island).}
@@ -15,6 +15,9 @@ DAISIE_A_sim_core_R(time, mainland_n, pars, protracted)
 \code{\link{DAISIE_A_create_pars}()}.}
 
 \item{protracted}{Logical, see \code{\link{DAISIE_A_sim}()}.}
+
+\item{sampler}{\code{"list"} (default) or \code{"tree"}, see
+\code{\link{DAISIE_A_sim}()}.}
 }
 \value{
 A list with \code{spec} (one row per extant lineage: ID, mainland

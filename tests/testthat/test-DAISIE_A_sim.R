@@ -21,44 +21,80 @@ sim_pars <- function(x) {
 }
 
 test_that("the C++ and R simulations are identical for the same seed", {
-  for (x in sim_configs()) {
-    p <- sim_pars(x)
-    for (prot in c(FALSE, TRUE)) {
-      for (mn in c(1, 2)) {
-        for (s in 1:3) {
-          set.seed(s)
-          a <- DAISIE_A_sim_core_R(time = 3, mainland_n = mn, pars = p,
-                                   protracted = prot)
-          set.seed(s)
-          b <- DAISIE_A_sim_core_cpp(time = 3, mainland_n = mn, pars = p,
-                                     protracted = prot)
-          expect_identical(a$spec, b$spec)
-          expect_identical(unname(a$gen), unname(b$gen))
-          expect_identical(unname(a$stt_table), unname(b$stt_table))
-          expect_identical(unname(a$stt_islands), unname(b$stt_islands))
-          expect_equal(a$n_events, b$n_events)
+  for (sampler in c("list", "tree")) {
+    for (x in sim_configs()) {
+      p <- sim_pars(x)
+      for (prot in c(FALSE, TRUE)) {
+        for (mn in c(1, 2)) {
+          for (s in 1:3) {
+            set.seed(s)
+            a <- DAISIE_A_sim_core_R(time = 3, mainland_n = mn, pars = p,
+                                     protracted = prot, sampler = sampler)
+            set.seed(s)
+            b <- DAISIE_A_sim_core_cpp(time = 3, mainland_n = mn, pars = p,
+                                       protracted = prot, sampler = sampler)
+            expect_identical(a$spec, b$spec)
+            expect_identical(unname(a$gen), unname(b$gen))
+            expect_identical(unname(a$stt_table), unname(b$stt_table))
+            expect_identical(unname(a$stt_islands), unname(b$stt_islands))
+            expect_equal(a$n_events, b$n_events)
+          }
+        }
+      }
+    }
+    # complete simulations (the C++ core records the species-through-time
+    # tables only at the sampling times when sample_freq is finite)
+    for (x in sim_configs()[c(2, 4, 6)]) {
+      p <- sim_pars(x)
+      for (prot in c(FALSE, TRUE)) {
+        for (sf in c(25, 3, Inf)) {
+          set.seed(4)
+          a <- DAISIE_A_sim(time = 3, M = 10, pars = p, replicates = 2,
+                            sample_freq = sf, protracted = prot,
+                            verbose = FALSE, use_cpp = FALSE,
+                            sampler = sampler)
+          set.seed(4)
+          b <- DAISIE_A_sim(time = 3, M = 10, pars = p, replicates = 2,
+                            sample_freq = sf, protracted = prot,
+                            verbose = FALSE, sampler = sampler)
+          expect_identical(a, b)
         }
       }
     }
   }
-  # complete simulations (the C++ core records the species-through-time
-  # tables only at the sampling times when sample_freq is finite)
-  for (x in sim_configs()[c(2, 4, 6)]) {
-    p <- sim_pars(x)
-    for (prot in c(FALSE, TRUE)) {
-      for (sf in c(25, 3, Inf)) {
-        set.seed(4)
-        a <- DAISIE_A_sim(time = 3, M = 10, pars = p, replicates = 2,
-                          sample_freq = sf, protracted = prot,
-                          verbose = FALSE, use_cpp = FALSE)
-        set.seed(4)
-        b <- DAISIE_A_sim(time = 3, M = 10, pars = p, replicates = 2,
-                          sample_freq = sf, protracted = prot,
-                          verbose = FALSE)
-        expect_identical(a, b)
-      }
+})
+
+test_that("the tree sampler agrees in R and C++ for larger clades", {
+  skip_on_cran()
+  cases <- list(
+    list(t = 6, prot = FALSE, pars = DAISIE_A_create_pars(
+      n_islands = 4, lac = 1, mu = 0.3, K = 40, gam = 0.3, alpha = 0.5,
+      k = 2, disp = 0.4)),
+    list(t = 5, prot = TRUE, pars = DAISIE_A_create_pars(
+      n_islands = 3, lac = 0.8, mu = 0.2, K = 40, gam = 0.3, alpha = 0.5,
+      k = 2, disp = 0.4, connectivity = "line", beta = 1.5)),
+    list(t = 5, prot = FALSE, pars = DAISIE_A_create_pars(
+      n_islands = 5, lac = 0.9, mu = 0.3, gam = c(0.4, 0, 0, 0, 0.4),
+      alpha = 0.6, k = 2, disp = 0.5, connectivity = "line",
+      island_ages = c(5, 5, 4, 3, 3), submergence_ages = c(NA, NA, 1, NA, NA)))
+  )
+  n_species <- 0
+  for (x in cases) {
+    for (s in 1:2) {
+      set.seed(s)
+      a <- DAISIE_A_sim_core_R(time = x$t, mainland_n = 1, pars = x$pars,
+                               protracted = x$prot, sampler = "tree")
+      set.seed(s)
+      b <- DAISIE_A_sim_core_cpp(time = x$t, mainland_n = 1, pars = x$pars,
+                                 protracted = x$prot, sampler = "tree")
+      expect_identical(a$spec, b$spec)
+      expect_identical(unname(a$gen), unname(b$gen))
+      expect_identical(unname(a$stt_islands), unname(b$stt_islands))
+      n_species <- max(n_species, nrow(a$spec))
     }
   }
+  # the trees had to grow and slots were reused
+  expect_gt(n_species, 32)
 })
 
 test_that("STT tables at the sampling ages equal sampled full tables", {
@@ -144,9 +180,35 @@ test_that("the state of the simulation stays consistent", {
         set.seed(s)
         expect_silent(DAISIE_A_sim_core_R(time = 3, mainland_n = 1, pars = p,
                                           protracted = prot))
+        set.seed(s)
+        expect_silent(DAISIE_A_sim_core_R(time = 3, mainland_n = 2, pars = p,
+                                          protracted = prot,
+                                          sampler = "tree"))
       }
     }
   }
+})
+
+test_that("sum trees and the selection of the tree sampler", {
+  tree <- da_sum_tree(c(3, 2, 4, 3, 1, 5, 0, 2))
+  expect_equal(tree[1:7], c(20, 12, 8, 5, 7, 6, 2))
+  expect_equal(da_sum_tree(7), 7)
+  # selection: the same event as the cumulative rates in the order of the
+  # components (here only events without a diversity-dependence factor)
+  ev <- list(cs = c(20, 20), nc = 0L, trees = list(tree, numeric(15)),
+             cap = 8L, f = 1,
+             ent = lapply(c(3, 2, 4, 3, 1, 5, 0, 2), function(x) {
+               list(base = c(x / 2, x / 2), dd = c(0L, 0L), type = c(2L, 5L),
+                    a = c(1L, 1L), b = c(0L, 2L))
+             }))
+  st <- list(slot = 0:7)
+  sel <- da_select_tree(st, ev, 13.5)
+  # lineage 6 (cumulative rates 13 to 18), its first event (13 to 15.5)
+  expect_equal(c(sel$r, sel$type), c(6, 2))
+  sel <- da_select_tree(st, ev, 16)
+  expect_equal(c(sel$r, sel$type), c(6, 5))
+  expect_error(DAISIE_A_core_cfg(sim_pars(sim_configs()[[2]]), 3, FALSE,
+                                 sampler = "heap"))
 })
 
 test_that("archipelago output is internally consistent", {

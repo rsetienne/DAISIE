@@ -9,7 +9,8 @@ DAISIE_A_sim_core(
   mainland_n = 1,
   pars,
   protracted = FALSE,
-  use_cpp = TRUE
+  use_cpp = TRUE,
+  sampler = "list"
 )
 }
 \arguments{
@@ -24,6 +25,9 @@ DAISIE_A_sim_core(
 
 \item{use_cpp}{Logical; use the C++ implementation (default) or the R
 reference implementation. Both give the same result for the same seed.}
+
+\item{sampler}{\code{"list"} (default) or \code{"tree"}, see
+\code{\link{DAISIE_A_sim}()}.}
 }
 \value{
 A list as returned by \code{\link{DAISIE_create_island}()}

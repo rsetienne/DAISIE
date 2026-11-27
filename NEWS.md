@@ -54,7 +54,8 @@ simulates the model in C++ (`use_cpp = FALSE` runs the R reference
 implementation, which gives identical output for the same seed);
 `protracted = TRUE` adds protracted within-island speciation and dates nodes
 at the start of divergence. With one island and `k = 1` the model is DAISIE
-with anagenesis rate `alpha`. `DAISIE_A_plot_stt_islands()` plots
+with anagenesis rate `alpha`. `sampler = "tree"` selects the events with sum
+trees instead of a list of all events, which is faster for large clades. `DAISIE_A_plot_stt_islands()` plots
 per-island species-through-time curves. The likelihood is to follow.
 
 * DAISIE_loglik_IW() and DAISIE_ML_IW(): new argument `rhs` to save memory in

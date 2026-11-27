@@ -14,7 +14,8 @@ DAISIE_A_sim(
   plot_sims = FALSE,
   verbose = TRUE,
   protracted = FALSE,
-  use_cpp = TRUE
+  use_cpp = TRUE,
+  sampler = "list"
 )
 }
 \arguments{
@@ -58,6 +59,20 @@ in \code{nodes$age_split} and \code{colonisation_time_split}.}
 \item{use_cpp}{Logical; use the C++ implementation of the simulation
 (default) or the (slower) R reference implementation. Both give the same
 output for the same random seed.}
+
+\item{sampler}{How the next event is selected. With \code{"list"}
+(default) all possible events are listed at every step, which takes a
+time proportional to the number of lineages of the clade. With
+\code{"tree"} the events of the lineages are kept in sum trees (one for
+the events without diversity dependence and one per island), so that a
+step takes a time proportional to the logarithm of the number of
+lineages. This makes the simulation of large clades faster (in our
+tests about 2 times for clades of about 100 species and 6 times for
+10000); for small clades both take about the same time. Both
+simulate the same model, but they assign the random numbers to the
+events in a different order, so for the same seed they give different
+(equally valid) simulations. The C++ and R implementations agree for
+each sampler.}
 }
 \value{
 A list with one element per replicate. Each replicate is a list in

@@ -15,6 +15,18 @@
 // event changed (the diversity-dependence factors are applied when the full
 // list is assembled). The events, their rates and their order are the same as
 // in R, so the random numbers select the same events.
+//
+// Two ways of selecting the next event (cfg sampler):
+// * "list" (default): all possible events in one list, in the order described
+//   in da_events(), selected by their cumulative rates.
+// * "tree": the colonizations are listed; the events of the lineages are
+//   summed in sum trees over the lineages (one tree for the events without a
+//   diversity-dependence factor and one per island for the events multiplied
+//   by that island's factor), so that a lineage is found in O(log L) steps.
+//   Lineages occupy slots (the leaves of the trees): a new lineage takes the
+//   lowest free slot. The R implementation computes the same trees from
+//   scratch at every step (each node is the sum of its two children, so the
+//   values are the same) and selects the event in the same way.
 
 #include <Rcpp.h>
 #include <R_ext/Random.h>
@@ -23,7 +35,17 @@
 #include <array>
 #include <cmath>
 #include <limits>
+#include <set>
+#include <string>
 #include <vector>
+
+// a * b + c must not be fused into one instruction (with one rounding), so
+// that the results are the same as in R on all platforms
+#if defined(__clang__)
+#pragma clang fp contract(off)
+#elif defined(__GNUC__)
+#pragma GCC optimize("fp-contract=off")
+#endif
 
 namespace {
 
@@ -50,6 +72,7 @@ struct Cfg {
   // whenever the counts change
   std::vector<double> ages;
   bool split_single = false, protracted = false;
+  bool tree = false;  // sampler "tree"
   bool adj(int a, int b) const { return A1[a * n1 + b] != 0; }
   double d(int i, int j) const { return D[i * n + j]; }
 };
@@ -81,6 +104,19 @@ struct Sim {
   std::vector<char> dirty;
   std::vector<int> exists_now;  // islands that exist at the current time
   std::vector<double> ddf;      // diversity-dependence factors per island
+  // number of lineages per island, summed over the cached ranges lin_ev[r].R
+  std::vector<int> n_occ;
+  // slots of the lineages (leaves of the sum trees of the tree sampler)
+  std::vector<int> slot_of;
+  std::set<int> free_slots;
+  int next_slot = 0;
+  std::vector<int> freed;  // slots freed since the trees were last updated
+  // sum trees (tree sampler): trees[0] for the events without a
+  // diversity-dependence factor, trees[1 + j] for those with the factor of
+  // island j; node q has children 2q and 2q + 1, the leaf of slot s is
+  // cap + s, node 1 is the root
+  size_t cap = 1;
+  std::vector<std::vector<double>> trees;
   std::vector<std::array<double, 8>> gen;
   int n_clades = 0;
   double maxspecID = 0.0;
@@ -89,18 +125,101 @@ struct Sim {
   std::vector<std::vector<double>> stt_islands;
   double n_events = 0.0;
 
-  explicit Sim(const Cfg& cfg) : c(cfg) {}
+  explicit Sim(const Cfg& cfg) : c(cfg) {
+    n_occ.assign(c.n, 0);
+    if (c.tree) trees.assign(c.n + 1, std::vector<double>(2 * cap, 0.0));
+  }
 
-  // adding and removing lineages keeps lin_ev and dirty aligned with lin
+  // adding and removing lineages keeps lin_ev, dirty and slot_of aligned with
+  // lin; a new lineage takes the lowest free slot
   void push_lin(const Lineage& L) {
     lin.push_back(L);
     lin_ev.emplace_back();
     dirty.push_back(1);
+    int s;
+    if (!free_slots.empty()) {
+      s = *free_slots.begin();
+      free_slots.erase(free_slots.begin());
+    } else {
+      s = next_slot++;
+    }
+    slot_of.push_back(s);
+    if (c.tree) ensure_capacity(static_cast<size_t>(s));
   }
   void erase_lin(size_t r) {
+    for (int i : lin_ev[r].R) n_occ[i] -= 1;
+    free_slots.insert(slot_of[r]);
+    freed.push_back(slot_of[r]);
     lin.erase(lin.begin() + r);
     lin_ev.erase(lin_ev.begin() + r);
     dirty.erase(dirty.begin() + r);
+    slot_of.erase(slot_of.begin() + r);
+  }
+
+  // ---- sum trees (tree sampler) ---------------------------------------------
+  void ensure_capacity(size_t s) {
+    if (s < cap) return;
+    size_t new_cap = cap;
+    while (s >= new_cap) new_cap *= 2;
+    for (auto& T : trees) {
+      std::vector<double> N(2 * new_cap, 0.0);
+      for (size_t q = 0; q < cap; ++q) N[new_cap + q] = T[cap + q];
+      for (size_t q = new_cap - 1; q >= 1; --q) N[q] = N[2 * q] + N[2 * q + 1];
+      T.swap(N);
+    }
+    cap = new_cap;
+  }
+  void set_leaf(size_t comp, size_t s, double value) {
+    std::vector<double>& T = trees[comp];
+    size_t q = cap + s;
+    T[q] = value;
+    for (q /= 2; q >= 1; q /= 2) T[q] = T[2 * q] + T[2 * q + 1];
+  }
+  // the leaves of lineage r: the sums of the base rates of its events per
+  // diversity-dependence factor (in the order of its list of events)
+  void update_leaves(size_t r) {
+    std::vector<double> sums(c.n + 1, 0.0);
+    for (const Entry& e : lin_ev[r].ev) {
+      const size_t comp = static_cast<size_t>(e.dd + 1);
+      sums[comp] = sums[comp] + e.base;
+    }
+    for (size_t comp = 0; comp < sums.size(); ++comp) {
+      if (trees[comp][cap + slot_of[r]] != sums[comp]) {
+        set_leaf(comp, static_cast<size_t>(slot_of[r]), sums[comp]);
+      }
+    }
+  }
+  // the event of the tree sampler: target lies in component comp (0: no
+  // diversity-dependence factor, 1 + j: factor of island j) at v from its
+  // start
+  Event select_in_tree(size_t comp, double v) {
+    if (comp > 0) v = v / ddf[comp - 1];
+    const std::vector<double>& T = trees[comp];
+    size_t q = 1;
+    while (q < cap) {
+      const double left = T[2 * q];
+      const double right = T[2 * q + 1];
+      if (v < left || right == 0.0) {
+        q = 2 * q;
+      } else {
+        v = v - left;
+        q = 2 * q + 1;
+      }
+    }
+    const int s = static_cast<int>(q - cap);
+    size_t r = 0;
+    while (slot_of[r] != s) ++r;
+    const int dd = static_cast<int>(comp) - 1;
+    const std::vector<Entry>& ev = lin_ev[r].ev;
+    double acc = 0.0;
+    size_t chosen = ev.size();
+    for (size_t e = 0; e < ev.size(); ++e) {
+      if (ev[e].dd != dd) continue;
+      chosen = e;
+      acc = acc + ev[e].base;
+      if (v < acc) break;
+    }
+    return Event{ev[chosen].type, static_cast<int>(r), ev[chosen].a, ev[chosen].b};
   }
 
   // ---- lineages and pairs -------------------------------------------------
@@ -419,9 +538,11 @@ struct Sim {
     const int n = c.n, k = c.k;
     const Lineage& L = lin[rr];
     LineageEvents& E = lin_ev[rr];
+    for (int i : E.R) n_occ[i] -= 1;
     E.ev.clear();
     E.R.clear();
     for (int i = 0; i < n; ++i) if (L.occ[i] == 1) E.R.push_back(i);
+    for (int i : E.R) n_occ[i] += 1;
     for (int i : E.R) if (c.mu[i] > 0) E.ev.push_back(Entry{c.mu[i], -1, 2, i, -1});
     for (int i : E.R) {
       if (c.protracted) {
@@ -459,15 +580,25 @@ struct Sim {
     for (int i = 0; i < n; ++i) {
       exists_now[i] = c.emerge[i] <= timeval && c.submerge[i] > timeval;
     }
+    if (c.tree) {
+      for (int s : freed) {
+        for (size_t comp = 0; comp < trees.size(); ++comp) {
+          if (trees[comp][cap + s] != 0.0) set_leaf(comp, static_cast<size_t>(s), 0.0);
+        }
+      }
+      freed.clear();
+    }
     for (size_t r = 0; r < lin.size(); ++r) {
       if (dirty[r]) {
         build_lineage_events(r);
+        if (c.tree) update_leaves(r);
         dirty[r] = 0;
       }
     }
     ddf.assign(n, 0.0);
-    for (size_t r = 0; r < lin.size(); ++r) for (int i : lin_ev[r].R) ddf[i] += 1.0;
-    for (int i = 0; i < n; ++i) ddf[i] = std::max(0.0, 1.0 - ddf[i] / c.K[i]);
+    for (int i = 0; i < n; ++i) {
+      ddf[i] = std::max(0.0, 1.0 - static_cast<double>(n_occ[i]) / c.K[i]);
+    }
     const std::vector<double>& f = ddf;
     std::vector<int> ne_row(c.mainland_n, -1);
     for (size_t r = 0; r < lin.size(); ++r) {
@@ -495,6 +626,7 @@ struct Sim {
         if (x > 0) add_event(x, 1, m, i, -1);
       }
     }
+    if (c.tree) return;  // the events of the lineages are in the trees
     for (size_t rr = 0; rr < lin.size(); ++rr) {
       const int r = static_cast<int>(rr);
       for (const Entry& e : lin_ev[rr].ev) {
@@ -746,13 +878,25 @@ struct Sim {
     while (timeval < total_time) {
       Rcpp::checkUserInterrupt();
       list_events(timeval);
-      cs.assign(rates.size(), 0.0);
+      const size_t nc = rates.size();
+      cs.assign(c.tree ? nc + c.n + 1 : nc, 0.0);
       double acc = 0.0;
-      for (size_t e = 0; e < rates.size(); ++e) {
+      for (size_t e = 0; e < nc; ++e) {
         acc = acc + rates[e];
         cs[e] = acc;
       }
-      const double total = rates.empty() ? 0.0 : cs.back();
+      if (c.tree) {
+        // after the colonizations: the events without a diversity-dependence
+        // factor, then per island the events with its factor
+        acc = acc + trees[0][1];
+        cs[nc] = acc;
+        for (int j = 0; j < c.n; ++j) {
+          const double x = ddf[j] * trees[1 + j][1];
+          acc = acc + x;
+          cs[nc + 1 + j] = acc;
+        }
+      }
+      const double total = cs.empty() ? 0.0 : cs.back();
       double new_time;
       if (total > 0) {
         new_time = timeval + R::rexp(1.0 / total);
@@ -784,7 +928,8 @@ struct Sim {
         const double target = R::runif(0.0, 1.0) * total;
         size_t e = 0;
         while (cs[e] <= target) ++e;
-        const Event ev = events[e];
+        const Event ev = e < nc ? events[e] :
+          select_in_tree(e - nc, target - (e > 0 ? cs[e - 1] : 0.0));
         if (!c.ages.empty()) record_ages_before(timeval);
         apply(ev, timeval);
         mark_changed(ev);
@@ -818,6 +963,11 @@ Rcpp::List simulate(SEXP cfgSEXP) {
   c.total_time = Rcpp::as<double>(x["total_time"]);
   c.split_single = Rcpp::as<bool>(x["split_single"]);
   c.protracted = Rcpp::as<bool>(x["protracted"]);
+  if (x.containsElementNamed("sampler")) {
+    const std::string sampler = Rcpp::as<std::string>(x["sampler"]);
+    if (sampler != "list" && sampler != "tree") Rcpp::stop("unknown sampler");
+    c.tree = sampler == "tree";
+  }
   Rcpp::NumericMatrix D = x["D"];
   Rcpp::LogicalMatrix A1 = x["A1"];
   c.D.assign(c.n * c.n, 0.0);

@@ -8,9 +8,11 @@ rule_setup <- function(n, conn, k, gam = 0.5, protracted = FALSE) {
                                alpha = 1, k = k, disp = 1,
                                connectivity = conn)
   cfg <- DAISIE_A_core_cfg(pars, 10, protracted)
+  # one hand-made lineage, st$lin[[1]], in slot 0
   st <- list(lin = list(),
              gen = matrix(NA_real_, 64, 8, dimnames = list(NULL, .DA_GEN_COLS)),
-             n_gen = 0L, n_clades = 1L, maxspecID = 1, mainland_n = 1)
+             n_gen = 0L, n_clades = 1L, maxspecID = 1, mainland_n = 1,
+             slot = 0L, free_slots = integer(0), next_slot = 1L)
   st <- da_add_node(st, parent = 0, time = 1, kind = 1, side = 0, clade = 1,
                     species = 1, time_split = 1)
   list(cfg = cfg, st = st)

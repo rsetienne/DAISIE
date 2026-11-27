@@ -54,6 +54,19 @@
 #' @param use_cpp Logical; use the C++ implementation of the simulation
 #'   (default) or the (slower) R reference implementation. Both give the same
 #'   output for the same random seed.
+#' @param sampler How the next event is selected. With \code{"list"}
+#'   (default) all possible events are listed at every step, which takes a
+#'   time proportional to the number of lineages of the clade. With
+#'   \code{"tree"} the events of the lineages are kept in sum trees (one for
+#'   the events without diversity dependence and one per island), so that a
+#'   step takes a time proportional to the logarithm of the number of
+#'   lineages. This makes the simulation of large clades faster (in our
+#'   tests about 2 times for clades of about 100 species and 6 times for
+#'   10000); for small clades both take about the same time. Both
+#'   simulate the same model, but they assign the random numbers to the
+#'   events in a different order, so for the same seed they give different
+#'   (equally valid) simulations. The C++ and R implementations agree for
+#'   each sampler.
 #'
 #' @return A list with one element per replicate. Each replicate is a list in
 #'   the standard DAISIE format, in which the archipelago is treated as one
@@ -120,8 +133,10 @@ DAISIE_A_sim <- function(time,
                          plot_sims = FALSE,
                          verbose = TRUE,
                          protracted = FALSE,
-                         use_cpp = TRUE) {
+                         use_cpp = TRUE,
+                         sampler = "list") {
   total_time <- time
+  sampler <- match.arg(sampler, c("list", "tree"))
   if (!DAISIE_A_are_pars(pars)) {
     stop("'pars' must be created with DAISIE_A_create_pars().")
   }
@@ -133,7 +148,7 @@ DAISIE_A_sim <- function(time,
     colonization is zero. Archipelago cannot be colonized.")
   }
   # settings for the simulation of one mainland species, built once
-  cfg <- DAISIE_A_core_cfg(pars, total_time, protracted)
+  cfg <- DAISIE_A_core_cfg(pars, total_time, protracted, sampler)
   cfg$mainland_n <- 1L
   if (is.finite(sample_freq)) {
     # the C++ core only records the species-through-time tables at the
@@ -157,7 +172,7 @@ DAISIE_A_sim <- function(time,
           DAISIE_A_call_cpp(cfg)
         } else {
           DAISIE_A_sim_core_R(time = total_time, mainland_n = 1, pars = pars,
-                              protracted = protracted)
+                              protracted = protracted, sampler = sampler)
         }
         if (core$n_events == 0 && !is.null(no_events)) {
           full_list[[m_spec]] <- no_events
