@@ -24,7 +24,8 @@ A clade: list with \code{colonisation_time} and \code{nodes}.
 Converts a dated, ultrametric phylogeny (class \code{phylo}
   of package ape) of the species of one colonization event, with tip
   ranges and endemicity, into the clade format of
-  \code{\link{DAISIE_A_loglik}()}. Requires the package ape.
+  archipelago datalist (see \code{\link{DAISIE_A_sim_to_datalist}()}).
+  Requires the package ape.
 }
 \seealso{
 Other DAISIE_A: 

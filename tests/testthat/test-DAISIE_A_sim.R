@@ -97,6 +97,78 @@ test_that("the tree sampler agrees in R and C++ for larger clades", {
   expect_gt(n_species, 32)
 })
 
+test_that("the limits on lineages and events agree in R and C++", {
+  pars <- DAISIE_A_create_pars(n_islands = 3, lac = 2, mu = 0.3, K = 50,
+                               gam = 0.05, alpha = 0.5, k = 2, disp = 0.3,
+                               connectivity = "line")
+  n_stopped <- 0
+  for (sampler in c("list", "tree")) {
+    for (lim in list(c(Inf, Inf), c(5, Inf), c(20, Inf), c(Inf, 30))) {
+      for (s in 1:6) {
+        set.seed(s)
+        a <- DAISIE_A_sim_core_R(4, 1, pars, FALSE, sampler,
+                                 max_lineages = lim[1], max_events = lim[2])
+        set.seed(s)
+        b <- DAISIE_A_sim_core_cpp(4, 1, pars, FALSE, sampler,
+                                   max_lineages = lim[1], max_events = lim[2])
+        expect_identical(a$spec, b$spec)
+        expect_identical(a$gen, b$gen)
+        expect_identical(a$n_events, b$n_events)
+        expect_identical(a$stopped, b$stopped)
+        if (a$stopped) {
+          n_stopped <- n_stopped + 1
+          expect_true(nrow(a$spec) == lim[1] + 1 || a$n_events == lim[2] + 1)
+        } else {
+          expect_lte(a$n_events, lim[2])
+        }
+      }
+    }
+  }
+  expect_gt(n_stopped, 5)
+})
+
+test_that("the batch call equals single calls of the C++ core", {
+  pars <- DAISIE_A_create_pars(n_islands = 3, lac = 2, mu = 0.5, K = 20,
+                               gam = 0.02, alpha = 1, k = 2, disp = 0.5,
+                               connectivity = "line")
+  for (sampler in c("list", "tree")) {
+    for (tot in c(Inf, 25)) {
+      cfg <- DAISIE_A_core_cfg(pars, 1, FALSE, sampler)
+      cfg$mainland_n <- 1L
+      cfg$ages <- c(1, 0)
+      set.seed(1)
+      single <- list()
+      total <- 0
+      for (m in 1:500) {
+        cfg$max_lineages <- tot - total
+        single[[m]] <- DAISIE_A_call_cpp(cfg)
+        total <- total + nrow(single[[m]]$spec)
+        if (single[[m]]$stopped) break
+      }
+      cfg$max_lineages <- NULL
+      cfg$max_total_lineages <- tot
+      set.seed(1)
+      b <- DAISIE_A_call_cpp_batch(cfg, 500)
+      with_events <- which(vapply(single, function(x) x$n_events > 0, NA))
+      expect_identical(b$results, single[with_events])
+      expect_identical(b$mainland, with_events)
+      expect_identical(b$n_done, length(single))
+      expect_identical(b$stopped, is.finite(tot) && single[[m]]$stopped)
+      expect_identical(b$n_lineages,
+                       sum(vapply(single, function(x) nrow(x$spec), 0)))
+      # the random number stream continues as after the single calls
+      u_batch <- stats::runif(1)
+      set.seed(1)
+      total <- 0
+      for (m in seq_along(single)) {
+        cfg$max_lineages <- tot - total
+        total <- total + nrow(DAISIE_A_call_cpp(cfg)$spec)
+      }
+      expect_identical(u_batch, stats::runif(1))
+    }
+  }
+})
+
 test_that("STT tables at the sampling ages equal sampled full tables", {
   for (x in sim_configs()) {
     p <- sim_pars(x)

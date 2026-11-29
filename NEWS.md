@@ -57,6 +57,23 @@ at the start of divergence. With one island and `k = 1` the model is DAISIE
 with anagenesis rate `alpha`. `sampler = "tree"` selects the events with sum
 trees instead of a list of all events, which is faster for large clades. `DAISIE_A_plot_stt_islands()` plots
 per-island species-through-time curves. The likelihood is to follow.
+* `DAISIE_A_NN()`: neural posterior estimation of the six rates of DAISIE_A
+(`lac`, `mu`, `K`, `gam`, `alpha`, `disp`, shared by all islands) from one
+archipelago dataset, ported from `BDR_NN()` of package BDR: an ensemble of
+mixture density networks (mixtures of 8 full-covariance normal distributions on
+the logarithms of the rates) is trained on archipelagos simulated from a
+lognormal prior and evaluated in base R from a model file. One network is
+trained per archipelago layout (`DAISIE_A_nn_layout()`: islands, connectivity,
+mainland reach, relative island ages, `k`, number of mainland species), with
+the training chain for Slurm (or one computer) in `models/training` of the
+repository; trained models are not part of the package
+(`DAISIE_A_nn_download_model()` downloads published ones with an md5 check).
+`DAISIE_A_nn_features()` computes the summary statistics (108 for three
+islands), `DAISIE_A_nn_simulate()` simulates an archipelago for the training
+(all mainland species in one call of the C++ core; the same datalist as
+`DAISIE_A_sim()` followed by `DAISIE_A_sim_to_datalist()`), and
+`DAISIE_A_nn_prior()` defines the prior. The C++ core has new limits on the
+number of lineages and events (internal).
 
 * DAISIE_loglik_IW() and DAISIE_ML_IW(): new argument `rhs` to save memory in
 large island-wide (IW) problems. The default, `rhs = "tables"`, is the existing

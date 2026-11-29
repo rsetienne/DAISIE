@@ -1,7 +1,7 @@
 #' Convert a simulated archipelago into a datalist for the likelihood
 #'
 #' @description Converts one replicate of \code{\link{DAISIE_A_sim}()} into
-#'   the archipelago datalist format of \code{\link{DAISIE_A_loglik}()}.
+#'   the archipelago datalist format (the input of \code{\link{DAISIE_A_NN}()}).
 #'   Optionally, endemic species are removed from the phylogenies at random
 #'   and recorded as missing species (with their ranges).
 #'
@@ -12,7 +12,16 @@
 #' @param missing_range_known Logical; if \code{FALSE}, the ranges of the
 #'   missing species are recorded as unknown (\code{NA}).
 #'
-#' @return Archipelago datalist, see \code{\link{DAISIE_A_loglik}()}.
+#' @return Archipelago datalist: a list whose first element has
+#'   \code{island_age}, \code{not_present} and \code{n_islands}, and whose
+#'   other elements (one per mainland species with species on the
+#'   archipelago) have \code{clades} (per colonization event a list with
+#'   \code{colonisation_time} and the node table \code{nodes}, with columns
+#'   \code{node}, \code{parent} (0 for the root, parents before children),
+#'   \code{age}, \code{range} and \code{type} (tips: \code{"I"}
+#'   non-endemic, \code{"E"} endemic) and \code{species}),
+#'   \code{nonendemic_range} (\code{NA}) and \code{missing} (the ranges of
+#'   the missing species).
 #' @family DAISIE_A
 #' @export
 DAISIE_A_sim_to_datalist <- function(replicate,
@@ -107,7 +116,8 @@ DAISIE_A_prune_nodes <- function(nodes, keep) {
 #' @description Converts a dated, ultrametric phylogeny (class \code{phylo}
 #'   of package ape) of the species of one colonization event, with tip
 #'   ranges and endemicity, into the clade format of
-#'   \code{\link{DAISIE_A_loglik}()}. Requires the package ape.
+#'   archipelago datalist (see \code{\link{DAISIE_A_sim_to_datalist}()}).
+#'   Requires the package ape.
 #'
 #' @param phy A rooted, bifurcating, ultrametric phylogeny with extant tips.
 #' @param tip_ranges Named character vector (names are tip labels) with the

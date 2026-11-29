@@ -4,7 +4,15 @@
 \alias{DAISIE_A_sim_core_R}
 \title{R reference implementation of the DAISIE_A simulation core}
 \usage{
-DAISIE_A_sim_core_R(time, mainland_n, pars, protracted, sampler = "list")
+DAISIE_A_sim_core_R(
+  time,
+  mainland_n,
+  pars,
+  protracted,
+  sampler = "list",
+  max_lineages = Inf,
+  max_events = Inf
+)
 }
 \arguments{
 \item{time}{Simulation time (age of the oldest island).}
@@ -18,12 +26,21 @@ DAISIE_A_sim_core_R(time, mainland_n, pars, protracted, sampler = "list")
 
 \item{sampler}{\code{"list"} (default) or \code{"tree"}, see
 \code{\link{DAISIE_A_sim}()}.}
+
+\item{max_lineages}{The simulation stops as soon as more lineages than this
+are alive (default \code{Inf}); the result then has \code{stopped =
+TRUE}. Used for the training data of \code{\link{DAISIE_A_NN}()}.}
+
+\item{max_events}{The simulation stops as soon as more events than this
+have happened (default \code{Inf}), also with \code{stopped = TRUE}.}
 }
 \value{
 A list with \code{spec} (one row per extant lineage: ID, mainland
   ancestor, colonization time, type, anagenetic origin, genealogy node,
   side, clade, and the range as 0/1 columns), \code{gen} (genealogy),
-  \code{stt_table}, \code{stt_islands} and \code{n_events}.
+  \code{stt_table}, \code{stt_islands}, \code{n_events} and
+  \code{stopped} (\code{TRUE} if the simulation was stopped by
+  \code{max_lineages} or \code{max_events}).
 }
 \description{
 R reference implementation of the DAISIE_A simulation core

@@ -4,7 +4,7 @@
 \alias{DAISIE_A_reconstruct_clade}
 \title{Reconstruct the phylogeny of one colonization event}
 \usage{
-DAISIE_A_reconstruct_clade(gen, clade, total_time)
+DAISIE_A_reconstruct_clade(gen, clade, total_time, newick = TRUE)
 }
 \arguments{
 \item{gen}{Genealogy matrix (closed, i.e. with extant tips).}
@@ -12,6 +12,9 @@ DAISIE_A_reconstruct_clade(gen, clade, total_time)
 \item{clade}{Clade (colonization event) ID.}
 
 \item{total_time}{Simulation time.}
+
+\item{newick}{Logical; if \code{FALSE}, the Newick string is not built
+(\code{newick = NA}).}
 }
 \value{
 A list with \code{col_time} (forward colonization time),

@@ -4,7 +4,15 @@
 \alias{DAISIE_A_sim_core_cpp}
 \title{C++ implementation of the DAISIE_A simulation core}
 \usage{
-DAISIE_A_sim_core_cpp(time, mainland_n, pars, protracted, sampler = "list")
+DAISIE_A_sim_core_cpp(
+  time,
+  mainland_n,
+  pars,
+  protracted,
+  sampler = "list",
+  max_lineages = Inf,
+  max_events = Inf
+)
 }
 \arguments{
 \item{time}{Simulation time (age of the oldest island).}
@@ -18,6 +26,13 @@ DAISIE_A_sim_core_cpp(time, mainland_n, pars, protracted, sampler = "list")
 
 \item{sampler}{\code{"list"} (default) or \code{"tree"}, see
 \code{\link{DAISIE_A_sim}()}.}
+
+\item{max_lineages}{The simulation stops as soon as more lineages than this
+are alive (default \code{Inf}); the result then has \code{stopped =
+TRUE}. Used for the training data of \code{\link{DAISIE_A_NN}()}.}
+
+\item{max_events}{The simulation stops as soon as more events than this
+have happened (default \code{Inf}), also with \code{stopped = TRUE}.}
 }
 \value{
 See \code{\link{DAISIE_A_sim_core_R}()}.

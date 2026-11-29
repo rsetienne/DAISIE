@@ -73,6 +73,11 @@ struct Cfg {
   std::vector<double> ages;
   bool split_single = false, protracted = false;
   bool tree = false;  // sampler "tree"
+  // the simulation stops (stopped = true) as soon as more lineages than this
+  // are alive (used for the training data of DAISIE_A_NN)
+  double max_lineages = POS_INF;
+  // ... or as soon as more events than this have happened
+  double max_events = POS_INF;
   bool adj(int a, int b) const { return A1[a * n1 + b] != 0; }
   double d(int i, int j) const { return D[i * n + j]; }
 };
@@ -124,6 +129,7 @@ struct Sim {
   std::vector<std::array<double, 4>> stt_table;
   std::vector<std::vector<double>> stt_islands;
   double n_events = 0.0;
+  bool stopped = false;
 
   explicit Sim(const Cfg& cfg) : c(cfg) {
     n_occ.assign(c.n, 0);
@@ -876,6 +882,11 @@ struct Sim {
     double timeval = 0.0;
     std::vector<double> cs;
     while (timeval < total_time) {
+      if (static_cast<double>(lin.size()) > c.max_lineages ||
+          n_events > c.max_events) {
+        stopped = true;
+        break;
+      }
       Rcpp::checkUserInterrupt();
       list_events(timeval);
       const size_t nc = rates.size();
@@ -944,8 +955,8 @@ std::vector<double> num_vec(const Rcpp::List& x, const char* name) {
   return Rcpp::as<std::vector<double>>(x[name]);
 }
 
-// Runs one simulation; the caller sets up R's random number generator.
-Rcpp::List simulate(SEXP cfgSEXP) {
+// Settings of the simulation from the list made by DAISIE_A_core_cfg().
+Cfg parse_cfg(SEXP cfgSEXP) {
   Rcpp::List x(cfgSEXP);
   Cfg c;
   c.n = Rcpp::as<int>(x["n"]);
@@ -976,10 +987,17 @@ Rcpp::List simulate(SEXP cfgSEXP) {
   for (int i = 0; i < c.n1; ++i) for (int j = 0; j < c.n1; ++j) c.A1[i * c.n1 + j] = A1(i, j) ? 1 : 0;
 
   if (x.containsElementNamed("ages")) c.ages = num_vec(x, "ages");
+  if (x.containsElementNamed("max_lineages")) {
+    c.max_lineages = Rcpp::as<double>(x["max_lineages"]);
+  }
+  if (x.containsElementNamed("max_events")) {
+    c.max_events = Rcpp::as<double>(x["max_events"]);
+  }
+  return c;
+}
 
-  Sim sim(c);
-  sim.run();
-
+// The result of one finished simulation as an R list.
+Rcpp::List result_of(Sim& sim, const Cfg& c) {
   const int L = static_cast<int>(sim.lin.size());
   Rcpp::NumericMatrix spec(L, 8 + c.n);
   for (int r = 0; r < L; ++r) {
@@ -1011,7 +1029,73 @@ Rcpp::List simulate(SEXP cfgSEXP) {
   return Rcpp::List::create(Rcpp::Named("spec") = spec, Rcpp::Named("gen") = gen,
                             Rcpp::Named("stt_table") = stt_table,
                             Rcpp::Named("stt_islands") = stt_islands,
-                            Rcpp::Named("n_events") = sim.n_events);
+                            Rcpp::Named("n_events") = sim.n_events,
+                            Rcpp::Named("stopped") = sim.stopped);
+}
+
+// Runs one simulation; the caller sets up R's random number generator.
+Rcpp::List simulate(SEXP cfgSEXP) {
+  const Cfg c = parse_cfg(cfgSEXP);
+  Sim sim(c);
+  sim.run();
+  return result_of(sim, c);
+}
+
+// Runs the simulation for M mainland species one after the other (the same
+// random numbers as M calls of simulate()) and returns only the results with
+// at least one event, with the numbers of the mainland species. The limits
+// max_total_lineages and max_total_events (optional elements of the
+// settings) apply to the sums over the mainland species: the lineages alive
+// in the current simulation plus the extant lineages of the finished ones,
+// and all events. Each simulation gets the remaining amounts (at most
+// max_lineages and max_events) as its limits, and the batch stops at the
+// first simulation that is stopped.
+Rcpp::List simulate_batch(SEXP cfgSEXP, SEXP MSEXP) {
+  const Cfg c = parse_cfg(cfgSEXP);
+  const int M = Rcpp::as<int>(MSEXP);
+  Rcpp::List x(cfgSEXP);
+  double max_total_lineages = POS_INF;
+  double max_total_events = POS_INF;
+  if (x.containsElementNamed("max_total_lineages")) {
+    max_total_lineages = Rcpp::as<double>(x["max_total_lineages"]);
+  }
+  if (x.containsElementNamed("max_total_events")) {
+    max_total_events = Rcpp::as<double>(x["max_total_events"]);
+  }
+  std::vector<Rcpp::List> results;
+  std::vector<int> which;
+  bool stopped = false;
+  int done = 0;
+  double total_lineages = 0.0;
+  double total_events = 0.0;
+  for (int m = 0; m < M; ++m) {
+    if (m % 64 == 0) Rcpp::checkUserInterrupt();
+    Cfg cm = c;
+    cm.max_lineages = std::min(c.max_lineages,
+                               max_total_lineages - total_lineages);
+    cm.max_events = std::min(c.max_events, max_total_events - total_events);
+    Sim sim(cm);
+    sim.run();
+    ++done;
+    total_lineages += static_cast<double>(sim.lin.size());
+    total_events += sim.n_events;
+    if (sim.n_events > 0.0) {
+      results.push_back(result_of(sim, cm));
+      which.push_back(m + 1);
+    }
+    if (sim.stopped) {
+      stopped = true;
+      break;
+    }
+  }
+  Rcpp::List out(results.size());
+  for (size_t q = 0; q < results.size(); ++q) out[q] = results[q];
+  return Rcpp::List::create(Rcpp::Named("results") = out,
+                            Rcpp::Named("mainland") = Rcpp::wrap(which),
+                            Rcpp::Named("n_done") = done,
+                            Rcpp::Named("n_lineages") = total_lineages,
+                            Rcpp::Named("n_events") = total_events,
+                            Rcpp::Named("stopped") = stopped);
 }
 
 }  // namespace
@@ -1025,6 +1109,17 @@ extern "C" SEXP DAISIE_A_sim_cpp(SEXP cfgSEXP) {
   {
     Rcpp::RNGScope rngScope;
     result = simulate(cfgSEXP);
+  }
+  return result;
+  END_RCPP
+}
+
+extern "C" SEXP DAISIE_A_sim_batch_cpp(SEXP cfgSEXP, SEXP MSEXP) {
+  BEGIN_RCPP
+  Rcpp::RObject result;
+  {
+    Rcpp::RNGScope rngScope;
+    result = simulate_batch(cfgSEXP, MSEXP);
   }
   return result;
   END_RCPP

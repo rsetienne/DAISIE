@@ -148,6 +148,8 @@ DAISIE_A_create_island <- function(core,
 #' @param gen Genealogy matrix (closed, i.e. with extant tips).
 #' @param clade Clade (colonization event) ID.
 #' @param total_time Simulation time.
+#' @param newick Logical; if \code{FALSE}, the Newick string is not built
+#'   (\code{newick = NA}).
 #'
 #' @return A list with \code{col_time} (forward colonization time),
 #'   \code{crown_time}, \code{node_times} (forward times of the internal
@@ -155,7 +157,7 @@ DAISIE_A_create_island <- function(core,
 #'   extant tips), \code{code} and \code{daisie_btime} (forward) per tip,
 #'   and \code{newick}.
 #' @keywords internal
-DAISIE_A_reconstruct_clade <- function(gen, clade, total_time) {
+DAISIE_A_reconstruct_clade <- function(gen, clade, total_time, newick = TRUE) {
   nn <- nrow(gen)
   parent <- gen[, "parent"]
   time <- gen[, "time"]
@@ -224,21 +226,26 @@ DAISIE_A_reconstruct_clade <- function(gen, clade, total_time) {
   }
   internal <- kept_nodes[kind[kept_nodes] == 2]
   # Newick representation (tip labels are species IDs, root edge is the stem)
-  children <- split(kept_nodes[kept_nodes != crown],
-                    rec_parent[kept_nodes[kept_nodes != crown]])
-  newick_rec <- function(u) {
-    bl <- if (u == crown) time[u] - time[root] else time[u] - time[rec_parent[u]]
-    if (kind[u] == 5) {
-      return(paste0(gen[u, "species"], ":", format(bl, digits = 15)))
+  if (newick) {
+    children <- split(kept_nodes[kept_nodes != crown],
+                      rec_parent[kept_nodes[kept_nodes != crown]])
+    newick_rec <- function(u) {
+      bl <- if (u == crown) time[u] - time[root] else
+        time[u] - time[rec_parent[u]]
+      if (kind[u] == 5) {
+        return(paste0(gen[u, "species"], ":", format(bl, digits = 15)))
+      }
+      ch <- children[[as.character(u)]]
+      ch <- ch[order(rec_side[ch])]
+      paste0("(", newick_rec(ch[1]), ",", newick_rec(ch[2]), "):",
+             format(bl, digits = 15))
     }
-    ch <- children[[as.character(u)]]
-    ch <- ch[order(rec_side[ch])]
-    paste0("(", newick_rec(ch[1]), ",", newick_rec(ch[2]), "):",
-           format(bl, digits = 15))
-  }
-  newick <- paste0(newick_rec(crown), ";")
-  if (length(tips) == 1) {
-    newick <- paste0("(", newick_rec(crown), ");")
+    newick <- paste0(newick_rec(crown), ";")
+    if (length(tips) == 1) {
+      newick <- paste0("(", newick_rec(crown), ");")
+    }
+  } else {
+    newick <- NA_character_
   }
   # node table of the reconstructed tree (crown first, parents before
   # children)

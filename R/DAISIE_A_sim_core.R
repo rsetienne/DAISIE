@@ -119,12 +119,16 @@ DAISIE_A_sim_core <- function(time,
 #' C++ implementation of the DAISIE_A simulation core
 #'
 #' @inheritParams DAISIE_A_sim_core
+#' @inheritParams DAISIE_A_sim_core_R
 #' @return See \code{\link{DAISIE_A_sim_core_R}()}.
 #' @keywords internal
 DAISIE_A_sim_core_cpp <- function(time, mainland_n, pars, protracted,
-                                  sampler = "list") {
+                                  sampler = "list", max_lineages = Inf,
+                                  max_events = Inf) {
   cfg <- DAISIE_A_core_cfg(pars, time, protracted, sampler)
   cfg$mainland_n <- as.integer(mainland_n)
+  cfg$max_lineages <- max_lineages
+  cfg$max_events <- max_events
   DAISIE_A_call_cpp(cfg)
 }
 
@@ -162,13 +166,21 @@ DAISIE_A_sample_ages <- function(total_time, sample_freq) {
 #' R reference implementation of the DAISIE_A simulation core
 #'
 #' @inheritParams DAISIE_A_sim_core
+#' @param max_lineages The simulation stops as soon as more lineages than this
+#'   are alive (default \code{Inf}); the result then has \code{stopped =
+#'   TRUE}. Used for the training data of \code{\link{DAISIE_A_NN}()}.
+#' @param max_events The simulation stops as soon as more events than this
+#'   have happened (default \code{Inf}), also with \code{stopped = TRUE}.
 #' @return A list with \code{spec} (one row per extant lineage: ID, mainland
 #'   ancestor, colonization time, type, anagenetic origin, genealogy node,
 #'   side, clade, and the range as 0/1 columns), \code{gen} (genealogy),
-#'   \code{stt_table}, \code{stt_islands} and \code{n_events}.
+#'   \code{stt_table}, \code{stt_islands}, \code{n_events} and
+#'   \code{stopped} (\code{TRUE} if the simulation was stopped by
+#'   \code{max_lineages} or \code{max_events}).
 #' @keywords internal
 DAISIE_A_sim_core_R <- function(time, mainland_n, pars, protracted,
-                                sampler = "list") {
+                                sampler = "list", max_lineages = Inf,
+                                max_events = Inf) {
   total_time <- time
   cfg <- DAISIE_A_core_cfg(pars, total_time, protracted, sampler)
   tree <- cfg$sampler == "tree"
@@ -183,7 +195,12 @@ DAISIE_A_sim_core_R <- function(time, mainland_n, pars, protracted,
   timeval <- 0
   n_events <- 0
   debug <- isTRUE(getOption("DAISIE_A.debug", FALSE))
+  stopped <- FALSE
   while (timeval < total_time) {
+    if (length(st$lin) > max_lineages || n_events > max_events) {
+      stopped <- TRUE
+      break
+    }
     ev <- if (tree) DA_events_tree(st, cfg, timeval) else
       DA_events(st, cfg, timeval)
     total <- if (length(ev$cs) > 0) ev$cs[length(ev$cs)] else 0
@@ -237,7 +254,7 @@ DAISIE_A_sim_core_R <- function(time, mainland_n, pars, protracted,
   }
   list(spec = spec, gen = st$gen[seq_len(st$n_gen), , drop = FALSE],
        stt_table = stt_table, stt_islands = stt_islands,
-       n_events = n_events)
+       n_events = n_events, stopped = stopped)
 }
 
 #' Events of the DAISIE_A simulation and their rates
@@ -1408,4 +1425,39 @@ DA_check_invariants <- function(st, cfg) {
     }
   }
   invisible(TRUE)
+}
+
+#' Run the C++ simulation core for several mainland species at once
+#'
+#' @description Simulates \code{M} mainland species one after the other with
+#'   the settings \code{cfg} (with \code{cfg$mainland_n = 1}), with the same
+#'   random numbers and results as \code{M} calls of
+#'   \code{\link{DAISIE_A_call_cpp}()}, but returns only the results of the
+#'   mainland species with at least one event.
+#'
+#' @param cfg Settings, see \code{\link{DAISIE_A_core_cfg}()}, optionally
+#'   with the limits \code{max_lineages} and \code{max_events} per mainland
+#'   species and \code{max_total_lineages} and \code{max_total_events} for
+#'   the sums over the mainland species (the lineages alive in the current
+#'   simulation plus the extant lineages of the finished ones, and all
+#'   events). Each simulation gets the remaining amounts as its limits.
+#' @param M Number of mainland species.
+#' @return A list with \code{results} (the outputs of
+#'   \code{\link{DAISIE_A_call_cpp}()} with at least one event),
+#'   \code{mainland} (their mainland species numbers), \code{n_done} (number
+#'   of mainland species simulated), \code{n_lineages} (extant lineages, summed),
+#'   \code{n_events} (summed) and \code{stopped} (\code{TRUE} if a
+#'   simulation was stopped by one of the limits; the remaining mainland
+#'   species are then not simulated).
+#' @keywords internal
+DAISIE_A_call_cpp_batch <- function(cfg, M) {
+  out <- .Call("DAISIE_A_sim_batch_cpp", cfg, as.integer(M), PACKAGE = "DAISIE")
+  stt_names <- DAISIE_A_stt_island_names(cfg$n)
+  out$results <- lapply(out$results, function(x) {
+    colnames(x$gen) <- .DA_GEN_COLS
+    colnames(x$stt_table) <- c("Time", "nI", "nA", "nC")
+    colnames(x$stt_islands) <- stt_names
+    x
+  })
+  out
 }

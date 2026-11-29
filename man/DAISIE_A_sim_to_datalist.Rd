@@ -21,11 +21,20 @@ the phylogeny (default 0). At least one species of every clade is kept.}
 missing species are recorded as unknown (\code{NA}).}
 }
 \value{
-Archipelago datalist, see \code{\link{DAISIE_A_loglik}()}.
+Archipelago datalist: a list whose first element has
+  \code{island_age}, \code{not_present} and \code{n_islands}, and whose
+  other elements (one per mainland species with species on the
+  archipelago) have \code{clades} (per colonization event a list with
+  \code{colonisation_time} and the node table \code{nodes}, with columns
+  \code{node}, \code{parent} (0 for the root, parents before children),
+  \code{age}, \code{range} and \code{type} (tips: \code{"I"}
+  non-endemic, \code{"E"} endemic) and \code{species}),
+  \code{nonendemic_range} (\code{NA}) and \code{missing} (the ranges of
+  the missing species).
 }
 \description{
 Converts one replicate of \code{\link{DAISIE_A_sim}()} into
-  the archipelago datalist format of \code{\link{DAISIE_A_loglik}()}.
+  the archipelago datalist format (the input of \code{\link{DAISIE_A_NN}()}).
   Optionally, endemic species are removed from the phylogenies at random
   and recorded as missing species (with their ranges).
 }
