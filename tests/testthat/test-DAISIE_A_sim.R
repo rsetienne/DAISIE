@@ -190,9 +190,9 @@ test_that("the state of the simulation stays consistent", {
 })
 
 test_that("sum trees and the selection of the tree sampler", {
-  tree <- da_sum_tree(c(3, 2, 4, 3, 1, 5, 0, 2))
+  tree <- DA_sum_tree(c(3, 2, 4, 3, 1, 5, 0, 2))
   expect_equal(tree[1:7], c(20, 12, 8, 5, 7, 6, 2))
-  expect_equal(da_sum_tree(7), 7)
+  expect_equal(DA_sum_tree(7), 7)
   # selection: the same event as the cumulative rates in the order of the
   # components (here only events without a diversity-dependence factor)
   ev <- list(cs = c(20, 20), nc = 0L, trees = list(tree, numeric(15)),
@@ -202,10 +202,10 @@ test_that("sum trees and the selection of the tree sampler", {
                     a = c(1L, 1L), b = c(0L, 2L))
              }))
   st <- list(slot = 0:7)
-  sel <- da_select_tree(st, ev, 13.5)
+  sel <- DA_select_tree(st, ev, 13.5)
   # lineage 6 (cumulative rates 13 to 18), its first event (13 to 15.5)
   expect_equal(c(sel$r, sel$type), c(6, 2))
-  sel <- da_select_tree(st, ev, 16)
+  sel <- DA_select_tree(st, ev, 16)
   expect_equal(c(sel$r, sel$type), c(6, 5))
   expect_error(DAISIE_A_core_cfg(sim_pars(sim_configs()[[2]]), 3, FALSE,
                                  sampler = "heap"))

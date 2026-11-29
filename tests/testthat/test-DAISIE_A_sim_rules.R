@@ -13,17 +13,17 @@ rule_setup <- function(n, conn, k, gam = 0.5, protracted = FALSE) {
              gen = matrix(NA_real_, 64, 8, dimnames = list(NULL, .DA_GEN_COLS)),
              n_gen = 0L, n_clades = 1L, maxspecID = 1, mainland_n = 1,
              slot = 0L, free_slots = integer(0), next_slot = 1L)
-  st <- da_add_node(st, parent = 0, time = 1, kind = 1, side = 0, clade = 1,
+  st <- DA_add_node(st, parent = 0, time = 1, kind = 1, side = 0, clade = 1,
                     species = 1, time_split = 1)
   list(cfg = cfg, st = st)
 }
 rule_lineage <- function(cfg, type, islands, pairs = list()) {
-  L <- da_new_lineage(id = if (type == 1) 1 else 2, anc = 1, colt = 1,
+  L <- DA_new_lineage(id = if (type == 1) 1 else 2, anc = 1, colt = 1,
                       type = type, ana = 0, node = 1, side = 0, clade = 1,
                       n = cfg$n)
   L$occ[islands] <- 1L
   for (p in pairs) {
-    L <- da_set_pair(L, p[1], p[2], p[3], if (p[3] > 0) p[4] else -Inf)
+    L <- DA_set_pair(L, p[1], p[2], p[3], if (p[3] > 0) p[4] else -Inf)
   }
   L
 }
@@ -41,7 +41,7 @@ test_that("loss of an intermediate island on a line leaves a gap pair", {
   x <- rule_setup(3, "line", k = 3)
   L <- rule_lineage(x$cfg, 3, 1:3, list(c(1, 2, 1, 2.0), c(2, 3, 0, 0)))
   x$st$lin[[1]] <- L
-  x$st <- da_apply(x$st, one_event(2L, 1L, 2L), 1L, 3, x$cfg)
+  x$st <- DA_apply(x$st, one_event(2L, 1L, 2L), 1L, 3, x$cfg)
   L <- x$st$lin[[1]]
   expect_length(x$st$lin, 1)
   expect_equal(L$occ, c(1L, 0L, 1L))
@@ -49,7 +49,7 @@ test_that("loss of an intermediate island on a line leaves a gap pair", {
   expect_equal(L$S[1, 3], 1)
   expect_equal(L$Tau[1, 3], 2)
   expect_true(all(L$S[2, ] == -1))
-  expect_silent(da_check_invariants(x$st, x$cfg))
+  expect_silent(DA_check_invariants(x$st, x$cfg))
 })
 
 test_that("losing the hub of a star gives gap pairs between all satellites", {
@@ -57,13 +57,13 @@ test_that("losing the hub of a star gives gap pairs between all satellites", {
   L <- rule_lineage(x$cfg, 3, 1:4,
                     list(c(1, 2, 1, 2.0), c(1, 3, 0, 0), c(1, 4, 1, 3.0)))
   x$st$lin[[1]] <- L
-  x$st <- da_apply(x$st, one_event(2L, 1L, 1L), 1L, 4, x$cfg)
+  x$st <- DA_apply(x$st, one_event(2L, 1L, 1L), 1L, 4, x$cfg)
   L <- x$st$lin[[1]]
   expect_length(x$st$lin, 1)  # no split: all gap pairs start below k
   expect_equal(c(L$S[2, 3], L$S[2, 4], L$S[3, 4]), c(1, 1, 1))
   # equal states: the later step 0 -> 1 is inherited
   expect_equal(c(L$Tau[2, 3], L$Tau[2, 4], L$Tau[3, 4]), c(2, 3, 3))
-  expect_silent(da_check_invariants(x$st, x$cfg))
+  expect_silent(DA_check_invariants(x$st, x$cfg))
 })
 
 test_that("losing the hub of a compact cluster gives a multifurcation", {
@@ -74,7 +74,7 @@ test_that("losing the hub of a compact cluster gives a multifurcation", {
                            c(2, 3, 1, 2.0), c(2, 4, 1, 2.5), c(3, 4, 1, 3.0)))
     x$st$lin[[1]] <- L
     set.seed(1)
-    x$st <- da_apply(x$st, one_event(2L, 1L, 1L), 1L, 4, x$cfg)
+    x$st <- DA_apply(x$st, one_event(2L, 1L, 1L), 1L, 4, x$cfg)
     expect_length(x$st$lin, 3)
     ranges <- sort(vapply(x$st$lin, function(l) which(l$occ == 1L), 0))
     expect_equal(ranges, 2:4)
@@ -94,7 +94,7 @@ test_that("losing the hub of a compact cluster gives a multifurcation", {
     } else {
       expect_equal(unname(nodes[, "time"]), c(4, 4))
     }
-    expect_silent(da_check_invariants(x$st, x$cfg))
+    expect_silent(DA_check_invariants(x$st, x$cfg))
   }
 })
 
@@ -102,7 +102,7 @@ test_that("divergence from the mainland gives anagenesis", {
   for (prot in c(FALSE, TRUE)) {
     x <- rule_setup(1, "full", k = 2, protracted = prot)
     x$st$lin[[1]] <- rule_lineage(x$cfg, 1, 1, list(c(1, 2, 1, 1.5)))
-    x$st <- da_apply(x$st, one_event(5L, 1L, 1L, 2L), 1L, 2, x$cfg)
+    x$st <- DA_apply(x$st, one_event(5L, 1L, 1L, 2L), 1L, 2, x$cfg)
     L <- x$st$lin[[1]]
     expect_equal(c(L$type, L$ana, L$id), c(2, 1, 2))
     expect_true(all(L$S == -1))
@@ -118,7 +118,7 @@ test_that("a non-endemic splits: the part with the mainland stays non-endemic", 
   x <- rule_setup(2, "line", k = 1, gam = c(0.5, 0))
   x$st$lin[[1]] <- rule_lineage(x$cfg, 1, 1:2, list(c(1, 3, 0, 0),
                                                     c(1, 2, 0, 0)))
-  x$st <- da_apply(x$st, one_event(5L, 1L, 1L, 2L), 1L, 2, x$cfg)
+  x$st <- DA_apply(x$st, one_event(5L, 1L, 1L, 2L), 1L, 2, x$cfg)
   expect_length(x$st$lin, 2)
   ne <- x$st$lin[[1]]
   en <- x$st$lin[[2]]
@@ -135,19 +135,19 @@ test_that("founders copy their source population", {
   x <- rule_setup(3, "line", k = 3)
   x$st$lin[[1]] <- rule_lineage(x$cfg, 1, 1, list(c(1, 4, 1, 1.2)))
   # dispersal 1 -> 2: d12 = 0 and e_2 = e_1
-  x$st <- da_apply(x$st, one_event(4L, 1L, 1L, 2L), 1L, 2, x$cfg)
+  x$st <- DA_apply(x$st, one_event(4L, 1L, 1L, 2L), 1L, 2, x$cfg)
   L <- x$st$lin[[1]]
   expect_equal(c(L$S[1, 2], L$S[2, 4], L$Tau[2, 4]), c(0, 1, 1.2))
   # colonization of island 3 from the mainland: e_3 = 0 and d23 = e_2
-  x$st <- da_apply(x$st, one_event(1L, 1L, 3L), 1L, 3, x$cfg)
+  x$st <- DA_apply(x$st, one_event(1L, 1L, 3L), 1L, 3, x$cfg)
   L <- x$st$lin[[1]]
   expect_equal(c(L$S[3, 4], L$S[2, 3], L$Tau[2, 3]), c(0, 1, 1.2))
   expect_equal(L$occ, c(1L, 1L, 1L))
-  expect_silent(da_check_invariants(x$st, x$cfg))
+  expect_silent(DA_check_invariants(x$st, x$cfg))
   # gene flow resets a pair; recolonization resets a mainland pair
-  x$st <- da_apply(x$st, one_event(4L, 1L, 3L, 2L), 1L, 4, x$cfg)
+  x$st <- DA_apply(x$st, one_event(4L, 1L, 3L, 2L), 1L, 4, x$cfg)
   expect_equal(x$st$lin[[1]]$S[2, 3], 0)
-  x$st <- da_apply(x$st, one_event(1L, 1L, 2L), 1L, 4, x$cfg)
+  x$st <- DA_apply(x$st, one_event(1L, 1L, 2L), 1L, 4, x$cfg)
   expect_equal(x$st$lin[[1]]$S[2, 4], 0)
   expect_equal(x$st$lin[[1]]$colt, 1)  # no reset of the colonization time
 })
@@ -155,11 +155,11 @@ test_that("founders copy their source population", {
 test_that("a refilled gap is removed when its islands are connected again", {
   x <- rule_setup(3, "line", k = 3)
   x$st$lin[[1]] <- rule_lineage(x$cfg, 3, c(1, 3), list(c(1, 3, 1, 2.0)))
-  x$st <- da_apply(x$st, one_event(4L, 1L, 1L, 2L), 1L, 3, x$cfg)
+  x$st <- DA_apply(x$st, one_event(4L, 1L, 1L, 2L), 1L, 3, x$cfg)
   L <- x$st$lin[[1]]
   expect_equal(c(L$S[1, 2], L$S[2, 3], L$Tau[2, 3]), c(0, 1, 2))
   expect_equal(L$S[1, 3], -1)
-  expect_silent(da_check_invariants(x$st, x$cfg))
+  expect_silent(DA_check_invariants(x$st, x$cfg))
 })
 
 test_that("a gap pair stays while the new route has a pair at k", {
@@ -171,12 +171,12 @@ test_that("a gap pair stays while the new route has a pair at k", {
                                      c(4, 5, 1, 1.3)))
   # the hub is colonized from the mainland: its pair with island 3 copies
   # (mainland, 3) and is at k, so the gap pairs of island 3 are kept
-  x$st <- da_apply(x$st, one_event(1L, 1L, 1L), 1L, 2, x$cfg)
+  x$st <- DA_apply(x$st, one_event(1L, 1L, 1L), 1L, 2, x$cfg)
   L <- x$st$lin[[1]]
   expect_length(x$st$lin, 1)
   expect_equal(c(L$S[1, 3], L$S[1, 4], L$S[1, 5]), c(2, 1, 0))
   expect_equal(c(L$S[3, 4], L$S[3, 5]), c(0, 2))
-  expect_silent(da_check_invariants(x$st, x$cfg))
+  expect_silent(DA_check_invariants(x$st, x$cfg))
 })
 
 test_that("protracted within-island speciation of a widespread lineage", {
@@ -184,7 +184,7 @@ test_that("protracted within-island speciation of a widespread lineage", {
   x$st$lin[[1]] <- rule_lineage(x$cfg, 1, 1:2, list(c(1, 2, 0, 0),
                                                     c(1, 3, 0, 0),
                                                     c(2, 3, 0, 0)))
-  x$st <- da_apply(x$st, one_event(3L, 1L, 1L), 1L, 2, x$cfg)
+  x$st <- DA_apply(x$st, one_event(3L, 1L, 1L), 1L, 2, x$cfg)
   expect_length(x$st$lin, 3)
   expect_equal(x$st$lin[[1]]$occ, c(0L, 1L))
   expect_equal(x$st$lin[[1]]$type, 1)
@@ -199,14 +199,14 @@ test_that("protracted within-island speciation of a widespread lineage", {
   # for k = 2 the within-island state must step twice; gene flow resets it
   x <- rule_setup(2, "full", k = 2, protracted = TRUE)
   x$st$lin[[1]] <- rule_lineage(x$cfg, 3, 1:2, list(c(1, 2, 0, 0)))
-  x$st <- da_apply(x$st, one_event(3L, 1L, 1L), 1L, 2, x$cfg)
+  x$st <- DA_apply(x$st, one_event(3L, 1L, 1L), 1L, 2, x$cfg)
   expect_equal(c(x$st$lin[[1]]$s[1], x$st$lin[[1]]$stau[1]), c(1, 2))
-  ev <- da_events(x$st, x$cfg, 2)
+  ev <- DA_events(x$st, x$cfg, 2)
   expect_true(any(ev$type == 4 & ev$a == 2 & ev$b == 1))  # gene flow into 1
-  x$st <- da_apply(x$st, one_event(4L, 1L, 2L, 1L), 1L, 2.5, x$cfg)
+  x$st <- DA_apply(x$st, one_event(4L, 1L, 2L, 1L), 1L, 2.5, x$cfg)
   expect_equal(x$st$lin[[1]]$s[1], 0)
-  x$st <- da_apply(x$st, one_event(3L, 1L, 1L), 1L, 3, x$cfg)
-  x$st <- da_apply(x$st, one_event(3L, 1L, 1L), 1L, 4, x$cfg)
+  x$st <- DA_apply(x$st, one_event(3L, 1L, 1L), 1L, 3, x$cfg)
+  x$st <- DA_apply(x$st, one_event(3L, 1L, 1L), 1L, 4, x$cfg)
   gen <- x$st$gen[seq_len(x$st$n_gen), , drop = FALSE]
   # node 1 dated at the step 0 -> 1 (time 3), node 2 at the completion (4)
   expect_equal(unname(gen[2:3, "time"]), c(3, 4))
@@ -224,7 +224,7 @@ test_that("only events that add a species are diversity dependent", {
                                       c(2, 3, 1, 1)))
   E <- rule_lineage(cfg, 3, 1)
   st$lin <- list(L, E)
-  ev <- da_events(st, cfg, 1)
+  ev <- DA_events(st, cfg, 1)
   rate <- function(type, r, a, b = 0L) {
     i <- which(ev$type == type & ev$r == r & ev$a == a & ev$b == b)
     if (length(i) == 0) return(0)

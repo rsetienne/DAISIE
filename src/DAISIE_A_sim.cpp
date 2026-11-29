@@ -1,7 +1,7 @@
 // Core of the archipelago simulation DAISIE_A (version 10, divergence states).
 //
 // This is a line-by-line translation of the R reference implementation in
-// R/DAISIE_A_sim_core.R (DAISIE_A_sim_core_R() and the da_* helpers): the same
+// R/DAISIE_A_sim_core.R (DAISIE_A_sim_core_R() and the DA_* helpers): the same
 // events in the same order, the same arithmetic and the same calls to R's
 // random number generator (R::rexp, R::runif), so that both implementations
 // give identical output for the same seed. Any change here must be made there
@@ -18,7 +18,7 @@
 //
 // Two ways of selecting the next event (cfg sampler):
 // * "list" (default): all possible events in one list, in the order described
-//   in da_events(), selected by their cumulative rates.
+//   in DA_events(), selected by their cumulative rates.
 // * "tree": the colonizations are listed; the events of the lineages are
 //   summed in sum trees over the lineages (one tree for the events without a
 //   diversity-dependence factor and one per island for the events multiplied

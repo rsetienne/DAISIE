@@ -184,8 +184,8 @@ DAISIE_A_sim_core_R <- function(time, mainland_n, pars, protracted,
   n_events <- 0
   debug <- isTRUE(getOption("DAISIE_A.debug", FALSE))
   while (timeval < total_time) {
-    ev <- if (tree) da_events_tree(st, cfg, timeval) else
-      da_events(st, cfg, timeval)
+    ev <- if (tree) DA_events_tree(st, cfg, timeval) else
+      DA_events(st, cfg, timeval)
     total <- if (length(ev$cs) > 0) ev$cs[length(ev$cs)] else 0
     if (total > 0) {
       new_time <- timeval + stats::rexp(1, total)
@@ -201,10 +201,10 @@ DAISIE_A_sim_core_R <- function(time, mainland_n, pars, protracted,
       # draw a new waiting time.
       timeval <- next_island_event
       sinking <- which(cfg$submerge == timeval)
-      for (i in sinking) st <- da_submerge(st, i, timeval, cfg)
-      if (debug) da_check_invariants(st, cfg)
+      for (i in sinking) st <- DA_submerge(st, i, timeval, cfg)
+      if (debug) DA_check_invariants(st, cfg)
       if (length(sinking) > 0) {
-        stt <- da_stt_row(stt, st, total_time - timeval, cfg)
+        stt <- DA_stt_row(stt, st, total_time - timeval, cfg)
       }
       next
     }
@@ -212,16 +212,16 @@ DAISIE_A_sim_core_R <- function(time, mainland_n, pars, protracted,
     if (timeval < total_time) {
       target <- stats::runif(1) * total
       if (tree) {
-        ev <- da_select_tree(st, ev, target)
+        ev <- DA_select_tree(st, ev, target)
         e <- 1L
       } else {
         e <- 1L
         while (ev$cs[e] <= target) e <- e + 1L
       }
-      st <- da_apply(st, ev, e, timeval, cfg)
-      if (debug) da_check_invariants(st, cfg)
+      st <- DA_apply(st, ev, e, timeval, cfg)
+      if (debug) DA_check_invariants(st, cfg)
       n_events <- n_events + 1
-      stt <- da_stt_row(stt, st, total_time - timeval, cfg)
+      stt <- DA_stt_row(stt, st, total_time - timeval, cfg)
     }
   }
   stt_table <- stt$table[seq_len(stt$n), , drop = FALSE]
@@ -257,20 +257,20 @@ DAISIE_A_sim_core_R <- function(time, mainland_n, pars, protracted,
 #'   extinction, 3 within-island, 4 dispersal, 5 divergence step), \code{r}
 #'   (lineage, or mainland species for colonization), \code{a}, \code{b}.
 #' @keywords internal
-da_events <- function(st, cfg, timeval) {
+DA_events <- function(st, cfg, timeval) {
   n <- cfg$n
   exists <- cfg$emerge <= timeval & cfg$submerge > timeval
   ni <- numeric(n)
   for (L in st$lin) ni <- ni + L$occ
   f <- pmax(0, 1 - ni / cfg$K)
-  col <- da_colonization_events(st, cfg, f, exists)
+  col <- DA_colonization_events(st, cfg, f, exists)
   rate <- list(col$rate)
   type <- list(rep(1L, length(col$rate)))
   er <- list(col$r)
   ea <- list(col$a)
   eb <- list(integer(length(col$rate)))
   for (r in seq_along(st$lin)) {
-    e <- da_lineage_entries(st$lin[[r]], cfg, exists)
+    e <- DA_lineage_entries(st$lin[[r]], cfg, exists)
     x <- e$base
     dd <- e$dd > 0
     x[dd] <- e$base[dd] * f[e$dd[dd]]
@@ -303,7 +303,7 @@ da_events <- function(st, cfg, timeval) {
 #'   islands \code{a} of the colonizations with a positive rate (per mainland
 #'   species, per island).
 #' @keywords internal
-da_colonization_events <- function(st, cfg, f, exists) {
+DA_colonization_events <- function(st, cfg, f, exists) {
   n <- cfg$n
   n1 <- n + 1L
   ne_row <- integer(st$mainland_n)
@@ -344,7 +344,7 @@ da_colonization_events <- function(st, cfg, f, exists) {
 #' Possible events of one lineage of the DAISIE_A simulation
 #'
 #' @description The events of one lineage other than colonization, in the
-#'   order of \code{\link{da_events}()}: local extinctions, within-island
+#'   order of \code{\link{DA_events}()}: local extinctions, within-island
 #'   speciation (or within-island steps), dispersal and divergence steps.
 #'
 #' @param L Lineage.
@@ -353,9 +353,9 @@ da_colonization_events <- function(st, cfg, f, exists) {
 #' @return List with, per event, the rate \code{base} without the
 #'   diversity-dependence factor, the island \code{dd} whose factor
 #'   multiplies it (0: none), and \code{type}, \code{a} and \code{b} (0 if
-#'   not used) as in \code{\link{da_events}()}.
+#'   not used) as in \code{\link{DA_events}()}.
 #' @keywords internal
-da_lineage_entries <- function(L, cfg, exists) {
+DA_lineage_entries <- function(L, cfg, exists) {
   n <- cfg$n
   k <- cfg$k
   base <- numeric(0)
@@ -394,7 +394,7 @@ da_lineage_entries <- function(L, cfg, exists) {
     }
   }
   if (cfg$alpha > 0) {
-    nodes <- da_nodes(L, n)
+    nodes <- DA_nodes(L, n)
     for (a in nodes) {
       for (b in nodes) {
         if (a < b && L$S[a, b] >= 0 && L$S[a, b] < k) {
@@ -408,7 +408,7 @@ da_lineage_entries <- function(L, cfg, exists) {
 
 #' Events of the DAISIE_A simulation for the tree sampler
 #'
-#' @description The colonizations as in \code{\link{da_events}()}, and the
+#' @description The colonizations as in \code{\link{DA_events}()}, and the
 #'   events of the lineages summed in sum trees: one tree for the events
 #'   without a diversity-dependence factor and one per island for the events
 #'   multiplied by that island's factor. The leaves are the slots of the
@@ -417,22 +417,22 @@ da_lineage_entries <- function(L, cfg, exists) {
 #'   change; because every node is the sum of its children, the values are
 #'   the same.
 #'
-#' @inheritParams da_events
+#' @inheritParams DA_events
 #' @return List with the cumulative rates \code{cs} (the colonizations, then
 #'   the components: no factor, island 1, ..., island n), the number of
 #'   colonizations \code{nc}, the colonizations \code{col}, the trees
 #'   \code{trees} (component 0 first), their number of leaves \code{cap},
 #'   the events of the lineages \code{ent} (see
-#'   \code{\link{da_lineage_entries}()}) and the factors \code{f}.
+#'   \code{\link{DA_lineage_entries}()}) and the factors \code{f}.
 #' @keywords internal
-da_events_tree <- function(st, cfg, timeval) {
+DA_events_tree <- function(st, cfg, timeval) {
   n <- cfg$n
   exists <- cfg$emerge <= timeval & cfg$submerge > timeval
   ni <- numeric(n)
   for (L in st$lin) ni <- ni + L$occ
   f <- pmax(0, 1 - ni / cfg$K)
-  col <- da_colonization_events(st, cfg, f, exists)
-  ent <- lapply(st$lin, da_lineage_entries, cfg = cfg, exists = exists)
+  col <- DA_colonization_events(st, cfg, f, exists)
+  ent <- lapply(st$lin, DA_lineage_entries, cfg = cfg, exists = exists)
   n_slots <- if (length(st$slot) > 0) max(st$slot) + 1L else 1L
   cap <- 1L
   while (cap < n_slots) cap <- 2L * cap
@@ -445,7 +445,7 @@ da_events_tree <- function(st, cfg, timeval) {
       for (q in which(e$dd == comp)) acc <- acc + e$base[q]
       leaves[st$slot[r] + 1L] <- acc
     }
-    trees[[comp + 1L]] <- da_sum_tree(leaves)
+    trees[[comp + 1L]] <- DA_sum_tree(leaves)
   }
   nc <- length(col$rate)
   cs <- numeric(nc + n + 1L)
@@ -472,7 +472,7 @@ da_events_tree <- function(st, cfg, timeval) {
 #'   children \code{2 q} and \code{2 q + 1}, the leaves are at
 #'   \code{length(leaves) + 0, 1, ...}, and node 1 is the root (the total).
 #' @keywords internal
-da_sum_tree <- function(leaves) {
+DA_sum_tree <- function(leaves) {
   cap <- length(leaves)
   tree <- c(numeric(cap - 1L), leaves)
   lo <- cap %/% 2L
@@ -487,12 +487,12 @@ da_sum_tree <- function(leaves) {
 #' Select the event of the tree sampler
 #'
 #' @param st State list.
-#' @param ev Output of \code{\link{da_events_tree}()}.
+#' @param ev Output of \code{\link{DA_events_tree}()}.
 #' @param target Uniform random number times the total rate.
 #' @return The event, as a list with \code{type}, \code{r}, \code{a} and
-#'   \code{b} (one element each, see \code{\link{da_events}()}).
+#'   \code{b} (one element each, see \code{\link{DA_events}()}).
 #' @keywords internal
-da_select_tree <- function(st, ev, target) {
+DA_select_tree <- function(st, ev, target) {
   e <- 1L
   while (ev$cs[e] <= target) e <- e + 1L
   if (e <= ev$nc) {
@@ -531,7 +531,7 @@ da_select_tree <- function(st, ev, target) {
 #' @param L Lineage.
 #' @return Updated state list; the lineage takes the lowest free slot.
 #' @keywords internal
-da_push <- function(st, L) {
+DA_push <- function(st, L) {
   st$lin[[length(st$lin) + 1L]] <- L
   if (length(st$free_slots) > 0) {
     s <- st$free_slots[1]
@@ -550,7 +550,7 @@ da_push <- function(st, L) {
 #' @param r Lineage.
 #' @return Updated state list; the slot of the lineage becomes free.
 #' @keywords internal
-da_erase <- function(st, r) {
+DA_erase <- function(st, r) {
   st$free_slots <- sort(c(st$free_slots, st$slot[r]))
   st$slot <- st$slot[-r]
   st$lin[[r]] <- NULL
@@ -560,13 +560,13 @@ da_erase <- function(st, r) {
 #' Make a sampled event of the DAISIE_A simulation happen
 #'
 #' @param st State list.
-#' @param ev Events, see \code{\link{da_events}()}.
+#' @param ev Events, see \code{\link{DA_events}()}.
 #' @param e Index of the event.
 #' @param t Current (forward) time.
 #' @param cfg Settings.
 #' @return Updated state list.
 #' @keywords internal
-da_apply <- function(st, ev, e, t, cfg) {
+DA_apply <- function(st, ev, e, t, cfg) {
   n <- cfg$n
   n1 <- n + 1L
   r <- ev$r[e]
@@ -586,37 +586,37 @@ da_apply <- function(st, ev, e, t, cfg) {
         # recolonization of the only island of the non-endemic lineage: it is
         # replaced by the new colonist (its colonization time is reset)
         old <- st$lin[[r]]
-        st <- da_add_node(st, parent = old$node, time = t, kind = 4,
+        st <- DA_add_node(st, parent = old$node, time = t, kind = 4,
                           side = old$side, clade = old$clade,
                           species = old$id, time_split = t)
       }
       st$n_clades <- st$n_clades + 1L
-      st <- da_add_node(st, parent = 0, time = t, kind = 1, side = 0,
+      st <- DA_add_node(st, parent = 0, time = t, kind = 1, side = 0,
                         clade = st$n_clades, species = m, time_split = t)
-      L <- da_new_lineage(id = m, anc = m, colt = t, type = 1, ana = 0,
+      L <- DA_new_lineage(id = m, anc = m, colt = t, type = 1, ana = 0,
                           node = st$n_gen, side = 0, clade = st$n_clades,
                           n = n)
       L$occ[i] <- 1L
       L$S[i, n1] <- 0
       L$S[n1, i] <- 0
       if (r == 0L) {
-        st <- da_push(st, L)
+        st <- DA_push(st, L)
       } else {
         st$lin[[r]] <- L
-        st <- da_clade_singleton(st, old$clade)
+        st <- DA_clade_singleton(st, old$clade)
       }
     } else {
       L <- st$lin[[r]]
       if (L$occ[i] == 0L) {
-        L <- da_add_island(L, i, n1, cfg)
+        L <- DA_add_island(L, i, n1, cfg)
       } else {
         # recolonization of an island of a widespread non-endemic lineage
-        L <- da_set_pair(L, i, n1, 0, -Inf)
+        L <- DA_set_pair(L, i, n1, 0, -Inf)
         if (cfg$protracted) {
           L$s[i] <- 0L
           L$stau[i] <- -Inf
         }
-        L <- da_drop_gaps(L, cfg)
+        L <- DA_drop_gaps(L, cfg)
       }
       st$lin[[r]] <- L
     }
@@ -624,63 +624,63 @@ da_apply <- function(st, ev, e, t, cfg) {
     # local extinction on island a
     L <- st$lin[[r]]
     if (sum(L$occ) == 1L) {
-      st <- da_add_node(st, parent = L$node, time = t, kind = 3,
+      st <- DA_add_node(st, parent = L$node, time = t, kind = 3,
                         side = L$side, clade = L$clade, species = L$id,
                         time_split = t)
-      st <- da_erase(st, r)
-      st <- da_clade_singleton(st, L$clade)
+      st <- DA_erase(st, r)
+      st <- DA_clade_singleton(st, L$clade)
     } else {
-      st$lin[[r]] <- da_remove_island(L, a, cfg)
-      st <- da_check_split(st, r, t, cfg)
+      st$lin[[r]] <- DA_remove_island(L, a, cfg)
+      st <- DA_check_split(st, r, t, cfg)
     }
   } else if (type == 3L) {
     if (cfg$protracted) {
-      st <- da_within_step(st, r, a, t, cfg)
+      st <- DA_within_step(st, r, a, t, cfg)
     } else {
-      st <- da_within_speciation(st, r, a, t, cfg)
+      st <- DA_within_speciation(st, r, a, t, cfg)
     }
   } else if (type == 4L) {
     # dispersal from island a to island b
     L <- st$lin[[r]]
     if (L$occ[b] == 0L) {
-      L <- da_add_island(L, b, a, cfg)
+      L <- DA_add_island(L, b, a, cfg)
     } else {
-      L <- da_set_pair(L, a, b, 0, -Inf)
+      L <- DA_set_pair(L, a, b, 0, -Inf)
       if (cfg$protracted) {
         L$s[b] <- 0L
         L$stau[b] <- -Inf
       }
-      L <- da_drop_gaps(L, cfg)
+      L <- DA_drop_gaps(L, cfg)
     }
     st$lin[[r]] <- L
   } else {
     # divergence step of pair (a, b)
     L <- st$lin[[r]]
     new_s <- L$S[a, b] + 1
-    L <- da_set_pair(L, a, b, new_s, if (new_s == 1) t else L$Tau[a, b])
+    L <- DA_set_pair(L, a, b, new_s, if (new_s == 1) t else L$Tau[a, b])
     st$lin[[r]] <- L
-    if (new_s == cfg$k) st <- da_check_split(st, r, t, cfg)
+    if (new_s == cfg$k) st <- DA_check_split(st, r, t, cfg)
   }
   st
 }
 
 #' Within-island speciation (budding, or split of a single-island lineage)
 #'
-#' @inheritParams da_apply
+#' @inheritParams DA_apply
 #' @param r Lineage.
 #' @param i Island.
 #' @return Updated state list.
 #' @keywords internal
-da_within_speciation <- function(st, r, i, t, cfg) {
+DA_within_speciation <- function(st, r, i, t, cfg) {
   L <- st$lin[[r]]
-  st <- da_add_node(st, parent = L$node, time = t, kind = 2, side = L$side,
+  st <- DA_add_node(st, parent = L$node, time = t, kind = 2, side = L$side,
                     clade = L$clade, species = NA, time_split = t)
   v <- st$n_gen
   if (sum(L$occ) == 1L && cfg$split_single) {
     # as in DAISIE: two new endemic species replace the parent
-    st <- da_two_new_species(st, L, i, v)
+    st <- DA_two_new_species(st, L, i, v)
     st$lin[[r]] <- st$new_a
-    st <- da_push(st, st$new_b)
+    st <- DA_push(st, st$new_b)
   } else {
     # budding: the parent keeps its identity and range, one new endemic
     # species appears on this island
@@ -688,11 +688,11 @@ da_within_speciation <- function(st, r, i, t, cfg) {
     L$side <- 1
     st$lin[[r]] <- L
     st$maxspecID <- st$maxspecID + 1
-    B <- da_new_lineage(id = st$maxspecID, anc = L$anc, colt = L$colt,
+    B <- DA_new_lineage(id = st$maxspecID, anc = L$anc, colt = L$colt,
                         type = 3, ana = 0, node = v, side = 2,
                         clade = L$clade, n = cfg$n)
     B$occ[i] <- 1L
-    st <- da_push(st, B)
+    st <- DA_push(st, B)
   }
   st$new_a <- NULL
   st$new_b <- NULL
@@ -707,10 +707,10 @@ da_within_speciation <- function(st, r, i, t, cfg) {
 #'   islands (node 1, dated at the step 0 -> 1); the two new species are
 #'   separated by node 2 (at the completing step).
 #'
-#' @inheritParams da_within_speciation
+#' @inheritParams DA_within_speciation
 #' @return Updated state list.
 #' @keywords internal
-da_within_step <- function(st, r, i, t, cfg) {
+DA_within_step <- function(st, r, i, t, cfg) {
   L <- st$lin[[r]]
   L$s[i] <- L$s[i] + 1L
   if (L$s[i] == 1L) L$stau[i] <- t
@@ -719,27 +719,27 @@ da_within_step <- function(st, r, i, t, cfg) {
     return(st)
   }
   if (sum(L$occ) == 1L) {
-    st <- da_add_node(st, parent = L$node, time = t, kind = 2,
+    st <- DA_add_node(st, parent = L$node, time = t, kind = 2,
                       side = L$side, clade = L$clade, species = NA,
                       time_split = t)
-    st <- da_two_new_species(st, L, i, st$n_gen)
+    st <- DA_two_new_species(st, L, i, st$n_gen)
     st$lin[[r]] <- st$new_a
-    st <- da_push(st, st$new_b)
+    st <- DA_push(st, st$new_b)
   } else {
     t_start <- max(L$stau[i], st$gen[L$node, "time"])
-    st <- da_add_node(st, parent = L$node, time = t_start, kind = 2,
+    st <- DA_add_node(st, parent = L$node, time = t_start, kind = 2,
                       side = L$side, clade = L$clade, species = NA,
                       time_split = t)
     v1 <- st$n_gen
-    st <- da_add_node(st, parent = v1, time = t, kind = 2, side = 2,
+    st <- DA_add_node(st, parent = v1, time = t, kind = 2, side = 2,
                       clade = L$clade, species = NA, time_split = t)
-    st <- da_two_new_species(st, L, i, st$n_gen)
+    st <- DA_two_new_species(st, L, i, st$n_gen)
     L$node <- v1
     L$side <- 1
-    st$lin[[r]] <- da_remove_island(L, i, cfg)
-    st <- da_push(st, st$new_a)
-    st <- da_push(st, st$new_b)
-    st <- da_check_split(st, r, t, cfg)
+    st$lin[[r]] <- DA_remove_island(L, i, cfg)
+    st <- DA_push(st, st$new_a)
+    st <- DA_push(st, st$new_b)
+    st <- DA_check_split(st, r, t, cfg)
   }
   st$new_a <- NULL
   st$new_b <- NULL
@@ -754,11 +754,11 @@ da_within_step <- function(st, r, i, t, cfg) {
 #' @param v Genealogy node.
 #' @return State list with the new lineages in \code{new_a} and \code{new_b}.
 #' @keywords internal
-da_two_new_species <- function(st, L, i, v) {
+DA_two_new_species <- function(st, L, i, v) {
   n <- length(L$occ)
   for (side in 1:2) {
     st$maxspecID <- st$maxspecID + 1
-    x <- da_new_lineage(id = st$maxspecID, anc = L$anc, colt = L$colt,
+    x <- DA_new_lineage(id = st$maxspecID, anc = L$anc, colt = L$colt,
                         type = 3, ana = 0, node = v, side = side,
                         clade = L$clade, n = n)
     x$occ[i] <- 1L
@@ -775,7 +775,7 @@ da_two_new_species <- function(st, L, i, v) {
 #' @param cfg Settings.
 #' @return Updated state list.
 #' @keywords internal
-da_submerge <- function(st, i, t, cfg) {
+DA_submerge <- function(st, i, t, cfg) {
   r <- 1L
   while (r <= length(st$lin)) {
     L <- st$lin[[r]]
@@ -784,15 +784,15 @@ da_submerge <- function(st, i, t, cfg) {
       next
     }
     if (sum(L$occ) == 1L) {
-      st <- da_add_node(st, parent = L$node, time = t, kind = 3,
+      st <- DA_add_node(st, parent = L$node, time = t, kind = 3,
                         side = L$side, clade = L$clade, species = L$id,
                         time_split = t)
-      st <- da_erase(st, r)
-      st <- da_clade_singleton(st, L$clade)
+      st <- DA_erase(st, r)
+      st <- DA_clade_singleton(st, L$clade)
       next
     }
-    st$lin[[r]] <- da_remove_island(L, i, cfg)
-    st <- da_check_split(st, r, t, cfg)
+    st$lin[[r]] <- DA_remove_island(L, i, cfg)
+    st <- DA_check_split(st, r, t, cfg)
     r <- r + 1L
   }
   st
@@ -804,7 +804,7 @@ da_submerge <- function(st, i, t, cfg) {
 #' @param n Number of islands.
 #' @return Lineage list with an empty range and no tracked pairs.
 #' @keywords internal
-da_new_lineage <- function(id, anc, colt, type, ana, node, side, clade, n) {
+DA_new_lineage <- function(id, anc, colt, type, ana, node, side, clade, n) {
   list(id = id, anc = anc, colt = colt, type = type, ana = ana, node = node,
        side = side, clade = clade, occ = integer(n),
        S = matrix(-1, n + 1L, n + 1L), Tau = matrix(-Inf, n + 1L, n + 1L),
@@ -817,7 +817,7 @@ da_new_lineage <- function(id, anc, colt, type, ana, node, side, clade, n) {
 #' @param n Number of islands.
 #' @return Integer vector of node indices (mainland = n + 1).
 #' @keywords internal
-da_nodes <- function(L, n) {
+DA_nodes <- function(L, n) {
   v <- which(L$occ == 1L)
   if (L$type == 1) v <- c(v, n + 1L)
   v
@@ -831,7 +831,7 @@ da_nodes <- function(L, n) {
 #' @param tau Time of the step 0 -> 1.
 #' @return Updated lineage.
 #' @keywords internal
-da_set_pair <- function(L, a, b, s, tau) {
+DA_set_pair <- function(L, a, b, s, tau) {
   L$S[a, b] <- s
   L$S[b, a] <- s
   L$Tau[a, b] <- tau
@@ -846,7 +846,7 @@ da_set_pair <- function(L, a, b, s, tau) {
 #' @return Component label of each node (0 for nodes not in \code{nodes});
 #'   components are numbered in order of their smallest node.
 #' @keywords internal
-da_comp <- function(nodes, E) {
+DA_comp <- function(nodes, E) {
   comp <- integer(nrow(E))
   nc <- 0L
   for (v in nodes) {
@@ -874,7 +874,7 @@ da_comp <- function(nodes, E) {
 #' @param s1,t1,s2,t2 States and times.
 #' @return \code{TRUE} if label 1 is smaller than label 2.
 #' @keywords internal
-da_less <- function(s1, t1, s2, t2) {
+DA_less <- function(s1, t1, s2, t2) {
   s1 < s2 || (s1 == s2 && t1 < t2)
 }
 
@@ -888,7 +888,7 @@ da_less <- function(s1, t1, s2, t2) {
 #' @param nodes Its nodes.
 #' @return List with matrices \code{s} and \code{t}.
 #' @keywords internal
-da_bottleneck <- function(L, nodes) {
+DA_bottleneck <- function(L, nodes) {
   n1 <- nrow(L$S)
   big <- .Machine$integer.max
   bs <- matrix(big, n1, n1)
@@ -909,14 +909,14 @@ da_bottleneck <- function(L, nodes) {
       if (bs[a, m] == big) next
       for (b in nodes) {
         if (bs[m, b] == big) next
-        if (da_less(bs[a, m], bt[a, m], bs[m, b], bt[m, b])) {
+        if (DA_less(bs[a, m], bt[a, m], bs[m, b], bt[m, b])) {
           cs <- bs[m, b]
           ct <- bt[m, b]
         } else {
           cs <- bs[a, m]
           ct <- bt[a, m]
         }
-        if (da_less(cs, ct, bs[a, b], bt[a, b])) {
+        if (DA_less(cs, ct, bs[a, b], bt[a, b])) {
           bs[a, b] <- cs
           bt[a, b] <- ct
         }
@@ -941,23 +941,23 @@ da_bottleneck <- function(L, nodes) {
 #' @param cfg Settings.
 #' @return Updated lineage.
 #' @keywords internal
-da_add_island <- function(L, j, src, cfg) {
-  nodes <- da_nodes(L, cfg$n)
-  B <- da_bottleneck(L, nodes)
+DA_add_island <- function(L, j, src, cfg) {
+  nodes <- DA_nodes(L, cfg$n)
+  B <- DA_bottleneck(L, nodes)
   for (l in nodes) {
     if (!cfg$A1[j, l]) next
     if (l == src) {
-      L <- da_set_pair(L, j, l, 0, -Inf)
+      L <- DA_set_pair(L, j, l, 0, -Inf)
     } else if (L$S[src, l] >= 0) {
-      L <- da_set_pair(L, j, l, L$S[src, l], L$Tau[src, l])
+      L <- DA_set_pair(L, j, l, L$S[src, l], L$Tau[src, l])
     } else {
-      L <- da_set_pair(L, j, l, B$s[src, l], B$t[src, l])
+      L <- DA_set_pair(L, j, l, B$s[src, l], B$t[src, l])
     }
   }
   L$occ[j] <- 1L
   L$s[j] <- 0L
   L$stau[j] <- -Inf
-  da_drop_gaps(L, cfg)
+  DA_drop_gaps(L, cfg)
 }
 
 #' Drop gap pairs between nodes that are connected by adjacent pairs below k
@@ -972,13 +972,13 @@ da_add_island <- function(L, j, src, cfg) {
 #' @param cfg Settings.
 #' @return Updated lineage.
 #' @keywords internal
-da_drop_gaps <- function(L, cfg) {
-  nodes <- da_nodes(L, cfg$n)
-  comp <- da_comp(nodes, cfg$A1 & (L$S >= 0) & (L$S < cfg$k))
+DA_drop_gaps <- function(L, cfg) {
+  nodes <- DA_nodes(L, cfg$n)
+  comp <- DA_comp(nodes, cfg$A1 & (L$S >= 0) & (L$S < cfg$k))
   for (a in nodes) {
     for (b in nodes) {
       if (a < b && L$S[a, b] >= 0 && !cfg$A1[a, b] && comp[a] == comp[b]) {
-        L <- da_set_pair(L, a, b, -1, -Inf)
+        L <- DA_set_pair(L, a, b, -1, -Inf)
       }
     }
   }
@@ -997,8 +997,8 @@ da_drop_gaps <- function(L, cfg) {
 #' @param cfg Settings.
 #' @return Updated lineage.
 #' @keywords internal
-da_remove_island <- function(L, l, cfg) {
-  nodes <- da_nodes(L, cfg$n)
+DA_remove_island <- function(L, l, cfg) {
+  nodes <- DA_nodes(L, cfg$n)
   nb <- nodes[nodes != l & L$S[l, nodes] >= 0]
   ls <- L$S[l, ]
   lt <- L$Tau[l, ]
@@ -1009,7 +1009,7 @@ da_remove_island <- function(L, l, cfg) {
   L$occ[l] <- 0L
   L$s[l] <- 0L
   L$stau[l] <- -Inf
-  comp <- da_comp(nodes[nodes != l], L$S >= 0)
+  comp <- DA_comp(nodes[nodes != l], L$S >= 0)
   m <- length(nb)
   if (m >= 2) {
     for (x in 1:(m - 1)) {
@@ -1017,10 +1017,10 @@ da_remove_island <- function(L, l, cfg) {
         a <- nb[x]
         b <- nb[y]
         if (comp[a] == comp[b]) next
-        if (da_less(ls[a], lt[a], ls[b], lt[b])) {
-          L <- da_set_pair(L, a, b, ls[b], lt[b])
+        if (DA_less(ls[a], lt[a], ls[b], lt[b])) {
+          L <- DA_set_pair(L, a, b, ls[b], lt[b])
         } else {
-          L <- da_set_pair(L, a, b, ls[a], lt[a])
+          L <- DA_set_pair(L, a, b, ls[a], lt[a])
         }
       }
     }
@@ -1036,7 +1036,7 @@ da_remove_island <- function(L, l, cfg) {
 #' @return Lineage with only the islands of \code{P} and the pairs within
 #'   \code{P}.
 #' @keywords internal
-da_restrict <- function(L, P, cfg) {
+DA_restrict <- function(L, P, cfg) {
   keep <- logical(cfg$n + 1L)
   keep[P] <- TRUE
   L$S[!keep, ] <- -1
@@ -1056,7 +1056,7 @@ da_restrict <- function(L, P, cfg) {
 #' @param P,Q Sets of nodes.
 #' @return Time (\code{-Inf} if there is no tracked pair).
 #' @keywords internal
-da_cut_tau <- function(L, P, Q) {
+DA_cut_tau <- function(L, P, Q) {
   m <- -Inf
   for (a in P) {
     for (b in Q) {
@@ -1071,7 +1071,7 @@ da_cut_tau <- function(L, P, Q) {
 #' @param m Length.
 #' @return Permutation of \code{1:m}.
 #' @keywords internal
-da_perm <- function(m) {
+DA_perm <- function(m) {
   x <- seq_len(m)
   if (m >= 2) {
     for (j in m:2) {
@@ -1092,14 +1092,14 @@ da_perm <- function(m) {
 #' @param cfg Settings.
 #' @return Updated state list.
 #' @keywords internal
-da_check_split <- function(st, r, t, cfg) {
+DA_check_split <- function(st, r, t, cfg) {
   L <- st$lin[[r]]
-  nodes <- da_nodes(L, cfg$n)
-  comp <- da_comp(nodes, (L$S >= 0) & (L$S < cfg$k))
+  nodes <- DA_nodes(L, cfg$n)
+  comp <- DA_comp(nodes, (L$S >= 0) & (L$S < cfg$k))
   nc <- max(comp[nodes])
   if (nc == 1L) return(st)
   pieces <- lapply(seq_len(nc), function(x) nodes[comp[nodes] == x])
-  da_split(st, r, pieces, t, cfg)
+  DA_split(st, r, pieces, t, cfg)
 }
 
 #' Split a lineage into its pieces
@@ -1119,21 +1119,21 @@ da_check_split <- function(st, r, t, cfg) {
 #' @param cfg Settings.
 #' @return Updated state list.
 #' @keywords internal
-da_split <- function(st, r, pieces, t, cfg) {
+DA_split <- function(st, r, pieces, t, cfg) {
   n1 <- cfg$n + 1L
   L <- st$lin[[r]]
   if (L$type == 1) {
     pm <- which(vapply(pieces, function(p) n1 %in% p, logical(1)))
     others <- pieces[-pm]
     if (length(pieces[[pm]]) > 1L) {
-      ord <- if (length(others) >= 2L) others[da_perm(length(others))] else others
-      return(da_peel(st, r, ord, length(ord), pieces[[pm]], t, cfg))
+      ord <- if (length(others) >= 2L) others[DA_perm(length(others))] else others
+      return(DA_peel(st, r, ord, length(ord), pieces[[pm]], t, cfg))
     }
     # anagenesis: the mainland separates from all islands
     isl <- unlist(others)
-    tau_m <- da_cut_tau(L, n1, isl)
-    st$lin[[r]] <- da_restrict(L, isl, cfg)
-    if (cfg$protracted) st <- da_set_clade_colt(st, L$clade, tau_m)
+    tau_m <- DA_cut_tau(L, n1, isl)
+    st$lin[[r]] <- DA_restrict(L, isl, cfg)
+    if (cfg$protracted) st <- DA_set_clade_colt(st, L$clade, tau_m)
     if (length(others) == 1L) {
       st$maxspecID <- st$maxspecID + 1
       st$lin[[r]]$id <- st$maxspecID
@@ -1144,8 +1144,8 @@ da_split <- function(st, r, pieces, t, cfg) {
     pieces <- others
   }
   m <- length(pieces)
-  ord <- if (m >= 3L) pieces[da_perm(m)] else pieces
-  st <- da_peel(st, r, ord, m - 1L, NULL, t, cfg)
+  ord <- if (m >= 3L) pieces[DA_perm(m)] else pieces
+  st <- DA_peel(st, r, ord, m - 1L, NULL, t, cfg)
   st$maxspecID <- st$maxspecID + 1
   st$lin[[r]]$id <- st$maxspecID
   st$lin[[r]]$type <- 3
@@ -1164,32 +1164,32 @@ da_split <- function(st, r, pieces, t, cfg) {
 #' @param cfg Settings.
 #' @return Updated state list.
 #' @keywords internal
-da_peel <- function(st, r, ord, n_peel, extra, t, cfg) {
+DA_peel <- function(st, r, ord, n_peel, extra, t, cfg) {
   for (j in seq_len(n_peel)) {
     P <- ord[[j]]
     Q <- c(if (j < length(ord)) unlist(ord[(j + 1):length(ord)]), extra)
     L <- st$lin[[r]]
     t_node <- if (cfg$protracted) {
-      max(da_cut_tau(L, P, Q), st$gen[L$node, "time"])
+      max(DA_cut_tau(L, P, Q), st$gen[L$node, "time"])
     } else {
       t
     }
-    st <- da_add_node(st, parent = L$node, time = t_node, kind = 2,
+    st <- DA_add_node(st, parent = L$node, time = t_node, kind = 2,
                       side = L$side, clade = L$clade, species = NA,
                       time_split = t)
     v <- st$n_gen
-    B <- da_restrict(L, P, cfg)
+    B <- DA_restrict(L, P, cfg)
     st$maxspecID <- st$maxspecID + 1
     B$id <- st$maxspecID
     B$type <- 3
     B$ana <- 0
     B$node <- v
     B$side <- 2
-    L <- da_restrict(L, Q, cfg)
+    L <- DA_restrict(L, Q, cfg)
     L$node <- v
     L$side <- 1
     st$lin[[r]] <- L
-    st <- da_push(st, B)
+    st <- DA_push(st, B)
   }
   st
 }
@@ -1202,7 +1202,7 @@ da_peel <- function(st, r, ord, n_peel, extra, t, cfg) {
 #' @param tau Time.
 #' @return Updated state list.
 #' @keywords internal
-da_set_clade_colt <- function(st, clade, tau) {
+DA_set_clade_colt <- function(st, clade, tau) {
   for (q in seq_along(st$lin)) {
     if (st$lin[[q]]$clade == clade) st$lin[[q]]$colt <- tau
   }
@@ -1218,7 +1218,7 @@ da_set_clade_colt <- function(st, clade, tau) {
 #' @param parent,time,kind,side,clade,species,time_split Node attributes.
 #' @return Updated state; the new node has ID \code{st$n_gen}.
 #' @keywords internal
-da_add_node <- function(st, parent, time, kind, side, clade, species,
+DA_add_node <- function(st, parent, time, kind, side, clade, species,
                         time_split) {
   st$n_gen <- st$n_gen + 1L
   if (st$n_gen > nrow(st$gen)) {
@@ -1240,7 +1240,7 @@ da_add_node <- function(st, parent, time, kind, side, clade, species,
 #' @param clade Clade (colonization event) ID.
 #' @return Updated state list.
 #' @keywords internal
-da_clade_singleton <- function(st, clade) {
+DA_clade_singleton <- function(st, clade) {
   rows <- which(vapply(st$lin, function(x) x$clade == clade, logical(1)))
   if (length(rows) == 1 && st$lin[[rows]]$type == 3) {
     st$lin[[rows]]$type <- 2
@@ -1317,7 +1317,7 @@ DAISIE_A_init_stt <- function(total_time, n_islands) {
 #' @param cfg Settings.
 #' @return Updated \code{stt}.
 #' @keywords internal
-da_stt_row <- function(stt, st, time_bp, cfg) {
+DA_stt_row <- function(stt, st, time_bp, cfg) {
   n <- cfg$n
   arch <- numeric(3)
   isl <- numeric(4 * n)
@@ -1358,7 +1358,7 @@ da_stt_row <- function(stt, st, time_bp, cfg) {
 #' @param cfg Settings.
 #' @return \code{TRUE}, invisibly.
 #' @keywords internal
-da_check_invariants <- function(st, cfg) {
+DA_check_invariants <- function(st, cfg) {
   n <- cfg$n
   n1 <- n + 1L
   ne <- integer(0)
@@ -1367,7 +1367,7 @@ da_check_invariants <- function(st, cfg) {
     fail <- function(msg) stop("lineage ", r, ": ", msg)
     if (sum(L$occ) < 1) fail("empty range")
     if (L$type == 1) ne <- c(ne, L$id)
-    nodes <- da_nodes(L, n)
+    nodes <- DA_nodes(L, n)
     innode <- logical(n1)
     innode[nodes] <- TRUE
     if (any(L$S[!innode, ] >= 0) || any(L$S[, !innode] >= 0)) {
@@ -1381,13 +1381,13 @@ da_check_invariants <- function(st, cfg) {
     if (any(L$Tau[!tr] != -Inf)) fail("tau of untracked pair")
     adj <- cfg$A1[nodes, nodes, drop = FALSE]
     if (any(adj & !tr[nodes, nodes, drop = FALSE])) fail("untracked adjacent pair")
-    comp_adj <- da_comp(nodes, cfg$A1 & tr & L$S < cfg$k)
+    comp_adj <- DA_comp(nodes, cfg$A1 & tr & L$S < cfg$k)
     for (a in nodes) for (b in nodes) {
       if (a < b && tr[a, b] && !cfg$A1[a, b] && comp_adj[a] == comp_adj[b]) {
         fail("gap pair within a part connected by adjacent pairs below k")
       }
     }
-    comp <- da_comp(nodes, tr & L$S < cfg$k)
+    comp <- DA_comp(nodes, tr & L$S < cfg$k)
     if (max(comp[nodes]) != 1) fail("network of pairs below k disconnected")
     if (cfg$protracted) {
       if (any(L$s[L$occ == 1L] >= cfg$k)) fail("within-island state at k")
