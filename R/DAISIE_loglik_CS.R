@@ -645,7 +645,11 @@ DAISIE_loglik_CS_M1 <- DAISIE_loglik <- function(pars1,
     if(verbose) message('High lambda detected; approximation used.')
     loglik <- DAISIE_loglik_high_lambda(pars1, -brts, stac)
   } else {
-    if (ddep == 1 | ddep == 11) {
+    # Only with ddmodel 11 do cladogenesis and colonization both stop at K, so
+    # that a clade cannot have more than ceiling(K) species. With ddmodel 1 the
+    # mainland species can recolonize and become endemic again by anagenesis
+    # any number of times, so the state space must not be truncated at K.
+    if (ddep == 11) {
       lx <- min(
         1 + max(missnumspec, ceiling(K)),
         DDD::roundn(pars2[1]) + missnumspec

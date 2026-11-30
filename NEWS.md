@@ -1,5 +1,18 @@
 # DAISIE 5.1.0
 
+* Bug fix for ddmodel 1 (only cladogenesis is diversity dependent): the
+clade-specific likelihood (`DAISIE_loglik_CS_M1()`, `DAISIE_loglik_CS_shift()`
+and `DAISIE_SR_loglik_CS_M1()`) truncated the number of species at
+ceiling(K) + 1, whatever `pars2[1]` was, as for ddmodel 11. With ddmodel 1
+colonization and anagenesis are not diversity dependent, so the mainland
+species can recolonize and become endemic again any number of times and the
+number of species that are not in the data is not bounded by K; the
+probability beyond the truncation was lost. The likelihood was too low, by
+less than 1e-4 for typical parameters but by 0.1 to 1 in the log-likelihood
+when colonization and anagenesis are fast compared to K (for example lac 0.5,
+mu 0.3, K 3, gam 1, laa 1.5 on an island of age 10). The truncation at K is
+now used for ddmodel 11 only; for ddmodel 1 `pars2[1]` is used, as for the
+other ddmodels.
 * Bug fix in the clade-specific likelihood of an endemic clade with a maximum
 colonization time (stac 6 and 7). At the first branching point the cladogenesis
 rate was evaluated as if no species were in the data (`k1 = 0`) instead of the
