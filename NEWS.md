@@ -82,6 +82,26 @@ number of lineages and events (internal).
 probability that the colonization time of a clade of one non-endemic species is
 unknown (`NA`). New function `DAISIE_A_singleton_clade()` for clades of one
 species in real data.
+* `DAISIE_A_loglik()` and `DAISIE_A_ML()`: the exact likelihood of DAISIE_A
+(version 10) where the lineages of a mainland species evolve independently given
+their configurations, and its maximization. Method `"DE"` handles any number of
+islands without diversity dependence (`K = Inf`): D-E equations over the lineage
+configurations (range and divergence states of the tracked pairs), integrated
+backward along the phylogenies with the mainland species followed across its
+successive colonizations (recolonization of a single-island non-endemic starts a
+new clade), island emergence and submergence, missing species by sampling
+fractions per range, and a non-endemic species with an unknown colonization
+time. Method `"Q"` handles one island with a finite carrying capacity, any `k`,
+budding or split, by the Q-approach of DAISIE (missing species exactly as in
+DAISIE). With one island, `k = 1` and `clado_single = "split"` both equal
+DAISIE (`DAISIE_DE_loglik()`, and `DAISIE_loglik_CS()` with ddmodel 11 and
+`dd_recolonization = FALSE`); method `"DE"` also agrees with the master
+equation of the model for two islands, with emergence and submergence. Several
+islands with a finite carrying capacity have no exact likelihood (use
+`DAISIE_A_NN()`). `DAISIE_A_loglik_size()` gives the number of equations,
+which grows quickly with the number of islands and `k`; `DAISIE_A_loglik()`
+warns above `warn_equations` (2,000) and refuses above `max_equations`
+(20,000). A generic C++ integrator of the equations (odeint) is internal.
 
 * DAISIE_loglik_IW() and DAISIE_ML_IW(): new argument `rhs` to save memory in
 large island-wide (IW) problems. The default, `rhs = "tables"`, is the existing

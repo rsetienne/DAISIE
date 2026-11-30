@@ -34,9 +34,12 @@ DAISIE_A_plot_stt_islands(sims)
 }
 \seealso{
 Other DAISIE_A: 
+\code{\link{DAISIE_A_ML}()},
 \code{\link{DAISIE_A_connectivity}()},
 \code{\link{DAISIE_A_connectivity_distance}()},
 \code{\link{DAISIE_A_create_pars}()},
+\code{\link{DAISIE_A_loglik}()},
+\code{\link{DAISIE_A_loglik_size}()},
 \code{\link{DAISIE_A_phylo_to_clade}()},
 \code{\link{DAISIE_A_sim}()},
 \code{\link{DAISIE_A_sim_to_datalist}()},

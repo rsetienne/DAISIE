@@ -36,8 +36,11 @@ DAISIE_A_connectivity_distance(as.matrix(dist(xy)), scale = 1)
 }
 \seealso{
 Other DAISIE_A: 
+\code{\link{DAISIE_A_ML}()},
 \code{\link{DAISIE_A_connectivity}()},
 \code{\link{DAISIE_A_create_pars}()},
+\code{\link{DAISIE_A_loglik}()},
+\code{\link{DAISIE_A_loglik_size}()},
 \code{\link{DAISIE_A_phylo_to_clade}()},
 \code{\link{DAISIE_A_plot_stt_islands}()},
 \code{\link{DAISIE_A_sim}()},
