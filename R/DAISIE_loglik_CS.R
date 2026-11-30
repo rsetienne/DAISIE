@@ -692,7 +692,13 @@ DAISIE_loglik_CS_M1 <- DAISIE_loglik <- function(pars1,
           # does not count and should be followed by another colonization.
           # To allow this we introduce more sets of equations.
           epss <- 1.01E-5 #We're taking the risk
-          if (abs(brts[2] - brts[1]) >= epss)
+          # The shortcut for a maximum colonization time equal to the island
+          # age (else branch below) puts the initial probabilities in Q^0_n
+          # and Q^{M,0}_n, so it counts a species that is present at the start
+          # of a non-oceanic island as the colonist. That contradicts the
+          # initialization of Q_{M,n} above and is exact only for an oceanic
+          # island, so it is used only when probability_of_init_presence = 0.
+          if (abs(brts[2] - brts[1]) >= epss || probability_of_init_presence > 0)
           {
             if(!is.list(CS_version)) CS_version <- as.list(CS_version)
             function_to_optimize <- CS_version$function_to_optimize

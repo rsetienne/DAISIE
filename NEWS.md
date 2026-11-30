@@ -33,6 +33,14 @@ colonization time or the first branching time Q^1_{M,n} for n > 0 was set to
 zero instead of Q^{M,0}_n, as it is in the branch for a maximum colonization
 time equal to the island age. Log-likelihoods change by 0.01 to 0.04, also
 with constant rates. The exact likelihood (`"DAISIE"`) is not affected.
+* Non-oceanic islands (`probability_of_init_presence` > 0) with a maximum
+colonization time equal to the island age (stac 1, 5 to 9): the shortcut for
+a maximum colonization time equal to the island age counted a species that is
+present at the start of the island as the colonist, unlike the exact
+calculation for a maximum colonization time younger than the island age and
+unlike the comment in the code, so that the likelihood jumped (by up to 0.2 in
+the log-likelihood) at the island age. The exact calculation is now used
+whenever `probability_of_init_presence` > 0; oceanic islands are not affected.
 * Recolonization is no longer diversity dependent by default. Recolonization,
 the colonization of the island by a mainland species that is already present as
 a non-endemic species, resets the colonization time of that species but does
