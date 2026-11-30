@@ -4,7 +4,13 @@
 \alias{DAISIE_A_nn_outside_range}
 \title{Is a summary statistic outside the range of the training data?}
 \usage{
-DAISIE_A_nn_outside_range(F, ref, n_islands, tol = 1e-09)
+DAISIE_A_nn_outside_range(
+  F,
+  ref,
+  n_islands,
+  feature_names = names(ref$min),
+  tol = 1e-09
+)
 }
 \arguments{
 \item{F}{Matrix of raw features (one row per dataset) or one vector.}
@@ -12,6 +18,8 @@ DAISIE_A_nn_outside_range(F, ref, n_islands, tol = 1e-09)
 \item{ref}{The element \code{ref} of the model.}
 
 \item{n_islands}{Number of islands.}
+
+\item{feature_names}{The names of the features of the model.}
 
 \item{tol}{Tolerance for the other features.}
 }

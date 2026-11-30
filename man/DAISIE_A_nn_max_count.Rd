@@ -13,7 +13,11 @@ DAISIE_A_nn_max_count(datalist)
 (one per mainland species with species on the archipelago) have
 \code{clades} (each with \code{colonisation_time} and the node table
 \code{nodes} with columns \code{node}, \code{parent}, \code{age},
-\code{range} and \code{type}). Missing species are not supported.}
+\code{range} and \code{type}) and \code{missing} (the ranges of the
+endemic species of this mainland species that are not in the
+phylogenies; the islands must be known). A clade that consists of one
+non-endemic species may have \code{colonisation_time = NA} (unknown; see
+\code{\link{DAISIE_A_singleton_clade}()}).}
 }
 \value{
 A whole number.
@@ -22,7 +26,7 @@ A whole number.
 Under diversity dependence with carrying capacity \eqn{K}
   (per mainland species and island), an island never has more than
   \eqn{\lceil K \rceil} species of one mainland species, so \eqn{K >} this
-  number minus 1. \code{\link{DAISIE_A_NN}()} uses this as the lower edge
-  of \code{K}.
+  number minus 1. The missing species count too. \code{\link{DAISIE_A_NN}()}
+  uses this as the lower edge of \code{K}.
 }
 \keyword{internal}

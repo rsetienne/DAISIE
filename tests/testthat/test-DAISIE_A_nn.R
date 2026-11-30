@@ -1,10 +1,11 @@
-# DAISIE_A_NN: layouts and prior, the fast simulation for the training, the
-# summary statistics, the base-R forward pass against PyTorch, the sampler,
-# the whole function with a tiny toy model and the download of models.
-# The toy model (tests/testthat/nn_toy: 2 members of 4 layers of 16 units,
-# trained for 3 passes on 200 archipelagos of the trial run of
-# models/training for the layout n3_line_k2) is useless as an estimator but
-# exercises every step.
+# DAISIE_A_NN: layouts and prior, the fast simulation for the training (also
+# with incomplete sampling), the summary statistics, the base-R forward pass
+# against PyTorch, the sampler, the whole function with tiny toy models and
+# the download of models. The toy models (2 members of 4 layers of 16 units,
+# trained for 3 passes on 200 archipelagos of a trial run of models/training
+# for the layout n3_line_k2) are useless as estimators but exercise every
+# step: tests/testthat/nn_toy was trained on complete data (108 inputs),
+# tests/testthat/nn_toy_sampling with incomplete sampling (117 inputs).
 
 toy_layout <- function() {
   DAISIE_A_nn_layout(n_islands = 3, connectivity = "line", k = 2, M = 1000,
@@ -12,10 +13,13 @@ toy_layout <- function() {
 }
 
 toy_sim <- function(seed, theta = c(lac = 2, mu = 0.5, K = 20, gam = 0.005,
-                                    alpha = 1, disp = 0.5)) {
+                                    alpha = 1, disp = 0.5),
+                    sampling_fraction = 1, colonisation_known = 1) {
   set.seed(seed)
   for (i in 1:50) {
-    s <- DAISIE_A_nn_simulate(theta, toy_layout())
+    s <- DAISIE_A_nn_simulate(theta, toy_layout(),
+                              sampling_fraction = sampling_fraction,
+                              colonisation_known = colonisation_known)
     if (s$status == "ok" && s$n_species >= 5) return(s$datalist)
   }
   stop("no archipelago")
@@ -40,6 +44,18 @@ hand_datalist <- function() {
       list(colonisation_time = 1.2, nodes = nd(1, 0, 0, "11", "I"))),
       nonendemic_range = NA, missing = character(0)))
 }
+
+# the same archipelago with two endemic species of the first mainland species
+# missing (one on island 1, one on both islands) and an unknown colonization
+# time of the non-endemic singleton of the second
+hand_datalist_incomplete <- function() {
+  dl <- hand_datalist()
+  dl[[2]]$missing <- c("10", "11")
+  dl[[3]]$clades[[1]]$colonisation_time <- NA
+  dl
+}
+
+base_names <- function(n) DAISIE_A_nn_feature_names(n, sampling = FALSE)
 
 test_that("layouts are checked and compared", {
   lay <- DAISIE_A_nn_layout(n_islands = 3, connectivity = "line",
@@ -108,18 +124,65 @@ test_that("the fast simulation equals DAISIE_A_sim() and its datalist", {
         sum(vapply(x$clades, function(cl) sum(!is.na(cl$nodes$range)), 0))
       }, 0))
       expect_identical(s$n_species, n_tips)
+      # incomplete sampling as DAISIE_A_sim_to_datalist()
+      set.seed(seed)
+      rep <- DAISIE_A_sim(time = 1, M = lay$M, pars = pars, replicates = 1,
+                          sample_freq = Inf, verbose = FALSE,
+                          sampler = "tree")[[1]]
+      dl <- DAISIE_A_sim_to_datalist(rep, prop_missing = 1 - 0.6,
+                                     prop_unknown_colonisation = 1 - 0.3)
+      dl[[1]] <- dl[[1]][c("island_age", "not_present", "n_islands")]
+      set.seed(seed)
+      s <- DAISIE_A_nn_simulate(theta, lay, sampling_fraction = 0.6,
+                                colonisation_known = 0.3)
+      expect_identical(s$datalist, dl)
+      n_all <- sum(vapply(dl[-1], function(x) {
+        length(x$missing) +
+          sum(vapply(x$clades, function(cl) sum(!is.na(cl$nodes$range)), 0))
+      }, 0))
+      expect_identical(s$n_species, n_all)
     }
   }
+  # only endemics go missing, every clade keeps a species in its phylogeny,
+  # and only non-endemic singletons get an unknown colonization time
+  set.seed(4)
+  s <- DAISIE_A_nn_simulate(c(lac = 6, mu = 0.5, K = 30, gam = 0.05,
+                              alpha = 1, disp = 0.5), layouts[[1]],
+                            sampling_fraction = 0.3, colonisation_known = 0.2)
+  cl <- unlist(lapply(s$datalist[-1], function(x) x$clades),
+               recursive = FALSE)
+  n_missing <- sum(vapply(s$datalist[-1], function(x) length(x$missing), 0))
+  expect_gt(n_missing, 0)
+  tips <- lapply(cl, function(x) x$nodes[!is.na(x$nodes$type), ])
+  expect_true(all(vapply(tips, nrow, 0) >= 1))
+  unknown <- vapply(cl, function(x) is.na(x$colonisation_time), NA)
+  expect_gt(sum(unknown), 0)
+  expect_true(all(vapply(tips[unknown], function(x) {
+    nrow(x) == 1 && x$type == "I"
+  }, NA)))
+  # outside the species range: no datalist
+  set.seed(1)
+  s <- DAISIE_A_nn_simulate(theta, layouts[[1]], species_range = c(1e5, Inf))
+  expect_identical(s$status, "outside")
+  expect_null(s$datalist)
   # a simulation with too many species is stopped
   set.seed(1)
   s <- DAISIE_A_nn_simulate(c(lac = 50, mu = 0.5, K = 500, gam = 0.05,
                               alpha = 1, disp = 0.5), layouts[[1]],
                             max_species = 50)
   expect_identical(s$status, "stopped")
+  expect_identical(s$stop_reason, "species")
   expect_null(s$datalist)
   expect_gt(s$n_species, 0)
+  set.seed(1)
+  s <- DAISIE_A_nn_simulate(c(lac = 5, mu = 0.5, K = 20, gam = 0.05,
+                              alpha = 1, disp = 0.5), layouts[[1]],
+                            max_events = 5)
+  expect_identical(s$stop_reason, "events")
   expect_error(DAISIE_A_nn_simulate(theta, layouts[[1]], M = c(1, 2)), "M")
   expect_error(DAISIE_A_nn_simulate(theta[-1], layouts[[1]]), "six")
+  expect_error(DAISIE_A_nn_simulate(theta, layouts[[1]],
+                                    sampling_fraction = 2), "probabilities")
 })
 
 test_that("the summary statistics of a hand-made archipelago are right", {
@@ -157,18 +220,65 @@ test_that("the summary statistics of a hand-made archipelago are right", {
     node_frac_disjoint = 0, node_frac_nested = 1, node_mean_jaccard = 0.5,
     cherry_frac_same_island = 0, cherry_frac_disjoint = 0,
     cherry_frac_I_E = 1, has_multi = 1, has_I = 1, has_E = 1,
-    has_widespread = 1, log_maxcount = log(3))
+    has_widespread = 1, log_maxcount = log(3),
+    log_missing = 0, log_missing_ratio = 0, frac_present_missing = 0,
+    isl1_log_missing = 0, isl2_log_missing = 0, log_I_unknown = 0,
+    frac_I_unknown = 0, log_maxcount_all = log(3))
   expect_identical(names(f), names(expected))
   expect_equal(f, expected, tolerance = 1e-12)
   expect_identical(DAISIE_A_nn_max_count(hand_datalist()), 3)
+  # incomplete: two missing endemics (islands 1 and 1-2) and the colonization
+  # time of the non-endemic singleton unknown
+  f2 <- DAISIE_A_nn_features(hand_datalist_incomplete())
+  expected2 <- expected
+  col2 <- c(0.8, 0.25)
+  expected2[paste0("col_q", c(10, 25, 50, 75, 90))] <-
+    q7(col2, c(0.1, 0.25, 0.5, 0.75, 0.9))
+  expected2["col_mean"] <- 0.525
+  expected2[paste0("ltt", 1:20)] <-
+    log1p(vapply(seq(0.975, 0.025, length.out = 20),
+                 function(t) sum(c(col2, 0.5, 0.2) >= t), 0))
+  expected2[c("log_missing", "log_missing_ratio", "frac_present_missing",
+              "isl1_log_missing", "isl2_log_missing", "log_I_unknown",
+              "frac_I_unknown", "log_maxcount_all")] <-
+    c(log(3), log(7 / 5), 0.5, log(3), log(2), log(2), 1, log(4))
+  expect_equal(f2, expected2, tolerance = 1e-12)
+  expect_identical(DAISIE_A_nn_max_count(hand_datalist_incomplete()), 4)
+  # what is not allowed
+  dl <- hand_datalist()
+  dl[[2]]$missing <- NA_character_
+  expect_error(DAISIE_A_nn_features(dl), "must be known")
+  dl <- hand_datalist()
+  dl[[2]]$missing <- "1"
+  expect_error(DAISIE_A_nn_features(dl), "missing species")
+  dl <- hand_datalist()
+  dl[[2]]$clades[[1]]$colonisation_time <- NA
+  expect_error(DAISIE_A_nn_features(dl), "one non-endemic species")
+})
+
+test_that("clades of one species can be made by hand", {
+  cl <- DAISIE_A_singleton_clade("110", type = "I", colonisation_time = NA)
+  expect_true(is.na(cl$colonisation_time))
+  expect_identical(cl$nodes$range, "110")
+  dl <- hand_datalist()
+  dl[[3]]$clades[[1]] <- cl
+  dl[[3]]$clades[[1]]$nodes$range <- "11"
+  expect_equal(DAISIE_A_nn_features(dl)[["log_I_unknown"]], log(2))
+  expect_error(DAISIE_A_singleton_clade("110", type = "E",
+                                        colonisation_time = NA), "non-endemic")
+  expect_error(DAISIE_A_singleton_clade("000", colonisation_time = 1),
+               "range")
+  expect_error(DAISIE_A_singleton_clade("10", colonisation_time = -1),
+               "positive")
 })
 
 test_that("the summary statistics are finite, scale-free and order-free", {
   for (seed in 1:4) {
     dl <- toy_sim(seed)
     f <- DAISIE_A_nn_features(dl)
-    expect_length(f, 90 + 5 * 3 + 3)
+    expect_length(f, 96 + 6 * 3 + 3)
     expect_identical(names(f), DAISIE_A_nn_feature_names(3))
+    expect_identical(names(f)[1:108], base_names(3))
     expect_true(all(is.finite(f)))
     # the same archipelago in another time unit
     dl2 <- dl
@@ -191,12 +301,24 @@ test_that("the summary statistics are finite, scale-free and order-free", {
                    }, 0))
                  }, 0)))
   }
-  expect_length(DAISIE_A_nn_feature_names(1), 95)
-  expect_length(DAISIE_A_nn_feature_names(5), 90 + 25 + 10)
-  # missing species are not supported
-  dl <- hand_datalist()
-  dl[[2]]$missing <- "10"
-  expect_error(DAISIE_A_nn_features(dl), "Missing species")
+  expect_length(DAISIE_A_nn_feature_names(1), 102)
+  expect_length(base_names(1), 95)
+  expect_length(DAISIE_A_nn_feature_names(5), 96 + 30 + 10)
+  # incomplete data are finite and scale-free too
+  dl <- toy_sim(5, sampling_fraction = 0.4, colonisation_known = 0.3)
+  f <- DAISIE_A_nn_features(dl)
+  expect_true(all(is.finite(f)))
+  expect_gt(f[["log_missing"]], 0)
+  dl2 <- dl
+  dl2[[1]]$island_age <- 2.5
+  for (e in seq_along(dl2)[-1]) {
+    for (k in seq_along(dl2[[e]]$clades)) {
+      dl2[[e]]$clades[[k]]$colonisation_time <-
+        2.5 * dl2[[e]]$clades[[k]]$colonisation_time
+      dl2[[e]]$clades[[k]]$nodes$age <- 2.5 * dl2[[e]]$clades[[k]]$nodes$age
+    }
+  }
+  expect_equal(DAISIE_A_nn_features(dl2), f)
   dl <- hand_datalist()
   dl[[2]]$clades[[1]]$nodes$range[2] <- "1"
   expect_error(DAISIE_A_nn_features(dl), "range")
@@ -213,13 +335,16 @@ test_that("counts are compared with the training range as whole numbers", {
   f2 <- f
   f2[["log_species"]] <- log1p(4)
   expect_true(DAISIE_A_nn_outside_range(f2, ref, 2)[1, "log_species"])
-  expect_true(all(c("logM", "log_maxcount", "ltt1", "pair_1_2") %in%
+  expect_true(all(c("logM", "log_maxcount", "ltt1", "pair_1_2",
+                    "log_missing", "isl2_log_missing", "log_maxcount_all") %in%
                     unlist(DAISIE_A_nn_count_features(2))))
+  expect_false("log_missing" %in%
+                 unlist(DAISIE_A_nn_count_features(2, sampling = FALSE)))
 })
 
 test_that("the base-R forward pass gives the same log density as PyTorch", {
-  for (k in 0:1) {
-    d <- file.path(test_path("nn_toy"), paste0("member", k))
+  for (d in file.path(rep(test_path(c("nn_toy", "nn_toy_sampling")), 2),
+                      paste0("member", rep(0:1, each = 2)))) {
     m <- DAISIE_A_nn_read_member(d)
     expect_identical(m$D, 6L)
     X <- as.matrix(utils::read.table(file.path(d, "test_x.txt")))
@@ -253,8 +378,9 @@ test_that("the sampler follows the mixture", {
 })
 
 test_that("DAISIE_A_NN runs end to end with the toy model", {
-  ref <- t(vapply(1:30, function(i) DAISIE_A_nn_features(toy_sim(100 + i)),
-                  numeric(108)))
+  ref <- t(vapply(1:30, function(i) {
+    DAISIE_A_nn_features(toy_sim(100 + i))[base_names(3)]
+  }, numeric(108)))
   mod <- DAISIE_A_nn_build_model(test_path("nn_toy"), layout = toy_layout(),
                                  prior = DAISIE_A_nn_prior(), ref = ref,
                                  species = c(5, 1000),
@@ -330,10 +456,68 @@ test_that("DAISIE_A_NN runs end to end with the toy model", {
   unlink(empty, recursive = TRUE)
 })
 
+test_that("DAISIE_A_NN handles incomplete data with a model trained for it", {
+  sims <- lapply(1:30, function(i) {
+    toy_sim(300 + i, sampling_fraction = if (i %% 3 == 0) 1 else 0.5,
+            colonisation_known = if (i %% 2 == 0) 1 else 0.4)
+  })
+  ref <- t(vapply(sims, DAISIE_A_nn_features, numeric(117)))
+  mod <- DAISIE_A_nn_build_model(test_path("nn_toy_sampling"),
+                                 layout = toy_layout(),
+                                 prior = DAISIE_A_nn_prior(), ref = ref,
+                                 species = c(5, 5000), max_clades = 1000)
+  expect_identical(mod$feature_names, DAISIE_A_nn_feature_names(3))
+  expect_false(is.null(mod$sampling))
+  expect_equal(mod$sampling$min_fraction,
+               min(exp(-ref[, "log_missing_ratio"])), tolerance = 1e-6)
+  expect_output(print(mod), "incomplete sampling")
+  dl <- toy_sim(9, c(lac = 8, mu = 0.3, K = 40, gam = 0.002, alpha = 1,
+                     disp = 0.5), sampling_fraction = 0.6,
+                colonisation_known = 0.5)
+  f <- DAISIE_A_nn_features(dl)
+  expect_gt(f[["log_missing"]], 0)
+  r <- DAISIE_A_NN(dl, model = mod, n_draws = 400, seed = 2, check = FALSE)
+  expect_identical(r$missing, round(expm1(f[["log_missing"]])))
+  expect_identical(r$species, round(expm1(f[["log_species"]])) + r$missing)
+  expect_identical(r$lower_K, DAISIE_A_nn_max_count(dl) - 1)
+  expect_gte(r$lower_K, round(exp(f[["log_maxcount"]])) - 1)
+  expect_true(all(r$draws[, "K"] >= r$lower_K))
+  expect_output(print(r), "not in the phylogenies")
+  # complete data work too
+  r2 <- DAISIE_A_NN(toy_sim(7), model = mod, n_draws = 200, check = FALSE)
+  expect_identical(r2$missing, 0)
+  # too many clades or species for the model
+  mod2 <- mod
+  mod2$max_clades <- 2
+  expect_error(DAISIE_A_NN(dl, model = mod2), "clades")
+  mod2 <- mod
+  mod2$species <- c(5, 10)
+  expect_error(DAISIE_A_NN(dl, model = mod2), "species")
+  # a sampling fraction below that of the training data is warned about
+  mod2 <- mod
+  mod2$sampling$min_fraction <- 0.99
+  expect_match(DAISIE_A_NN(dl, model = mod2, n_draws = 50)$warnings,
+               "in the phylogenies", all = FALSE)
+  # the reference matrix must match the network
+  expect_error(DAISIE_A_nn_build_model(test_path("nn_toy_sampling"),
+                                       layout = toy_layout(),
+                                       prior = DAISIE_A_nn_prior(),
+                                       ref = ref[, base_names(3)],
+                                       species = c(5, 5000)), "does not match")
+  # a model trained on complete data refuses incomplete data
+  ref0 <- ref[, base_names(3)]
+  mod0 <- DAISIE_A_nn_build_model(test_path("nn_toy"), layout = toy_layout(),
+                                  prior = DAISIE_A_nn_prior(), ref = ref0,
+                                  species = c(5, 1000))
+  expect_null(mod0$sampling)
+  expect_error(DAISIE_A_NN(dl, model = mod0), "complete data only")
+})
+
 test_that("the draws of K are mirrored in its lower edge", {
   d <- test_path("nn_toy")
-  ref <- t(vapply(1:20, function(i) DAISIE_A_nn_features(toy_sim(200 + i)),
-                  numeric(108)))
+  ref <- t(vapply(1:20, function(i) {
+    DAISIE_A_nn_features(toy_sim(200 + i))[base_names(3)]
+  }, numeric(108)))
   mod <- DAISIE_A_nn_build_model(d, layout = toy_layout(),
                                  prior = DAISIE_A_nn_prior(), ref = ref,
                                  species = c(5, 1000))

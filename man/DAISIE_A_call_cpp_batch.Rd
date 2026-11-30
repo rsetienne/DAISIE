@@ -4,7 +4,7 @@
 \alias{DAISIE_A_call_cpp_batch}
 \title{Run the C++ simulation core for several mainland species at once}
 \usage{
-DAISIE_A_call_cpp_batch(cfg, M)
+DAISIE_A_call_cpp_batch(cfg, M, names = TRUE)
 }
 \arguments{
 \item{cfg}{Settings, see \code{\link{DAISIE_A_core_cfg}()}, optionally
@@ -15,6 +15,9 @@ simulation plus the extant lineages of the finished ones, and all
 events). Each simulation gets the remaining amounts as its limits.}
 
 \item{M}{Number of mainland species.}
+
+\item{names}{Logical; if \code{FALSE}, the matrices of the results get no
+column names (faster for many results).}
 }
 \value{
 A list with \code{results} (the outputs of

@@ -10,6 +10,7 @@ DAISIE_A_nn_build_model(
   prior,
   ref,
   species,
+  max_clades = Inf,
   info = list(),
   file = NULL
 )
@@ -22,10 +23,18 @@ DAISIE_A_nn_build_model(
 \item{prior}{The \code{\link{DAISIE_A_nn_prior}()} of the training data.}
 
 \item{ref}{Matrix of the (raw) features of the training datasets, used for
-the warnings about data outside the training range.}
+the warnings about data outside the training range: the
+\code{DAISIE_A_nn_feature_names(n, sampling = FALSE)} for a model trained
+on complete data, or all features (\code{sampling = TRUE}) for a model
+trained with incomplete sampling.}
 
 \item{species}{Range of the number of species of the training datasets
-(two numbers): \code{\link{DAISIE_A_NN}()} refuses data outside it.}
+(two numbers; species in the phylogenies plus missing species):
+\code{\link{DAISIE_A_NN}()} refuses data outside it.}
+
+\item{max_clades}{Largest number of clades (colonizations with extant
+species) of the training datasets: \code{\link{DAISIE_A_NN}()} refuses
+data with more.}
 
 \item{info}{List with information on the training run (stored in the
 model).}

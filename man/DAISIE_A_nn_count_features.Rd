@@ -4,10 +4,13 @@
 \alias{DAISIE_A_nn_count_features}
 \title{Summary statistics that are (logs of) counts}
 \usage{
-DAISIE_A_nn_count_features(n_islands)
+DAISIE_A_nn_count_features(n_islands, sampling = TRUE)
 }
 \arguments{
 \item{n_islands}{Number of islands.}
+
+\item{sampling}{Logical; include the statistics of the incomplete sampling
+(\code{n + 6} more).}
 }
 \value{
 A list with \code{log} (features \eqn{\ln x}) and \code{log1p}

@@ -13,7 +13,11 @@ DAISIE_A_nn_features(datalist)
 (one per mainland species with species on the archipelago) have
 \code{clades} (each with \code{colonisation_time} and the node table
 \code{nodes} with columns \code{node}, \code{parent}, \code{age},
-\code{range} and \code{type}). Missing species are not supported.}
+\code{range} and \code{type}) and \code{missing} (the ranges of the
+endemic species of this mainland species that are not in the
+phylogenies; the islands must be known). A clade that consists of one
+non-endemic species may have \code{colonisation_time = NA} (unknown; see
+\code{\link{DAISIE_A_singleton_clade}()}).}
 }
 \value{
 A named numeric vector without missing values, with the names of

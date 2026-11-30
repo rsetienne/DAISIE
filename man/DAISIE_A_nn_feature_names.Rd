@@ -4,13 +4,17 @@
 \alias{DAISIE_A_nn_feature_names}
 \title{Names of the summary statistics of DAISIE_A_NN}
 \usage{
-DAISIE_A_nn_feature_names(n_islands)
+DAISIE_A_nn_feature_names(n_islands, sampling = TRUE)
 }
 \arguments{
 \item{n_islands}{Number of islands.}
+
+\item{sampling}{Logical; include the statistics of the incomplete sampling
+(\code{n + 6} more).}
 }
 \value{
-Character vector of length \code{90 + 5 n + n (n - 1) / 2}.
+Character vector of length \code{90 + 5 n + n (n - 1) / 2}, plus
+  \code{n + 6} with \code{sampling = TRUE}.
 }
 \description{
 Names of the summary statistics of DAISIE_A_NN

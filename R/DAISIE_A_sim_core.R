@@ -1442,6 +1442,8 @@ DA_check_invariants <- function(st, cfg) {
 #'   simulation plus the extant lineages of the finished ones, and all
 #'   events). Each simulation gets the remaining amounts as its limits.
 #' @param M Number of mainland species.
+#' @param names Logical; if \code{FALSE}, the matrices of the results get no
+#'   column names (faster for many results).
 #' @return A list with \code{results} (the outputs of
 #'   \code{\link{DAISIE_A_call_cpp}()} with at least one event),
 #'   \code{mainland} (their mainland species numbers), \code{n_done} (number
@@ -1450,8 +1452,9 @@ DA_check_invariants <- function(st, cfg) {
 #'   simulation was stopped by one of the limits; the remaining mainland
 #'   species are then not simulated).
 #' @keywords internal
-DAISIE_A_call_cpp_batch <- function(cfg, M) {
+DAISIE_A_call_cpp_batch <- function(cfg, M, names = TRUE) {
   out <- .Call("DAISIE_A_sim_batch_cpp", cfg, as.integer(M), PACKAGE = "DAISIE")
+  if (!names) return(out)
   stt_names <- DAISIE_A_stt_island_names(cfg$n)
   out$results <- lapply(out$results, function(x) {
     colnames(x$gen) <- .DA_GEN_COLS

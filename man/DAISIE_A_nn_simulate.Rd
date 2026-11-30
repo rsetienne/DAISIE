@@ -10,7 +10,10 @@ DAISIE_A_nn_simulate(
   M = layout$M,
   max_species = 5000,
   max_events = 1e+07,
-  sampler = "tree"
+  sampler = "tree",
+  sampling_fraction = 1,
+  colonisation_known = 1,
+  species_range = c(0, Inf)
 )
 }
 \arguments{
@@ -31,12 +34,29 @@ over the mainland species).}
 
 \item{sampler}{Event sampler of the C++ core, see
 \code{\link{DAISIE_A_sim}()}.}
+
+\item{sampling_fraction}{Probability that an endemic species is in the
+phylogeny (default 1); the others are recorded as missing species with
+their islands. At least one species of every clade stays in the
+phylogeny.}
+
+\item{colonisation_known}{Probability that the colonization time of a
+clade that consists of one non-endemic species is known (default 1);
+otherwise its \code{colonisation_time} is \code{NA}.}
+
+\item{species_range}{The datalist is made only if the number of extant
+species is in this range (default: always); otherwise the status is
+\code{"outside"} (this saves the time to build the datalists of the
+archipelagos that the training does not use).}
 }
 \value{
 A list with \code{datalist} (\code{NULL} if the simulation was
-  stopped), \code{status} (\code{"ok"}, or \code{"stopped"}),
-  \code{n_species} (extant species; for a stopped simulation those counted
-  until the stop), \code{n_events} and \code{M}.
+  stopped or outside \code{species_range}), \code{status}
+  (\code{"ok"}, \code{"stopped"} or \code{"outside"}),
+  \code{stop_reason} (\code{NA}, \code{"species"} or \code{"events"}),
+  \code{n_species} (extant species, in the phylogenies or missing; for a
+  stopped simulation those counted until the stop), \code{n_events} and
+  \code{M}.
 }
 \description{
 Simulates the DAISIE_A model (not protracted) for all mainland
@@ -47,7 +67,10 @@ Simulates the DAISIE_A model (not protracted) for all mainland
   faster: the mainland species are simulated in one call of the C++ core
   and only the phylogenies are built. The simulation is stopped (and
   \code{NULL} returned as datalist) when the archipelago gets too many
-  species or events.
+  species or events. The data can be made incomplete at random, as with
+  \code{\link{DAISIE_A_sim_to_datalist}(prop_missing = 1 -
+  sampling_fraction, prop_unknown_colonisation = 1 -
+  colonisation_known)}.
 }
 \examples{
 layout <- DAISIE_A_nn_layout(n_islands = 3, connectivity = "line",

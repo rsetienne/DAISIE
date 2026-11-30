@@ -146,16 +146,24 @@ DAISIE_A_nn_sample_i <- function(fw, i, n, D) {
 #' @param layout The \code{\link{DAISIE_A_nn_layout}()} of the training data.
 #' @param prior The \code{\link{DAISIE_A_nn_prior}()} of the training data.
 #' @param ref Matrix of the (raw) features of the training datasets, used for
-#'   the warnings about data outside the training range.
+#'   the warnings about data outside the training range: the
+#'   \code{DAISIE_A_nn_feature_names(n, sampling = FALSE)} for a model trained
+#'   on complete data, or all features (\code{sampling = TRUE}) for a model
+#'   trained with incomplete sampling.
 #' @param species Range of the number of species of the training datasets
-#'   (two numbers): \code{\link{DAISIE_A_NN}()} refuses data outside it.
+#'   (two numbers; species in the phylogenies plus missing species):
+#'   \code{\link{DAISIE_A_NN}()} refuses data outside it.
+#' @param max_clades Largest number of clades (colonizations with extant
+#'   species) of the training datasets: \code{\link{DAISIE_A_NN}()} refuses
+#'   data with more.
 #' @param info List with information on the training run (stored in the
 #'   model).
 #' @param file Optional file name: the model is saved there (\code{.rds}).
 #' @return An object of class \code{DAISIE_A_nn_model}.
 #' @keywords internal
 DAISIE_A_nn_build_model <- function(dir, layout, prior, ref, species,
-                                    info = list(), file = NULL) {
+                                    max_clades = Inf, info = list(),
+                                    file = NULL) {
   members <- list.files(dir, "^member[0-9]+$", full.names = TRUE)
   members <- members[order(as.integer(sub("member", "", basename(members))))]
   if (length(members) == 0) stop("No member folders in ", dir)
@@ -164,10 +172,14 @@ DAISIE_A_nn_build_model <- function(dir, layout, prior, ref, species,
   x_sd <- DAISIE_A_nn_read_f32(file.path(dir, "x_sd.bin"))
   z_mean <- DAISIE_A_nn_read_f32(file.path(dir, "z_mean.bin"))
   z_sd <- DAISIE_A_nn_read_f32(file.path(dir, "z_sd.bin"))
-  feature_names <- DAISIE_A_nn_feature_names(layout$n_islands)
-  if (ncol(ref) != length(feature_names) || length(x_mean) != ncol(ref)) {
-    stop("The number of features does not match the layout.")
+  n <- layout$n_islands
+  sampling <- ncol(ref) == length(DAISIE_A_nn_feature_names(n, TRUE))
+  feature_names <- DAISIE_A_nn_feature_names(n, sampling)
+  if (ncol(ref) != length(feature_names) || length(x_mean) != ncol(ref) ||
+      ncol(mem[[1]]$layers[[1]]$W) != ncol(ref)) {
+    stop("The number of features does not match the layout and the network.")
   }
+  colnames(ref) <- feature_names
   Xs <- sweep(sweep(ref, 2, x_mean), 2, x_sd, "/")
   ev <- eigen(stats::cov(Xs), symmetric = TRUE)
   keep <- ev$values > 1e-8 * max(ev$values)
@@ -179,7 +191,13 @@ DAISIE_A_nn_build_model <- function(dir, layout, prior, ref, species,
     layout = layout,
     prior = prior,
     species = range(species),
+    max_clades = max_clades,
     feature_names = feature_names,
+    # the incomplete sampling of the training data (NULL: complete data)
+    sampling = if (sampling) {
+      list(min_fraction = exp(-max(ref[, "log_missing_ratio"])),
+           max_unknown = max(ref[, "frac_I_unknown"]))
+    },
     x_mean = x_mean, x_sd = x_sd, z_mean = z_mean, z_sd = z_sd,
     members = mem,
     ref = list(min = apply(ref, 2, min), max = apply(ref, 2, max), V = V,
@@ -200,7 +218,12 @@ print.DAISIE_A_nn_model <- function(x, ...) {
   cat("DAISIE_A_NN model for the layout '", x$layout$name, "' (",
       length(x$members), " member", if (length(x$members) > 1) "s",
       ", trained on ", x$ref$n, " archipelagos with ", x$species[1], " to ",
-      x$species[2], " species)\n", sep = "")
+      x$species[2], " species",
+      if (!is.null(x$max_clades) && is.finite(x$max_clades)) {
+        paste0(" and at most ", x$max_clades, " clades")
+      },
+      if (is.null(x$sampling)) ", complete data" else
+        ", with incomplete sampling", ")\n", sep = "")
   print(x$layout)
   invisible(x)
 }
@@ -324,16 +347,19 @@ DAISIE_A_nn_posterior <- function(model, F, lower_K, n_draws = 1000) {
 #' @param F Matrix of raw features (one row per dataset) or one vector.
 #' @param ref The element \code{ref} of the model.
 #' @param n_islands Number of islands.
+#' @param feature_names The names of the features of the model.
 #' @param tol Tolerance for the other features.
 #' @return Logical matrix with the feature names as column names, \code{TRUE}
 #'   where a feature is outside the range.
 #' @keywords internal
-DAISIE_A_nn_outside_range <- function(F, ref, n_islands, tol = 1e-9) {
+DAISIE_A_nn_outside_range <- function(F, ref, n_islands,
+                                      feature_names = names(ref$min),
+                                      tol = 1e-9) {
   F <- matrix(F, ncol = length(ref$min))
   out <- sweep(F, 2, ref$min - tol, "<") | sweep(F, 2, ref$max + tol, ">")
-  nm <- DAISIE_A_nn_feature_names(n_islands)
+  nm <- feature_names
   colnames(out) <- nm
-  cf <- DAISIE_A_nn_count_features(n_islands)
+  cf <- DAISIE_A_nn_count_features(n_islands, "log_missing" %in% nm)
   for (type in names(cf)) {
     j <- match(cf[[type]], nm)
     inv <- if (type == "log") exp else expm1
@@ -373,7 +399,11 @@ DAISIE_A_nn_outside_range <- function(F, ref, n_islands, tol = 1e-9) {
 #'   \code{\link{DAISIE_A_phylo_to_clade}()}): \code{datalist[[1]]} has
 #'   \code{island_age} (the age of the oldest island, in your time unit),
 #'   \code{not_present} (number of mainland species without species on the
-#'   archipelago) and \code{n_islands}. Missing species are not supported.
+#'   archipelago) and \code{n_islands}. Endemic species that are not in the
+#'   phylogenies are given per mainland species in the element
+#'   \code{missing} (their ranges); a clade that consists of one non-endemic
+#'   species can have an unknown colonization time (\code{NA}). Both need a
+#'   model trained with incomplete sampling.
 #' @param model The trained model: a file (.rds) or a model object. Default:
 #'   the newest model of \code{layout} that you downloaded with
 #'   \code{\link{DAISIE_A_nn_download_model}()} (looked for in the folder of
@@ -386,14 +416,17 @@ DAISIE_A_nn_outside_range <- function(F, ref, n_islands, tol = 1e-9) {
 #' @param level Credible level of the intervals (default 0.95).
 #' @param seed Optional seed of the random number generator.
 #' @param check Give warnings if the data or the posterior is outside what
-#'   the training covers; stop if the number of species or the number of
+#'   the training covers; stop if the number of species, of clades or of
 #'   mainland species is outside the training range.
 #'
 #' @return An object of class \code{DAISIE_A_nn}: a list with \code{summary}
 #'   (median, mean and credible interval of every parameter, per archipelago
 #'   age and per unit of time), \code{draws} (posterior draws, rates per
 #'   archipelago age), \code{features}, \code{warnings}, \code{share_outside}
-#'   (see Details), \code{lower_K} and information on the input.
+#'   (see Details), \code{lower_K}, \code{species} (in the phylogenies plus
+#'   missing), \code{missing}, \code{unknown_colonisation} (clades of one
+#'   non-endemic species with an unknown colonization time), \code{clades}
+#'   and other information on the input.
 #'
 #' @details The rates are estimated per archipelago age (the networks are
 #'   trained with an archipelago age of 1) and also given per unit of your
@@ -407,7 +440,8 @@ DAISIE_A_nn_outside_range <- function(F, ref, n_islands, tol = 1e-9) {
 #'   maximum); \code{share_outside} is the share of the first draws that were
 #'   discarded this way, with a warning above 1\%. \code{K} cannot be at or
 #'   below \code{lower_K}, the largest number of species of one mainland
-#'   species on one island minus 1 (an island has at most
+#'   species on one island (the missing species included) minus 1 (an island
+#'   has at most
 #'   \eqn{\lceil K \rceil} species of one mainland species). A mixture of
 #'   normal distributions smooths this edge, so a draw of \code{K} that is
 #'   less than a factor of 2.7 below \code{lower_K} is mirrored in it (as in
@@ -420,10 +454,14 @@ DAISIE_A_nn_outside_range <- function(F, ref, n_islands, tol = 1e-9) {
 #' @examples
 #' \dontrun{
 #' layout <- DAISIE_A_nn_layout(n_islands = 3, connectivity = "line",
-#'                              k = 2, M = 1000)
+#'                              k = 2, M = c(1000, 10000))
 #' set.seed(1)
+#' # an archipelago with 2000 mainland species; 70 percent of the endemic
+#' # species in the phylogenies, half of the colonization times of the
+#' # non-endemic singletons known
 #' s <- DAISIE_A_nn_simulate(c(lac = 2, mu = 0.5, K = 20, gam = 0.01,
-#'                             alpha = 1, disp = 0.5), layout)
+#'                             alpha = 1, disp = 0.5), layout, M = 2000,
+#'                           sampling_fraction = 0.7, colonisation_known = 0.5)
 #' fit <- DAISIE_A_NN(s$datalist, model = "DAISIE_A_NN_n3_line_k2_v1.rds")
 #' fit
 #' plot(fit)
@@ -443,15 +481,30 @@ DAISIE_A_NN <- function(datalist,
     stop("The data have ", info$n_islands, " islands; the model was trained ",
          "for ", lay$n_islands, ".", call. = FALSE)
   }
-  f <- DAISIE_A_nn_features(datalist)
-  S <- round(expm1(f[["log_species"]]))
-  M <- round(exp(f[["logM"]]))
+  f_all <- DAISIE_A_nn_features(datalist)
+  S_phylo <- round(expm1(f_all[["log_species"]]))
+  n_missing <- round(expm1(f_all[["log_missing"]]))
+  n_unknown <- round(expm1(f_all[["log_I_unknown"]]))
+  S <- S_phylo + n_missing
+  n_clades <- round(expm1(f_all[["log_clades"]]))
+  M <- round(exp(f_all[["logM"]]))
+  if (is.null(model$sampling) && (n_missing > 0 || n_unknown > 0)) {
+    stop("The data have ", n_missing, " missing species and ", n_unknown,
+         " non-endemic species with an unknown colonization time, but the ",
+         "model was trained on complete data only.", call. = FALSE)
+  }
+  f <- f_all[model$feature_names]
   wrn <- character(0)
   problems <- character(0)
   if (S < model$species[1] || S > model$species[2]) {
     problems <- c(problems, paste0(
       "the archipelago has ", S, " species; the network was trained for ",
       model$species[1], " to ", model$species[2]))
+  }
+  if (!is.null(model$max_clades) && n_clades > model$max_clades) {
+    problems <- c(problems, paste0(
+      "the archipelago has ", n_clades, " clades (colonizations); the ",
+      "network was trained for at most ", model$max_clades))
   }
   if (M < min(lay$M) || M > max(lay$M)) {
     problems <- c(problems, paste0(
@@ -463,8 +516,22 @@ DAISIE_A_NN <- function(datalist,
     wrn <- c(wrn, problems)
   }
   island_age <- info$island_age
+  if (check && !is.null(model$sampling)) {
+    if (S_phylo / S < model$sampling$min_fraction - 1e-9) {
+      wrn <- c(wrn, sprintf(paste0(
+        "%.0f%% of the species are in the phylogenies, fewer than in any ",
+        "training archipelago (%.0f%%)"), 100 * S_phylo / S,
+        100 * model$sampling$min_fraction))
+    }
+    if (f_all[["frac_I_unknown"]] > model$sampling$max_unknown + 1e-9) {
+      wrn <- c(wrn, paste0(
+        "the share of the non-endemic single-species clades with an unknown ",
+        "colonization time is above that of any training archipelago"))
+    }
+  }
   if (check) {
-    out <- which(DAISIE_A_nn_outside_range(f, model$ref, lay$n_islands)[1, ])
+    out <- which(DAISIE_A_nn_outside_range(f, model$ref, lay$n_islands,
+                                           model$feature_names)[1, ])
     if (length(out)) {
       wrn <- c(wrn, paste0(
         "the data are outside the range of the training data for ",
@@ -481,7 +548,7 @@ DAISIE_A_NN <- function(datalist,
         "(%.0f)"), d2, model$ref$thr))
     }
   }
-  lower_K <- max(0, round(exp(f[["log_maxcount"]])) - 1)
+  lower_K <- max(0, round(exp(f_all[["log_maxcount_all"]])) - 1)
   th <- DAISIE_A_nn_posterior(model, matrix(f, 1), lower_K, n_draws)[[1]]
   so <- attr(th, "share_outside")
   attr(th, "share_outside") <- NULL
@@ -529,9 +596,11 @@ DAISIE_A_NN <- function(datalist,
   tab$lower_per_time <- tab$lower * fac
   tab$upper_per_time <- tab$upper * fac
   structure(list(summary = tab, draws = th, features = f, warnings = wrn,
-                 level = level, island_age = island_age, species = S, M = M,
-                 lower_K = lower_K, share_outside = so, layout = lay,
-                 prior = pr, model_info = model$info),
+                 level = level, island_age = island_age, species = S,
+                 missing = n_missing, unknown_colonisation = n_unknown,
+                 clades = n_clades, M = M, lower_K = lower_K,
+                 share_outside = so, layout = lay, prior = pr,
+                 model_info = model$info),
             class = "DAISIE_A_nn")
 }
 
@@ -540,7 +609,16 @@ print.DAISIE_A_nn <- function(x, digits = 3, ...) {
   cat("DAISIE_A_NN: posterior of the archipelago model (layout '",
       x$layout$name, "', ", x$layout$n_islands, " islands, k = ", x$layout$k,
       ")\n", sep = "")
-  cat(x$species, " species, ", x$M, " mainland species, archipelago age ",
+  cat(x$species, " species",
+      if (isTRUE(x$missing > 0)) {
+        paste0(" (", x$missing, " not in the phylogenies)")
+      },
+      ", ", x$clades, " clades",
+      if (isTRUE(x$unknown_colonisation > 0)) {
+        paste0(" (", x$unknown_colonisation,
+               " non-endemic with unknown colonization time)")
+      },
+      ", ", x$M, " mainland species, archipelago age ",
       signif(x$island_age, 5), "; ", nrow(x$draws), " posterior draws, ",
       100 * x$level, "% credible intervals\n\n", sep = "")
   s <- x$summary

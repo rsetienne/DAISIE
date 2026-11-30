@@ -1,8 +1,10 @@
 # Summary statistics of an archipelago dataset: the input of the neural
 # networks of DAISIE_A_NN(). Base R only. All times are divided by the age
 # of the archipelago (datalist[[1]]$island_age), so that the statistics do not
-# depend on the time unit. With n islands there are 90 + 5 n + n (n - 1) / 2
-# numbers (108 for 3 islands):
+# depend on the time unit. With n islands there are 96 + 6 n + n (n - 1) / 2
+# numbers (117 for 3 islands): 90 + 5 n + n (n - 1) / 2 of the data in the
+# phylogenies (the first groups below) and n + 6 on the incomplete sampling (the
+# last group). A model trained on complete data uses only the first part.
 #
 #   group                     how many  what
 #   size and pool             6         log M, log(1 + mainland species present), the fraction present,
@@ -32,15 +34,28 @@
 #   flags                     4         has a clade with 2 or more species, has non-endemic species, has endemic
 #                                       species, has species on more than one island
 #   carrying capacity         1         log of the largest number of species of one mainland species on one island
+#   incomplete sampling       n + 6     log(1 + missing species), log((species in the phylogenies + missing) / species in
+#                                       the phylogenies), fraction of the present mainland species with missing species,
+#                                       per island log(1 + missing species), log(1 + non-endemic single-species clades
+#                                       with an unknown colonization time) and their fraction of all non-endemic
+#                                       single-species clades, log of the largest number of species of one mainland
+#                                       species on one island with the missing species
 #
-# A quantity that does not exist (no clade with two or more species) is set to 0; the flags tell the network.
+# Missing species are endemic species that are not in the phylogenies; the islands on which they occur must be known
+# (the element `missing` of a datalist entry: their ranges). A non-endemic single-species clade may have an unknown
+# colonization time (colonisation_time NA, stac 1 in DAISIE). The colonization times, the stems and the lineages through
+# time use the known colonization times only. A quantity that does not exist (no clade with two or more species) is set
+# to 0; the flags tell the network.
 
 #' Names of the summary statistics of DAISIE_A_NN
 #'
 #' @param n_islands Number of islands.
-#' @return Character vector of length \code{90 + 5 n + n (n - 1) / 2}.
+#' @param sampling Logical; include the statistics of the incomplete sampling
+#'   (\code{n + 6} more).
+#' @return Character vector of length \code{90 + 5 n + n (n - 1) / 2}, plus
+#'   \code{n + 6} with \code{sampling = TRUE}.
 #' @keywords internal
-DAISIE_A_nn_feature_names <- function(n_islands) {
+DAISIE_A_nn_feature_names <- function(n_islands, sampling = TRUE) {
   n <- as.integer(n_islands)
   pairs <- if (n > 1) {
     cmb <- utils::combn(n, 2)
@@ -70,7 +85,12 @@ DAISIE_A_nn_feature_names <- function(n_islands) {
     "node_frac_disjoint", "node_frac_nested", "node_mean_jaccard",
     "cherry_frac_same_island", "cherry_frac_disjoint", "cherry_frac_I_E",
     "has_multi", "has_I", "has_E", "has_widespread",
-    "log_maxcount")
+    "log_maxcount",
+    if (sampling) {
+      c("log_missing", "log_missing_ratio", "frac_present_missing",
+        paste0("isl", seq_len(n), "_log_missing"), "log_I_unknown",
+        "frac_I_unknown", "log_maxcount_all")
+    })
 }
 
 #' Summary statistics that are (logs of) counts
@@ -79,17 +99,20 @@ DAISIE_A_nn_feature_names <- function(n_islands) {
 #'   compared with the training range as whole numbers (see
 #'   \code{\link{DAISIE_A_nn_outside_range}()}).
 #'
-#' @param n_islands Number of islands.
+#' @inheritParams DAISIE_A_nn_feature_names
 #' @return A list with \code{log} (features \eqn{\ln x}) and \code{log1p}
 #'   (features \eqn{\ln(1 + x)}).
 #' @keywords internal
-DAISIE_A_nn_count_features <- function(n_islands) {
-  nm <- DAISIE_A_nn_feature_names(n_islands)
+DAISIE_A_nn_count_features <- function(n_islands, sampling = TRUE) {
+  nm <- DAISIE_A_nn_feature_names(n_islands, sampling)
   log1p_f <- c("log_present", "log_species", "log_clades", "log_clades_multi",
                "log_I", "log_E", grep("^isl[0-9]+_log_", nm, value = TRUE),
                grep("^pair_", nm, value = TRUE), "log_nodes",
-               paste0("ltt", 1:20))
-  list(log = c("logM", "size_max", "log_maxcount"), log1p = log1p_f)
+               paste0("ltt", 1:20),
+               if (sampling) c("log_missing", "log_I_unknown"))
+  list(log = c("logM", "size_max", "log_maxcount",
+               if (sampling) "log_maxcount_all"),
+       log1p = log1p_f)
 }
 
 #' Summary statistics of an archipelago dataset (input of DAISIE_A_NN)
@@ -105,7 +128,11 @@ DAISIE_A_nn_count_features <- function(n_islands) {
 #'   (one per mainland species with species on the archipelago) have
 #'   \code{clades} (each with \code{colonisation_time} and the node table
 #'   \code{nodes} with columns \code{node}, \code{parent}, \code{age},
-#'   \code{range} and \code{type}). Missing species are not supported.
+#'   \code{range} and \code{type}) and \code{missing} (the ranges of the
+#'   endemic species of this mainland species that are not in the
+#'   phylogenies; the islands must be known). A clade that consists of one
+#'   non-endemic species may have \code{colonisation_time = NA} (unknown; see
+#'   \code{\link{DAISIE_A_singleton_clade}()}).
 #'
 #' @return A named numeric vector without missing values, with the names of
 #'   \code{DAISIE_A_nn_feature_names(n_islands)}.
@@ -131,10 +158,16 @@ DAISIE_A_nn_features <- function(datalist) {
   clade_entry <- integer(0)
   col_time <- numeric(0)
   node_tabs <- list()
+  missing_range <- character(0)
+  missing_entry <- integer(0)
   for (e in seq_along(entries)) {
     x <- entries[[e]]
     if (length(x$missing) > 0) {
-      stop("Missing species are not supported by DAISIE_A_NN().")
+      if (any(is.na(x$missing))) {
+        stop("The islands of the missing species must be known.")
+      }
+      missing_range <- c(missing_range, x$missing)
+      missing_entry <- c(missing_entry, rep(e, length(x$missing)))
     }
     if (!is.null(x$nonendemic_range) && !all(is.na(x$nonendemic_range))) {
       stop("'nonendemic_range' is not supported by DAISIE_A_NN(): give the ",
@@ -187,6 +220,20 @@ DAISIE_A_nn_features <- function(datalist) {
   size <- tabulate(tip_clade, n_clades)
   multi <- size > 1
   rsize <- rowSums(occ_tip)
+  col_known <- !is.na(col_time)
+  single_I <- size == 1 & is_I[match(seq_len(n_clades), tip_clade)]
+  if (any(!col_known & !single_I)) {
+    stop("Only a clade that consists of one non-endemic species can have an ",
+         "unknown colonization time (NA).")
+  }
+  occ_missing <- matrix(as.integer(unlist(strsplit(missing_range, ""))),
+                        ncol = n, byrow = TRUE)
+  if (length(missing_range) &&
+      (any(nchar(missing_range) != n) || any(is.na(occ_missing)) ||
+       any(occ_missing > 1) || any(rowSums(occ_missing) == 0))) {
+    stop("The ranges of the missing species must be strings of ", n,
+         " characters 0 and 1 with at least one 1.")
+  }
 
   q <- function(x, p) {
     if (length(x)) {
@@ -232,7 +279,8 @@ DAISIE_A_nn_features <- function(datalist) {
   f_csize <- c(q(log(size), c(0.5, 0.75, 0.9)), log(max(size)),
                mean(size == 1), log(mean(size)))
   # colonization times
-  f_col <- c(q(col_time, c(0.1, 0.25, 0.5, 0.75, 0.9)), mean(col_time))
+  f_col <- c(q(col_time[col_known], c(0.1, 0.25, 0.5, 0.75, 0.9)),
+             mn(col_time[col_known]))
   # crown ages (the crown is the first row of a clade with 2 or more species)
   crown <- offset[multi] + 1L
   crown_age <- age[crown]
@@ -245,8 +293,8 @@ DAISIE_A_nn_features <- function(datalist) {
                     0.95)), log1p(length(internal)))
   # lineages through time, with the stems: every clade starts one lineage at
   # its colonization time and a node with m daughters adds m - 1
-  ev_age <- c(col_time, bt)
-  ev_add <- c(rep(1, n_clades), n_children[internal] - 1)
+  ev_age <- c(col_time[col_known], bt)
+  ev_add <- c(rep(1, sum(col_known)), n_children[internal] - 1)
   grid <- seq(0.975, 0.025, length.out = 20)
   cum <- cumsum(ev_add[order(-ev_age)])
   # k: number of events at ages >= the grid point
@@ -315,8 +363,17 @@ DAISIE_A_nn_features <- function(datalist) {
   # carrying capacity: the largest number of species of one mainland species
   # on one island
   f_K <- log(max(rowsum(occ_tip, clade_entry[tip_clade])))
+  # incomplete sampling
+  n_missing <- length(missing_range)
+  unknown <- single_I & !col_known
+  f_samp <- c(log1p(n_missing), log((S + n_missing) / S),
+              frac(length(unique(missing_entry)), n_present),
+              log1p(colSums(occ_missing)), log1p(sum(unknown)),
+              frac(sum(unknown), sum(single_I)),
+              log(max(rowsum(rbind(occ_tip, occ_missing),
+                             c(clade_entry[tip_clade], missing_entry)))))
   out <- c(f_size, f_type, f_range, f_isl, f_pair, f_csize, f_col, f_crown,
-           f_bt, f_ltt, f_br, f_rp, f_flag, f_K)
+           f_bt, f_ltt, f_br, f_rp, f_flag, f_K, f_samp)
   names(out) <- DAISIE_A_nn_feature_names(n)
   if (any(!is.finite(out))) stop("Non-finite summary statistic.")
   out
@@ -327,12 +384,12 @@ DAISIE_A_nn_features <- function(datalist) {
 #' @description Under diversity dependence with carrying capacity \eqn{K}
 #'   (per mainland species and island), an island never has more than
 #'   \eqn{\lceil K \rceil} species of one mainland species, so \eqn{K >} this
-#'   number minus 1. \code{\link{DAISIE_A_NN}()} uses this as the lower edge
-#'   of \code{K}.
+#'   number minus 1. The missing species count too. \code{\link{DAISIE_A_NN}()}
+#'   uses this as the lower edge of \code{K}.
 #'
 #' @inheritParams DAISIE_A_nn_features
 #' @return A whole number.
 #' @keywords internal
 DAISIE_A_nn_max_count <- function(datalist) {
-  round(exp(DAISIE_A_nn_features(datalist)[["log_maxcount"]]))
+  round(exp(DAISIE_A_nn_features(datalist)[["log_maxcount_all"]]))
 }

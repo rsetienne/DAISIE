@@ -34,6 +34,7 @@ Other DAISIE_A:
 \code{\link{DAISIE_A_create_pars}()},
 \code{\link{DAISIE_A_plot_stt_islands}()},
 \code{\link{DAISIE_A_sim}()},
-\code{\link{DAISIE_A_sim_to_datalist}()}
+\code{\link{DAISIE_A_sim_to_datalist}()},
+\code{\link{DAISIE_A_singleton_clade}()}
 }
 \concept{DAISIE_A}

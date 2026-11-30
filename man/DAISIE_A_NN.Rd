@@ -20,7 +20,11 @@ DAISIE_A_NN(
 \code{\link{DAISIE_A_phylo_to_clade}()}): \code{datalist[[1]]} has
 \code{island_age} (the age of the oldest island, in your time unit),
 \code{not_present} (number of mainland species without species on the
-archipelago) and \code{n_islands}. Missing species are not supported.}
+archipelago) and \code{n_islands}. Endemic species that are not in the
+phylogenies are given per mainland species in the element
+\code{missing} (their ranges); a clade that consists of one non-endemic
+species can have an unknown colonization time (\code{NA}). Both need a
+model trained with incomplete sampling.}
 
 \item{model}{The trained model: a file (.rds) or a model object. Default:
 the newest model of \code{layout} that you downloaded with
@@ -39,7 +43,7 @@ not given).}
 \item{seed}{Optional seed of the random number generator.}
 
 \item{check}{Give warnings if the data or the posterior is outside what
-the training covers; stop if the number of species or the number of
+the training covers; stop if the number of species, of clades or of
 mainland species is outside the training range.}
 }
 \value{
@@ -47,7 +51,10 @@ An object of class \code{DAISIE_A_nn}: a list with \code{summary}
   (median, mean and credible interval of every parameter, per archipelago
   age and per unit of time), \code{draws} (posterior draws, rates per
   archipelago age), \code{features}, \code{warnings}, \code{share_outside}
-  (see Details), \code{lower_K} and information on the input.
+  (see Details), \code{lower_K}, \code{species} (in the phylogenies plus
+  missing), \code{missing}, \code{unknown_colonisation} (clades of one
+  non-endemic species with an unknown colonization time), \code{clades}
+  and other information on the input.
 }
 \description{
 Estimates the six rates of the archipelago model DAISIE_A
@@ -79,7 +86,8 @@ The rates are estimated per archipelago age (the networks are
   maximum); \code{share_outside} is the share of the first draws that were
   discarded this way, with a warning above 1\%. \code{K} cannot be at or
   below \code{lower_K}, the largest number of species of one mainland
-  species on one island minus 1 (an island has at most
+  species on one island (the missing species included) minus 1 (an island
+  has at most
   \eqn{\lceil K \rceil} species of one mainland species). A mixture of
   normal distributions smooths this edge, so a draw of \code{K} that is
   less than a factor of 2.7 below \code{lower_K} is mirrored in it (as in
@@ -91,10 +99,14 @@ The rates are estimated per archipelago age (the networks are
 \examples{
 \dontrun{
 layout <- DAISIE_A_nn_layout(n_islands = 3, connectivity = "line",
-                             k = 2, M = 1000)
+                             k = 2, M = c(1000, 10000))
 set.seed(1)
+# an archipelago with 2000 mainland species; 70 percent of the endemic
+# species in the phylogenies, half of the colonization times of the
+# non-endemic singletons known
 s <- DAISIE_A_nn_simulate(c(lac = 2, mu = 0.5, K = 20, gam = 0.01,
-                            alpha = 1, disp = 0.5), layout)
+                            alpha = 1, disp = 0.5), layout, M = 2000,
+                          sampling_fraction = 0.7, colonisation_known = 0.5)
 fit <- DAISIE_A_NN(s$datalist, model = "DAISIE_A_NN_n3_line_k2_v1.rds")
 fit
 plot(fit)

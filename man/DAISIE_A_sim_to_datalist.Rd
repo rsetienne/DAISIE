@@ -7,7 +7,8 @@
 DAISIE_A_sim_to_datalist(
   replicate,
   prop_missing = 0,
-  missing_range_known = TRUE
+  missing_range_known = TRUE,
+  prop_unknown_colonisation = 0
 )
 }
 \arguments{
@@ -19,13 +20,18 @@ the phylogeny (default 0). At least one species of every clade is kept.}
 
 \item{missing_range_known}{Logical; if \code{FALSE}, the ranges of the
 missing species are recorded as unknown (\code{NA}).}
+
+\item{prop_unknown_colonisation}{Probability that the colonization time of
+a clade that consists of one non-endemic species is unknown (default 0);
+its \code{colonisation_time} is then \code{NA}.}
 }
 \value{
 Archipelago datalist: a list whose first element has
   \code{island_age}, \code{not_present} and \code{n_islands}, and whose
   other elements (one per mainland species with species on the
   archipelago) have \code{clades} (per colonization event a list with
-  \code{colonisation_time} and the node table \code{nodes}, with columns
+  \code{colonisation_time} (\code{NA} if unknown) and the node table
+  \code{nodes}, with columns
   \code{node}, \code{parent} (0 for the root, parents before children),
   \code{age}, \code{range} and \code{type} (tips: \code{"I"}
   non-endemic, \code{"E"} endemic) and \code{species}),
@@ -35,8 +41,12 @@ Archipelago datalist: a list whose first element has
 \description{
 Converts one replicate of \code{\link{DAISIE_A_sim}()} into
   the archipelago datalist format (the input of \code{\link{DAISIE_A_NN}()}).
-  Optionally, endemic species are removed from the phylogenies at random
-  and recorded as missing species (with their ranges).
+  Optionally, the data are made incomplete at random, as real data often
+  are: endemic species are removed from the phylogenies and recorded as
+  missing species (with the islands on which they occur), and the
+  colonization time of a clade that consists of one non-endemic species is
+  made unknown (as \code{stac = 1} in DAISIE: the species is known to occur
+  on the archipelago, but not since when).
 }
 \seealso{
 Other DAISIE_A: 
@@ -45,6 +55,7 @@ Other DAISIE_A:
 \code{\link{DAISIE_A_create_pars}()},
 \code{\link{DAISIE_A_phylo_to_clade}()},
 \code{\link{DAISIE_A_plot_stt_islands}()},
-\code{\link{DAISIE_A_sim}()}
+\code{\link{DAISIE_A_sim}()},
+\code{\link{DAISIE_A_singleton_clade}()}
 }
 \concept{DAISIE_A}

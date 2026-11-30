@@ -4,15 +4,25 @@
 \alias{DAISIE_A_nn_entry}
 \title{Datalist entry of one simulated mainland species}
 \usage{
-DAISIE_A_nn_entry(core, total_time, n)
+DAISIE_A_nn_entry(
+  core,
+  total_time,
+  n,
+  prop_missing = 0,
+  prop_unknown_colonisation = 0
+)
 }
 \arguments{
 \item{core}{Output of \code{\link{DAISIE_A_call_cpp}()} (not protracted)
-with at least one extant lineage.}
+with at least one extant lineage (the genealogy with or without column
+names).}
 
 \item{total_time}{Simulation time.}
 
 \item{n}{Number of islands.}
+
+\item{prop_missing, prop_unknown_colonisation}{See
+\code{\link{DAISIE_A_sim_to_datalist}()}.}
 }
 \value{
 A list with \code{clades}, \code{nonendemic_range} and
