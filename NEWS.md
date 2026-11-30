@@ -14,6 +14,12 @@ constant rates. The likelihood of stac 6 and 7 now equals that of stac 2 and 3
 integrated over the colonization time, and the rate-shift likelihood without a
 shift equals `DAISIE_loglik_CS_M1()` (new tests). Stored test values for stac 6
 and 7 were updated.
+* Bug fix for ddmodel 3 (extinction depends on the number of species): in the
+clade-specific likelihood the extinction of the non-endemic mainland species
+in the equation for Q^k_n was evaluated for one species too many (mu_{n+k+2}
+instead of mu_{n+k+1}), in the R, C++ and Fortran right-hand sides (not in the
+system for a maximum colonization time, which was right). Likelihoods with
+ddmodel 3 change by about 0.01 to 0.03; other ddmodels are not affected.
 * Recolonization is no longer diversity dependent by default. Recolonization,
 the colonization of the island by a mainland species that is already present as
 a non-endemic species, resets the colonization time of that species but does

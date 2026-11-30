@@ -163,7 +163,7 @@
 
 !  dx1 = laavec[il1 + 1] * xx2[ix1] +
 !   lacvec[il4 + 1] * xx2[ix4] +
-!    muvec[il2 + 1] * xx2[ix3] +
+!    muvec[il3 + 1] * xx2[ix3] +
 !    lacvec[il1] * nn[in1] * xx1[ix1] +
 !    muvec[il2] * nn[in2] * xx1[ix2] +
 !    -(muvec[il3] + lacvec[il3]) * nn[in3] * xx1[ix3] +
@@ -179,7 +179,7 @@
             dConc(I) = &
                 laavec(il1(I) + 1) * xx2(ix1(I)) + &
                 lacvec(il4(I) + 1) * xx2(ix4(I)) + &
-                muvec(il2(I) + 1) * xx2(ix3(I)) + &
+                muvec(il3in3(I) + 1) * xx2(ix3(I)) + &
                 lacvec(il1(I)) * nn(in1(I)) * xx1(ix1(I)) + &
                 muvec(il2(I)) * nn(in2ix2(I)) * xx1(in2ix2(I)) - &
                 (muvec(il3in3(I)) + lacvec(il3in3(I))) * &
@@ -476,7 +476,7 @@
 !    2 * lacvec[il1] * xx3[ix1]) * (kk == 1) +
 !    laavec[il1 + 1] * xx2[ix1] +
 !    lacvec[il4 + 1] * xx2[ix4] +
-!    muvec[il2 + 1] * xx2[ix3] +
+!    muvec[il3 + 1] * xx2[ix3] +
 !    lacvec[il1] * nn[in1] * xx1[ix1] +
 !    muvec[il2] * nn[in2] * xx1[ix2] +
 !    -(muvec[il3] + lacvec[il3]) * nn[in3] * xx1[ix3] +
@@ -502,7 +502,7 @@
             dConc(I) = dConc(I) + &
                 laavec(il1(I) + 1) * xx2(in4ix1(I)) + &
                 lacvec(il4(I) + 1) * xx2(ix4(I)) + &
-                muvec(il2(I) + 1) * xx2(ix3(I)) + &
+                muvec(il3in3(I) + 1) * xx2(ix3(I)) + &
                 lacvec(il1(I)) * nn(in1(I)) * xx1(in4ix1(I)) + &
                 muvec(il2(I)) * nn(in2ix2(I)) * xx1(in2ix2(I)) - &
                 (muvec(il3in3(I)) + lacvec(il3in3(I))) * &

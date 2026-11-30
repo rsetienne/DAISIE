@@ -106,7 +106,7 @@ namespace {
       for (int i = 0; i < p_.lx; ++i) {
         dx1[i] = laavec[il1 + i + 1] * xx2[ix1 + i]
                + lacvec[il4 + i + 1] * xx2[ix4 + i]
-               + muvec[il2 + i + 1] * xx2[ix3 + i]
+               + muvec[il3 + i + 1] * xx2[ix3 + i]
                + lacvec[il1 + i] * nn[in1 + i] * xx1[ix1 + i]
                + muvec[il2 + i] * nn[in2 + i] * xx1[ix2 + i]
                - (muvec[il3 + i] + lacvec[il3 + i]) * nn[in3 + i] * xx1[ix3 + i]
@@ -284,7 +284,7 @@ namespace {
       for (int i = 0; i < p_.lx; ++i) {
         dx1[i] = laavec[il1 + i + 1] * xx2[ix1 + i]
                + lacvec[il4 + i + 1] * xx2[ix4 + i]
-               + muvec[il2 + i + 1] * xx2[ix3 + i]
+               + muvec[il3 + i + 1] * xx2[ix3 + i]
                + lacvec[il1 + i] * nn[in1 + i] * xx1[ix1 + i]
                + muvec[il2 + i] * nn[in2 + i] * xx1[ix2 + i]
                - (muvec[il3 + i] + lacvec[il3 + i]) * nn[in3 + i] * xx1[ix3 + i]
@@ -548,7 +548,7 @@ namespace {
       for (int i = 0; i < lx; ++i) {
         dx1[i] = laavec[il1 + i + 1] * xx2[ix1 + i]
                + lacvec[il4 + i + 1] * xx2[ix4 + i]
-               + muvec[il2 + i + 1] * xx2[ix3 + i]
+               + muvec[il3 + i + 1] * xx2[ix3 + i]
                + lacvec[il1 + i] * nn[in1 + i] * xx1[ix1 + i]
                + muvec[il2 + i] * nn[in2 + i] * xx1[ix2 + i]
                - (muvec[il3 + i] + lacvec[il3 + i]) * nn[in3 + i] * xx1[ix3 + i]
@@ -669,7 +669,7 @@ namespace {
       for (int i = 0; i < lx; ++i) {
         dx1[i] = laavec[il1 + i + 1] * xx2[ix1 + i]
                + lacvec[il4 + i + 1] * xx2[ix4 + i]
-               + muvec[il2 + i + 1] * xx2[ix3 + i]
+               + muvec[il3 + i + 1] * xx2[ix3 + i]
                + lacvec[il1 + i] * nn[in1 + i] * xx1[ix1 + i]
                + muvec[il2 + i] * nn[in2 + i] * xx1[ix2 + i]
                - (muvec[il3 + i] + lacvec[il3 + i]) * nn[in3 + i] * xx1[ix3 + i]
