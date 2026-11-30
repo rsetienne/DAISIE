@@ -23,6 +23,57 @@ DAISIE_abm_factor <- function(factor) {
   return(.Call("daisie_odeint_abm_factor", factor))
 }
 
+# Per-capita rates of cladogenesis, extinction, colonization (by a mainland
+# species that is not present as a non-endemic) and anagenesis as a function of
+# the total number of species num_spec, for the diversity-dependence model
+# ddep. Used for the one-dimensional systems (DAISIE_loglik_rhs_precomp) and
+# for the two-dimensional system (DAISIE_loglik_rhs_precomp2), so that both
+# use the same model. The result has the dimensions of num_spec.
+DAISIE_rates_per_capita_ddep <- function(num_spec, lac, mu, K, gam, laa, ddep)
+{
+  ones <- rep(1, length(num_spec))
+  if (ddep == 0) {
+    lacvec <- lac * ones
+    muvec <- mu * ones
+    gamvec <- gam * ones
+  } else if (ddep == 1) {
+    lacvec <- pmax(0, lac * (1 - num_spec / K))
+    muvec <- mu * ones
+    gamvec <- gam * ones
+  } else if (ddep == 2) {
+    lacvec <- pmax(0, lac * exp(-num_spec / K))
+    muvec <- mu * ones
+    gamvec <- gam * ones
+  } else if (ddep == 11) {
+    lacvec <- get_clado_rate_per_capita(lac = lac,
+                                        d = 0,
+                                        num_spec = num_spec,
+                                        K = K,
+                                        A = 1)
+    muvec <- ones * get_ext_rate_per_capita(mu = mu,
+                                            x = 0)
+    gamvec <- get_immig_rate_per_capita(gam = gam,
+                                        num_spec = num_spec,
+                                        K = K,
+                                        A = 1)
+  } else if (ddep == 21) {
+    lacvec <- pmax(0, lac * exp(-num_spec / K))
+    muvec <- mu * ones
+    gamvec <- pmax(0, gam * exp(-num_spec / K))
+  } else if (ddep == 3) {
+    lacvec <- lac * ones
+    muvec <- mu * (1 + num_spec / K)
+    gamvec <- gam * ones
+  } else {
+    stop("ddmodel ", ddep, " is not available in the clade-specific likelihood.")
+  }
+  res <- list(lac = lacvec, mu = muvec, gam = gamvec, laa = laa * ones)
+  if (!is.null(dim(num_spec))) {
+    res <- lapply(res, function(v) array(v, dim = dim(num_spec)))
+  }
+  return(res)
+}
+
 DAISIE_loglik_rhs_precomp <- function(pars, lx, dd_recolonization = FALSE)
 {
   lac <- pars[1]
@@ -37,55 +88,13 @@ DAISIE_loglik_rhs_precomp <- function(pars, lx, dd_recolonization = FALSE)
   lnn <- length(nn)
   nn <- pmax(rep(0, lnn), nn)
 
-  if(ddep == 0)
-  {
-    laavec <- laa * rep(1,lnn)
-    lacvec <- lac * rep(1,lnn)
-    muvec <- mu * rep(1,lnn)
-    gamvec <- gam * rep(1,lnn)
-  } else if(ddep == 1)
-  {
-    laavec <- laa * rep(1,lnn)
-    lacvec <- pmax(rep(0,lnn),lac * (1 - nn/K))
-    muvec <- mu * rep(1,lnn)
-    gamvec <- gam * rep(1,lnn)
-  } else if(ddep == 2)
-  {
-    laavec <- laa * rep(1,lnn)
-    lacvec <- pmax(rep(0,lnn),lac * exp(-nn/K))
-    muvec <- mu * rep(1,lnn)
-    gamvec <- gam * rep(1,lnn)
-  } else if(ddep == 11)
-  {
-    laavec <- laa * rep(1,lnn)
-    #lacvec = pmax(rep(0,lnn),lac * (1 - nn/K))
-    lacvec <- get_clado_rate_per_capita(lac = lac,
-                                        d = 0,
-                                        num_spec = nn,
-                                        K = K,
-                                        A = 1)
-    muvec <- mu * rep(1,lnn)
-    muvec <- rep(1,lnn) * get_ext_rate_per_capita(mu = mu,
-                                                  x = 0)
-    #gamvec = pmax(rep(0,lnn),gam * (1 - nn/K))
-    gamvec <- get_immig_rate_per_capita(gam = gam,
-                                        num_spec = nn,
-                                        K = K,
-                                        A = 1)
-
-  } else if(ddep == 21)
-  {
-    laavec <- laa * rep(1,lnn)
-    lacvec <- pmax(rep(0,lnn),lac * exp(-nn/K))
-    muvec <- mu * rep(1,lnn)
-    gamvec <- pmax(rep(0,lnn),gam * exp(-nn/K))
-  } else if(ddep == 3)
-  {
-    laavec <- laa * rep(1,lnn)
-    lacvec <- lac * rep(1,lnn)
-    muvec <- mu * (1 + nn/K)
-    gamvec <- gam * rep(1,lnn)
-  }
+  rates <- DAISIE_rates_per_capita_ddep(num_spec = nn, lac = lac, mu = mu,
+                                        K = K, gam = gam, laa = laa,
+                                        ddep = ddep)
+  laavec <- rates$laa
+  lacvec <- rates$lac
+  muvec <- rates$mu
+  gamvec <- rates$gam
   # recolonization of the mainland species present as non-endemic: not
   # diversity dependent unless dd_recolonization (block 6, read by rhs1 and rhs2)
   gamrvec <- get_recol_rate_per_capita(gam = gam, gamvec = gamvec,
@@ -321,54 +330,69 @@ DAISIE_loglik_rhs_precomp2 <- function(parslist) {
   K <- parslist$pars[3]
   gam <- parslist$pars[4]
   laa <- parslist$pars[5]
-  M <- parslist$pars[6]
   k <- parslist$k
   ddep <- parslist$ddep
   lx1 <- parslist$nndd$lx1
   lx2 <- parslist$nndd$lx2
   nn <- parslist$nndd$nn
-  divdepfac2D <- parslist$nndd$divdepfac2D
-  divdepfac2Dmin1 <- parslist$nndd$divdepfac2Dmin1
-  divdepfac2Dplus1 <- parslist$nndd$divdepfac2Dplus1
   nil2lx1 <- 3:(lx1 + 2)
   nil2lx2 <- 3:(lx2 + 2)
   nil1 <- rep(1, lx1)
   nil2 <- rep(1, lx2)
-  # recolonization of the non-endemic present before the maximum colonization
-  # time (x1): not diversity dependent unless dd_recolonization. Note that
-  # this system applies diversity dependence to colonization whatever ddep is;
-  # for ddep other than 11 and 21 recolonization is therefore left as before.
-  gamr <- gam * divdepfac2Dplus1[,1]
-  if (ddep %in% c(11, 21)) {
-    gamr <- get_recol_rate_per_capita(
-      gam = gam, gamvec = gamr,
-      dd_recolonization = isTRUE(parslist$dd_recolonization))
+  # Per-capita rates of the diversity-dependence model ddep, evaluated at the
+  # total number of species of the state that the transition starts from.
+  # nmat[n1 + 1, n2 + 1] = n1 + n2 (+ k) for Q^0_{n1,n2} and Q^{M,0}_{n1,n2}
+  # (in the latter the non-endemic species adds 1); nvec[n1 + 1] = n1 (+ k)
+  # for Q^{M,0}_{n1}, which has n1 + 1 species.
+  nmat <- nn[nil2lx1, nil2lx2] + k
+  nvec <- nmat[, 1]
+  rates <- function(shift, num_spec) {
+    DAISIE_rates_per_capita_ddep(num_spec = num_spec + shift, lac = lac,
+                                 mu = mu, K = K, gam = gam, laa = laa,
+                                 ddep = ddep)
   }
+  rv_m1 <- rates(-1, nvec)
+  rv_0 <- rates(0, nvec)
+  rv_p1 <- rates(1, nvec)
+  rv_p2 <- rates(2, nvec)
+  rm_m1 <- rates(-1, nmat)
+  rm_0 <- rates(0, nmat)
+  rm_p1 <- rates(1, nmat)
+  rm_p2 <- rates(2, nmat)
+  # recolonization of the non-endemic present before the maximum colonization
+  # time (x1, n1 + 1 species): not diversity dependent unless dd_recolonization
+  gamr <- get_recol_rate_per_capita(
+    gam = gam, gamvec = rv_p1$gam,
+    dd_recolonization = isTRUE(parslist$dd_recolonization))
   cp <- list(
     lx1 = lx1,
     lx2 = lx2,
-    a1 = lac * divdepfac2D[,1] * nn[nil2lx1 - 1],
-    a2 = mu * nn[nil2lx1 + 1],
-    a3 = (lac * divdepfac2Dplus1[,1] + mu) * nn[nil2lx1] +
-      gamr + lac * divdepfac2Dplus1[,1] + laa + mu,
-    b1 = laa * matrix(1,lx1,lx2),
-    b2 = lac * divdepfac2Dmin1,
-    b3 = mu * matrix(1,lx1,lx2), #was divdepfac2Dplus1 ??
-    b4 = mu * rep(1,lx1),
-    b5 = laa * rep(1,lx1),
-    b6 = lac * divdepfac2Dmin1[,1],
-    b7 = lac * divdepfac2Dmin1 * nn[nil2lx1 - 1,nil2],
-    b8 = lac * divdepfac2Dmin1 * nn[nil1,nil2lx2 - 1],
-    b9 = mu * nn[nil2lx1 + 1,nil2],
-    b10 = mu * nn[nil1, nil2lx2 + 1],
-    b11 = (lac * divdepfac2D + mu) * nn[nil2lx1,nil2lx2] + gam * divdepfac2D,
-    c1 = gam * divdepfac2D,
+    # x1 = Q^{M,0}_{n1}
+    a1 = rv_0$lac * nn[nil2lx1 - 1],
+    a2 = rv_p2$mu * nn[nil2lx1 + 1],
+    a3 = (rv_p1$lac + rv_p1$mu) * nn[nil2lx1] +
+      gamr + rv_p1$lac + rv_p1$laa + rv_p1$mu,
+    # x2 = Q^0_{n1,n2}
+    b1 = rm_0$laa,
+    b2 = rm_m1$lac,
+    b3 = rm_p1$mu,
+    b4 = rv_p1$mu,
+    b5 = rv_0$laa,
+    b6 = rv_m1$lac,
+    b7 = rm_m1$lac * nn[nil2lx1 - 1, nil2],
+    b8 = rm_m1$lac * nn[nil1, nil2lx2 - 1],
+    b9 = rm_p1$mu * nn[nil2lx1 + 1, nil2],
+    b10 = rm_p1$mu * nn[nil1, nil2lx2 + 1],
+    b11 = (rm_0$lac + rm_0$mu) * nn[nil2lx1, nil2lx2] + rm_0$gam,
+    # x3 = Q^{M,0}_{n1,n2}
+    c1 = rm_0$gam,
     c2 = gamr,
-    c3 = lac * divdepfac2D * nn[nil2lx1 - 1,nil2],
-    c4 = lac * divdepfac2D * nn[nil1,nil2lx2 - 1],
-    c5 = mu * nn[nil2lx1 + 1,nil2],
-    c6 = mu * nn[nil1, nil2lx2 + 1],
-    c7 = (lac * divdepfac2Dplus1 + mu) * nn[nil2lx1,nil2lx2] + laa + lac * divdepfac2Dplus1 + mu
+    c3 = rm_0$lac * nn[nil2lx1 - 1, nil2],
+    c4 = rm_0$lac * nn[nil1, nil2lx2 - 1],
+    c5 = rm_p2$mu * nn[nil2lx1 + 1, nil2],
+    c6 = rm_p2$mu * nn[nil1, nil2lx2 + 1],
+    c7 = (rm_p1$lac + rm_p1$mu) * nn[nil2lx1, nil2lx2] + rm_p1$laa +
+      rm_p1$lac + rm_p1$mu
   )
   return(cp)
 }

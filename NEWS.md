@@ -1,5 +1,16 @@
 # DAISIE 5.1.0
 
+* Bug fix in the clade-specific likelihood with a maximum colonization time
+younger than the island age (and, since the fix for non-oceanic islands
+below, equal to the island age on a non-oceanic island), for stac 1, 5, 6, 7,
+8 and 9: the exact system that keeps track of species that descend from
+colonizations before and after the maximum colonization time
+(`DAISIE_loglik_rhs_precomp2()`) used linear diversity dependence in
+cladogenesis and colonization and a constant extinction rate whatever
+`ddmodel` was. It now uses the rates of `ddmodel`, from the same function as
+the other systems. Log-likelihoods change by up to 0.03 (ddmodel 1), 0.07
+(ddmodel 2 and 21) and 0.17 (ddmodel 3) in the tests; ddmodel 11 is
+unchanged, and with ddmodel 0 the value of K no longer matters.
 * Bug fix for ddmodel 1 (only cladogenesis is diversity dependent): the
 clade-specific likelihood (`DAISIE_loglik_CS_M1()`, `DAISIE_loglik_CS_shift()`
 and `DAISIE_SR_loglik_CS_M1()`) truncated the number of species at
@@ -76,11 +87,10 @@ recolonization by the same diversity-dependence factor; this is restored with
 
   The default is `dd_recolonization = FALSE`. Results differ only when
 colonization is diversity dependent (`ddmodel` 11 or 21, finite `K`, and in the
-time-dependent models) and the data contain colonization times. In the
-likelihood with a maximum colonization time and an exact treatment of earlier
-colonizations, colonization is diversity dependent whatever `ddmodel` is (as
-before); recolonization there follows the new rule only for `ddmodel` 11 and
-21. The tests with stored values of DAISIE up to version 5.0.3 now use
+time-dependent models) and the data contain colonization times. This also
+holds for the likelihood with a maximum colonization time and an exact
+treatment of earlier colonizations (see the bug fix for ddmodel 1, 2, 3 and 21
+above). The tests with stored values of DAISIE up to version 5.0.3 now use
 `dd_recolonization = TRUE`, and each has a copy with the values for
 `dd_recolonization = FALSE`.
 * American English spelling (e.g. colonization) in the documentation, comments,
