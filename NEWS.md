@@ -27,6 +27,12 @@ Q^{M,0}_{n1,n2} was not cleared after the shift, so its unweighted values
 entered the sums. This is an error at the edge of the truncated state space;
 it matters mainly for stac 9 with a small K (3e-3 in the log-likelihood for
 K = 3, 3e-6 for K = 6, 3e-11 with constant rates).
+* Bug fix for `function_to_optimize = "DAISIE_approx"` with a maximum
+colonization time younger than the island age (stac 6 to 9): at the minimum
+colonization time or the first branching time Q^1_{M,n} for n > 0 was set to
+zero instead of Q^{M,0}_n, as it is in the branch for a maximum colonization
+time equal to the island age. Log-likelihoods change by 0.01 to 0.04, also
+with constant rates. The exact likelihood (`"DAISIE"`) is not affected.
 * Recolonization is no longer diversity dependent by default. Recolonization,
 the colonization of the island by a mainland species that is already present as
 a non-endemic species, resets the colonization time of that species but does
