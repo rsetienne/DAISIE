@@ -1,5 +1,19 @@
 # DAISIE 5.1.0
 
+* Bug fix in the clade-specific likelihood of an endemic clade with a maximum
+colonization time (stac 6 and 7). At the first branching point the cladogenesis
+rate was evaluated as if no species were in the data (`k1 = 0`) instead of the
+colonist (`k1 = 1`), so it was taken at one species too few. This changes
+`DAISIE_loglik_CS_M1()`, also in the time-dependent model, only when
+cladogenesis is diversity dependent (finite `K`); with constant rates the
+result is unchanged. In `DAISIE_loglik_CS_shift()` the same applied, and in
+addition the probabilities of stac 6 and 7 were converted twice at the first
+branching point and Q^1_{M,n} for n > 0 was set to zero at the maximum or
+minimum colonization time (stac 6 to 9); there results change also with
+constant rates. The likelihood of stac 6 and 7 now equals that of stac 2 and 3
+integrated over the colonization time, and the rate-shift likelihood without a
+shift equals `DAISIE_loglik_CS_M1()` (new tests). Stored test values for stac 6
+and 7 were updated.
 * Recolonization is no longer diversity dependent by default. Recolonization,
 the colonization of the island by a mainland species that is already present as
 a non-endemic species, resets the colonization time of that species but does

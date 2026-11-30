@@ -62,8 +62,8 @@ test_that("DAISIE_loglik_CS_M1 produces correct output (dd_recolonization = TRUE
                         -5.462253,
                         -5.462457,
                         -6.774294,
-                        -5.630428,
-                        -10.44109)
+                        -5.735793,
+                        -10.54678)
   expected_out_2 <- c(-2.663271,
                       -2.663271,
                       -2.663279,
@@ -77,8 +77,8 @@ test_that("DAISIE_loglik_CS_M1 produces correct output (dd_recolonization = TRUE
                       -5.514034,
                       -5.514229,
                       -6.794981,
-                      -4.158165,
-                      -8.976635)
+                      -4.263544,
+                      -9.082383)
   testthat::expect_equal(out_1, expected_out_1, 1e-5)
   testthat::expect_equal(out_2, expected_out_2, 1e-5)
   # Max_ages at island age should be very close to max ages at very close to
@@ -203,8 +203,8 @@ test_that("DAISIE_loglik_CS_M1 produces correct output (dd_recolonization = FALS
                         -5.462253,
                         -5.462456,
                         -6.770009,
-                        -5.626196,
-                        -10.43685)
+                        -5.731561,
+                        -10.54254)
   expected_out_2 <- c(-2.663271,
                       -2.663271,
                       -2.663279,
@@ -218,8 +218,8 @@ test_that("DAISIE_loglik_CS_M1 produces correct output (dd_recolonization = FALS
                       -5.514034,
                       -5.514228,
                       -6.791255,
-                      -4.154537,
-                      -8.973)
+                      -4.259916,
+                      -9.078747)
   testthat::expect_equal(out_1, expected_out_1, 1e-5)
   testthat::expect_equal(out_2, expected_out_2, 1e-5)
   # Max_ages at island age should be very close to max ages at very close to

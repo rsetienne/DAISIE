@@ -836,12 +836,18 @@ DAISIE_loglik_CS_M1 <- DAISIE_loglik <- function(pars1,
           startk <- 3
           if(S1 >= startk)
           {
+            # Just before the first branching point probs holds Q^1_n, Q^{M,1}_n
+            # and Q^1_{M,n}: one species (the colonist) is in the data. For
+            # stac = 2 and 3, k1 was set to 1 at the colonization event; for
+            # stac = 6 and 7, the quantities of the maximum colonization time
+            # system were converted into these above, but k1 is still 0 there.
+            k1 <- 1
             t <- brts[startk]
             lacvec <- divdepvec(
               lac_or_gam = "lac",
               pars1 = pars1,
               t = t,
-              lx = lx + stac %in% c(6,7),
+              lx = lx,
               k1 = k1,
               ddep = ddep
             )

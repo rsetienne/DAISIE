@@ -168,7 +168,7 @@ DAISIE_loglik_CS_shift <- function(pars1,
           probs2[1:(lx - 1)] <- (1:(lx - 1)) * probs[2:lx]
           probs2[(lx + 1):(2 * lx - 1)] <- (1:(lx - 1)) * probs[(lx + 2):(2 * lx)]
           probs2[2 * lx + 1] <- probs[(lx + 1)]
-          probs2[(2 * lx + 2):(3 * lx)] <- 0
+          probs2[(2 * lx + 2):(3 * lx)] <- probs[(lx + 2):(2 * lx)]
           probs <- probs2
           rm(probs2)
           if (stac %in% c(8, 9))
@@ -221,27 +221,22 @@ DAISIE_loglik_CS_shift <- function(pars1,
         startk <- 3
         if(S1 >= startk)
         {
+          # For stac = 2 and 3 as well as 6 and 7, probs holds Q^1_n, Q^{M,1}_n
+          # and Q^1_{M,n} just before the first branching point (for stac = 6
+          # and 7 they were converted from the maximum colonization time system
+          # above), so k1 = 1 and the same transfer applies to all four cases.
+          k1 <- 1
           t <- brts[startk]
           lacvec <- divdepvec(
             lac_or_gam = "lac",
             pars1 = ifelse(rep(t,5) <= rep(tshift,5), pars1[1:5], pars1[6:10]),
             t = t,
-            lx = lx + stac %in% c(6,7),
+            lx = lx,
             k1 = k1,
             ddep = ddep
           )
-          if(stac %in% c(2,3))
-          {
-            probs[1:lx] <- lacvec[1:lx] * (probs[1:lx] + probs[(2 * lx + 1):(3 * lx)])
-            probs[(lx + 1):(2 * lx)] <- lacvec[2:(lx + 1)] * probs[(lx + 1):(2 * lx)]
-          } else { # stac in c(6,7)
-            probs[1:(lx - 1)] <- lacvec[2:lx] *
-              ((1:(lx - 1)) * probs[2:lx] + probs[(2 * lx + 1):(3 * lx - 1)])
-            probs[(lx + 1):(2 * lx - 1)] <- lacvec[3:(lx + 1)] * (1:(lx - 1)) *
-              probs[(lx + 2):(2 * lx)]
-            probs[lx] <- 0
-            probs[2 * lx] <- 0
-          }
+          probs[1:lx] <- lacvec[1:lx] * (probs[1:lx] + probs[(2 * lx + 1):(3 * lx)])
+          probs[(lx + 1):(2 * lx)] <- lacvec[2:(lx + 1)] * probs[(lx + 1):(2 * lx)]
           probs <- probs[-c((2 * lx + 2):(3 * lx))]
           probs[2 * lx + 1] <- 0
           # After speciation, colonization is allowed again (re-immigration)
