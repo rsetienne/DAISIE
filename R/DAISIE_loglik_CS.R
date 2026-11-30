@@ -745,10 +745,14 @@ DAISIE_loglik_CS_M1 <- DAISIE_loglik <- function(pars1,
               probs3 <- probs[(lx1 + 1):(lx1 + lx1 * lx2)]
               dim(probs3) <- c(lx1,lx2)
               probs3[1:lx1,1:(lx2 - 1)] <- probs3[1:lx1,2:lx2] * matrix(1:(lx2 - 1),lx1,lx2 - 1,byrow = T)
+              # the last column (n2 = lx2 after the shift) is outside the
+              # truncated system and must not keep its old, unweighted values
+              probs3[1:lx1,lx2] <- 0
               probs4 <- probs[(lx1 + lx1 * lx2 + 1):(lx1 + 2 * lx1 * lx2)]
               dim(probs4) <- c(lx1,lx2)
               probs5 <- probs4
               probs4[1:lx1,1:(lx2 - 1)] <- probs4[1:lx1,2:lx2] * matrix(1:(lx2 - 1),lx1,lx2 - 1,byrow = T)
+              probs4[1:lx1,lx2] <- 0
               for(cnt in 2:(lx + 1)) {
                 probs2[cnt - 1] <- sum(probs3[row(probs3) + col(probs3) == cnt])
                 probs2[lx + cnt - 1] <- sum(probs4[row(probs4) + col(probs4) == cnt])

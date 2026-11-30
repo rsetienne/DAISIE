@@ -20,6 +20,13 @@ in the equation for Q^k_n was evaluated for one species too many (mu_{n+k+2}
 instead of mu_{n+k+1}), in the R, C++ and Fortran right-hand sides (not in the
 system for a maximum colonization time, which was right). Likelihoods with
 ddmodel 3 change by about 0.01 to 0.03; other ddmodels are not affected.
+* Bug fix in the clade-specific likelihood with a maximum colonization time
+younger than the island age (exact two-dimensional system): at the conversion
+to the one-dimensional system the last column of Q^0_{n1,n2} and
+Q^{M,0}_{n1,n2} was not cleared after the shift, so its unweighted values
+entered the sums. This is an error at the edge of the truncated state space;
+it matters mainly for stac 9 with a small K (3e-3 in the log-likelihood for
+K = 3, 3e-6 for K = 6, 3e-11 with constant rates).
 * Recolonization is no longer diversity dependent by default. Recolonization,
 the colonization of the island by a mainland species that is already present as
 a non-endemic species, resets the colonization time of that species but does
