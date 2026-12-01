@@ -588,7 +588,8 @@ get_immig_rate <- function(gam,
 #' }
 #' @param island_spec Matrix with current state of simulation containing number
 #' of species.
-#' @param K1 A numeric with the number of species with trait state 1 on the mainland.
+#' @param K1 A numeric with the carrying capacity of species with trait state 1
+#' on the island (\code{K} in the simulation).
 #' @keywords internal
 #' @family rates calculation
 get_trans_rate <- function(trait_pars,
@@ -605,7 +606,7 @@ get_trans_rate <- function(trait_pars,
       (1 - (num_spec_trait2 / trait_pars$K2))
     trans_rate2 <- trait_pars$trans_rate2 * num_spec_trait2 *
       (1 - (num_spec_trait1 / K1))
-    # K1 is not part of trait_pars for some reason
+    # the carrying capacity of state 1 is not part of trait_pars; it is K1
   } else {
     trans_rate1 <- trait_pars$trans_rate  * num_spec_trait1
     trans_rate2 <- trait_pars$trans_rate2 * num_spec_trait2
