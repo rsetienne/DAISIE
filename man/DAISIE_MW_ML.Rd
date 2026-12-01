@@ -31,7 +31,7 @@ DAISIE_MW_ML(
 )
 }
 \arguments{
-\item{datalist}{Data object containing information on colonisation and
+\item{datalist}{Data object containing information on colonization and
 branching times of species for several islands or archipelagos, as well as the area,
 isolation and age of each of the islands/archipelagos. See data(archipelagos41) for
 an example.}
@@ -54,7 +54,7 @@ unit distance) \cr
 id = 10 corresponds to beta (exponent of 1/distance for anagenesis rate) \cr
 id = 11 corresponds to d0 in models M15 to M19, and models with
 distance_dep = 'sigmoidal_col', 'sigmoidal_ana' or 'sigmoidal_clado';
-or d0 for colonisation (when specifying distance_dep = 'sigmoidal_col_ana'\cr
+or d0 for colonization (when specifying distance_dep = 'sigmoidal_col_ana'\cr
 id = 12 corresponds to d0 for anagenesis when specifying
 distance_dep = 'sigmoidal_col_ana' \cr}
 
@@ -92,6 +92,11 @@ solvers (steppers) are:
 \code{"odeint::runge_kutta_fehlberg78"}
 \code{"odeint::runge_kutta_dopri5"}
 \code{"odeint::bulirsch_stoer"}
+\code{"odeint::rosenbrock4"} (a stiff solver using a sparse, banded
+Jacobian; useful when the explicit steppers fail with 'too many steps',
+e.g. for the relaxed-rate model; available for the CS, time-dependent,
+DAISIE_DE, TRAISIE and IW models; for the IW model it is correct but,
+the system not being stiff, slower than the explicit steppers)
 without \code{odeint::}-prefix, \code{\link[deSolve]{ode}} method is
 assumed. The default method overall is
 \code{"lsodes"} for \code{\link{DAISIE_ML_CS}()}
@@ -119,6 +124,11 @@ contain more elements:
   \item{sampling}, choice between 'n' (n-sampling) and 'rho' (rho-sampling).
   This choice only has effect when function_to_optimize is DAISIE_DE; for
   the others sampling is always n-sampling.
+  \item{n_method}, only for function_to_optimize = 'DAISIE_DE' with
+  sampling = 'n': the method to compute the n-sampling likelihood of clades
+  with missing species, 'power_series' (default), 'cauchy', 'central' or
+  'forward'; it is set to NA when sampling = 'rho', where it is not used.
+  See \code{\link{DAISIE_DE_loglik_CS}}.
   \item{integration_method: the method used to do integraion in the relaxed
   rate model. Options are:
   \code{'standard'} the default numerical integration
@@ -136,7 +146,13 @@ contain more elements:
   \item{seed: seed of the random number generator in case of 'MC'}
   \item{sample_size: size of sample in case of 'MC' or 'stratified'}
   \item{parallel: use parallel computing or not in case of 'MC' or 'stratified'}
-  \item{n_cores: number of cores to use when run in parallel}}}
+  \item{n_cores: number of cores to use when run in parallel}
+  \item{dd_recolonization: \code{FALSE} (default) or \code{TRUE}, is
+  recolonization diversity dependent? With \code{TRUE} recolonization (the
+  colonization by a mainland species that is already present on the island
+  as a non-endemic species) is multiplied by the diversity-dependence factor
+  of colonization, as in DAISIE up to version 5.0.3. See
+  \code{\link{create_CS_version}}.}}}
 
 \item{verbose}{sets whether parameters and likelihood should be printed (1)
 or not (0)}

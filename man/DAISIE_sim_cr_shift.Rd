@@ -22,6 +22,8 @@ DAISIE_sim_cr_shift(
     sea_level_frequency = 0, island_gradient_angle = 0),
   cond = 0,
   verbose = TRUE,
+  use_rcpp = FALSE,
+  dd_recolonization = FALSE,
   ...
 )
 }
@@ -126,9 +128,33 @@ should be printed.
 For ML functions a numeric determining if intermediate output should be
 printed. The default: `0` does not print, `1` prints the initial
 likelihood and the settings that were selected (which parameters are
-to be optimised, fixed or shifted), `2` prints the same as `1 and also the
+to be optimized, fixed or shifted), `2` prints the same as `1 and also the
 intermediate output of the parameters and loglikelihood, while `3` the
 same as `2` and prints intermediate progress during likelihood computation.}
+
+\item{use_rcpp}{If TRUE, run the Monte Carlo loop of the simulation in C++
+(via Rcpp) instead of R. The C++ implementation coexists with the R
+implementation, which remains the default (FALSE). For the simulation
+models with time-dependent rates, shifts in rates, trait-dependence and
+the split-rates model (\code{DAISIE_sim_time_dep()},
+\code{DAISIE_sim_cr_shift()}, \code{DAISIE_sim_trait_dep()},
+\code{DAISIE_sim_trait_dep_2K()}) and for \code{DAISIE_sim_cr()} with
+species present on the island at the start (\code{nonoceanic_pars}) the
+C++ code uses R's random number generator and draws random numbers in the
+same order as the R code. Hence, for the same seed (\code{set.seed()}),
+the C++ and the R implementation return identical simulations, but the
+C++ implementation is faster. For other cases of \code{DAISIE_sim_cr()}
+the C++ implementation has its own random number generator, so
+simulations are statistically equivalent but not identical to the ones of
+the R implementation. Default is FALSE.}
+
+\item{dd_recolonization}{Logical. \code{FALSE} (default): recolonization of
+a mainland species that is present on the island as a non-endemic species
+is not diversity dependent, because it adds no species.
+\code{TRUE}: recolonization is multiplied by the diversity-dependence
+factor, as in DAISIE up to version 5.0.3. For the clade-specific
+likelihood this is element \code{dd_recolonization} of \code{CS_version}
+(see \code{\link{create_CS_version}}).}
 
 \item{...}{Any arguments to pass on to plotting functions.}
 }
@@ -143,7 +169,7 @@ information containing:
   \item{\code{$stt_all}: STT table for all species on the island
     (nI - number of non-endemic species; nA - number of anagenetic species,
     nC - number of cladogenetic species, present - number of independent
-    colonisations present)}
+    colonizations present)}
   \item{\code{$brts_table}: Only for simulations under \code{"IW"}. Table
 containing information on order of events in the data, for use in maximum
 likelihood optimization.).}
@@ -172,7 +198,7 @@ not sampled for particular clade (only applicable for endemic clades)}
 \description{
 This function simulates islands with given cladogenesis,
 extinction, Kprime, immigration and anagenesis parameters, all of which
-modelled as time-constant parameters, which can be switched to a different
+modeled as time-constant parameters, which can be switched to a different
 diversification regime (i.e., different set of parameters) at one or more
 set times before the present. Further, it allows for the simulation of
 non-oceanic islands, generating islands for which the starting condition
@@ -190,10 +216,10 @@ Lake expansion elevates equilibrium diversity via increasing colonization.
 \code{\link{DAISIE_plot_sims}()} for plotting STT of simulation
 outputs.
 
-Other simulation models:
-\code{\link[=DAISIE_sim]{DAISIE_sim()}},
-\code{\link[=DAISIE_sim_relaxed_rate]{DAISIE_sim_relaxed_rate()}},
-\code{\link[=DAISIE_sim_time_dep]{DAISIE_sim_time_dep()}}
+Other simulation models: 
+\code{\link{DAISIE_sim}()},
+\code{\link{DAISIE_sim_relaxed_rate}()},
+\code{\link{DAISIE_sim_time_dep}()}
 }
 \author{
 Luis Valente, Albert Phillimore, Torsten Hauffe

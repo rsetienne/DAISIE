@@ -20,7 +20,7 @@ TRAISIE_logpES(
 )
 }
 \arguments{
-\item{datalist}{Data object containing information on colonisation and
+\item{datalist}{Data object containing information on colonization and
   branching times. This object can be generated using the DAISIE_dataprep
   function, which converts a user-specified data table into a data object,
   but the object can of course also be entered directly.
@@ -95,6 +95,11 @@ solvers (steppers) are:
 \code{"odeint::runge_kutta_fehlberg78"}
 \code{"odeint::runge_kutta_dopri5"}
 \code{"odeint::bulirsch_stoer"}
+\code{"odeint::rosenbrock4"} (a stiff solver using a sparse, banded
+Jacobian; useful when the explicit steppers fail with 'too many steps',
+e.g. for the relaxed-rate model; available for the CS, time-dependent,
+DAISIE_DE, TRAISIE and IW models; for the IW model it is correct but,
+the system not being stiff, slower than the explicit steppers)
 without \code{odeint::}-prefix, \code{\link[deSolve]{ode}} method is
 assumed. The default method overall is
 \code{"lsodes"} for \code{\link{DAISIE_ML_CS}()}
@@ -130,7 +135,7 @@ parameter <- list(
   matrix(1, ncol = 4, nrow = 4)
 )
 
-stac = 2
+stac <- 2
 TRAISIE_logpES(
   datalist                = datalist,
   brts                    = brts,

@@ -31,11 +31,13 @@ DAISIE_ML_CS(
   tolint = c(1e-16, 1e-10),
   jitter = 0,
   num_cycles = 1,
-  equal_extinction = TRUE
+  equal_extinction = TRUE,
+  area_pars = NULL,
+  sea_level = 0
 )
 }
 \arguments{
-\item{datalist}{Data object containing information on colonisation and
+\item{datalist}{Data object containing information on colonization and
   branching times. This object can be generated using the DAISIE_dataprep
   function, which converts a user-specified data table into a data object,
   but the object can of course also be entered directly.
@@ -176,6 +178,11 @@ solvers (steppers) are:
 \code{"odeint::runge_kutta_fehlberg78"}
 \code{"odeint::runge_kutta_dopri5"}
 \code{"odeint::bulirsch_stoer"}
+\code{"odeint::rosenbrock4"} (a stiff solver using a sparse, banded
+Jacobian; useful when the explicit steppers fail with 'too many steps',
+e.g. for the relaxed-rate model; available for the CS, time-dependent,
+DAISIE_DE, TRAISIE and IW models; for the IW model it is correct but,
+the system not being stiff, slower than the explicit steppers)
 without \code{odeint::}-prefix, \code{\link[deSolve]{ode}} method is
 assumed. The default method overall is
 \code{"lsodes"} for \code{\link{DAISIE_ML_CS}()}
@@ -205,6 +212,11 @@ contain more elements:
   \item{sampling}, choice between 'n' (n-sampling) and 'rho' (rho-sampling).
   This choice only has effect when function_to_optimize is DAISIE_DE; for
   the others sampling is always n-sampling.
+  \item{n_method}, only for function_to_optimize = 'DAISIE_DE' with
+  sampling = 'n': the method to compute the n-sampling likelihood of clades
+  with missing species, 'power_series' (default), 'cauchy', 'central' or
+  'forward'; it is set to NA when sampling = 'rho', where it is not used.
+  See \code{\link{DAISIE_DE_loglik_CS}}.
   \item{integration_method: the method used to do integraion in the relaxed
   rate model. Options are:
   \code{'standard'} the default numerical integration
@@ -222,7 +234,13 @@ contain more elements:
   \item{seed: seed of the random number generator in case of 'MC'}
   \item{sample_size: size of sample in case of 'MC' or 'stratified'}
   \item{parallel: use parallel computing or not in case of 'MC' or 'stratified'}
-  \item{n_cores: number of cores to use when run in parallel}}}
+  \item{n_cores: number of cores to use when run in parallel}
+  \item{dd_recolonization: \code{FALSE} (default) or \code{TRUE}, is
+  recolonization diversity dependent? With \code{TRUE} recolonization (the
+  colonization by a mainland species that is already present on the island
+  as a non-endemic species) is multiplied by the diversity-dependence factor
+  of colonization, as in DAISIE up to version 5.0.3. See
+  \code{\link{create_CS_version}}.}}}
 
 \item{verbose}{A numeric vector of length 1, which in simulations and
 `DAISIEdataprep()` can be `1` or `0`, where `1` gives intermediate output
@@ -230,7 +248,7 @@ should be printed.
 For ML functions a numeric determining if intermediate output should be
 printed. The default: `0` does not print, `1` prints the initial
 likelihood and the settings that were selected (which parameters are
-to be optimised, fixed or shifted), `2` prints the same as `1 and also the
+to be optimized, fixed or shifted), `2` prints the same as `1 and also the
 intermediate output of the parameters and loglikelihood, while `3` the
 same as `2` and prints intermediate progress during likelihood computation.}
 
@@ -248,6 +266,16 @@ Default is 1.}
 \item{equal_extinction}{If FALSE the extinction rates of endemic and
 non-endemic species are different, otherwise they are set equal in
 optimization}
+
+\item{area_pars}{Only used when \code{island_ontogeny} is not \code{NA}
+(time-dependent model). Numeric vector of length 7 or the list created by
+\code{\link{create_area_pars}}. The area parameters are not estimated; the
+total island age in \code{area_pars} must exceed the island age in the data.
+In that case, ids 1 to 7 (lambda^c, mu, K, gamma, lambda^a, d, x) must all be
+specified once, with non-negative values, and \code{ddmodel} 11 is assumed.}
+
+\item{sea_level}{Sea level model for the time-dependent model; 0 or
+\code{"const"} for constant, 1 or \code{"sine"} for sinusoidal.}
 }
 \value{
 The output is a dataframe containing estimated parameters and

@@ -20,8 +20,19 @@ DAISIE_sim_time_dep_cs <- function(total_time,
                                    Amin,
                                    extcutoff,
                                    cond,
-                                   verbose) {
+                                   verbose,
+                                   use_rcpp = FALSE,
+                                   dd_recolonization = FALSE) {
   island_replicates <- list()
+  area_windows <- get_area_windows(
+    total_time = total_time,
+    area_pars = area_pars,
+    peak = peak,
+    island_ontogeny = island_ontogeny,
+    sea_level = sea_level,
+    Amin = Amin,
+    Amax = Amax
+  )
   for (rep in 1:replicates) {
     island_replicates[[rep]] <- list()
     full_list <- list()
@@ -44,7 +55,10 @@ DAISIE_sim_time_dep_cs <- function(total_time,
           peak = peak,
           Amax = Amax,
           Amin = Amin,
-          extcutoff = extcutoff
+          extcutoff = extcutoff,
+          area_windows = area_windows,
+          use_rcpp = use_rcpp,
+          dd_recolonization = dd_recolonization
         )
       }
       stac_vec <- unlist(full_list)[which(names(unlist(full_list)) == "stac")]

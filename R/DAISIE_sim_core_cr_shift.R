@@ -9,7 +9,9 @@ DAISIE_sim_core_cr_shift <- function(
   nonoceanic_pars = c(0, 0),
   hyper_pars = NULL,
   area_pars = NULL,
-  shift_times
+  shift_times,
+  use_rcpp = FALSE,
+  dd_recolonization = FALSE
 ) {
 
   #### Initialization ####
@@ -24,7 +26,7 @@ DAISIE_sim_core_cr_shift <- function(
 
   if (pars[4] == 0 && nonoceanic_pars[1] == 0) {
     stop("Island has no species and the rate of
-    colonisation is zero. Island cannot be colonised.")
+    colonization is zero. Island cannot be colonized.")
   }
 
   nonoceanic_sample <- DAISIE_nonoceanic_spec(
@@ -70,55 +72,25 @@ DAISIE_sim_core_cr_shift <- function(
 
 
   #### Start Monte Carlo iterations ####
-  while (timeval < total_time) {
-    rates <- update_rates(
-      timeval = timeval,
+  if (use_rcpp) {
+    results <- run_sim_engine(list(
+      mode = "const",
       total_time = total_time,
-      gam = gam,
-      laa = laa,
-      lac = lac,
-      mu = mu,
-      hyper_pars = hyper_pars,
-      area_pars = area_pars,
-      K = K,
-      num_spec = num_spec,
-      num_immigrants = num_immigrants,
+      pars = pars,
+      d = hyper_pars$d,
+      x = hyper_pars$x,
       mainland_n = mainland_n,
-      island_ontogeny = 0,
-      sea_level = 0,
-      extcutoff = NULL
-    )
-    testit::assert(are_rates(rates))
-
-    timeval_shift <- calc_next_timeval_shift(
-      max_rates = rates,
-      timeval = timeval,
-      dynamic_shift_times = dynamic_shift_times,
-      total_time = total_time
-    )
-
-    timeval <- timeval_shift$timeval
-    dynamic_shift_times <- timeval_shift$dynamic_shift_times
-    rate_shift <- timeval_shift$rate_shift
-
-    if (rate_shift) {
-      # First set of rates for island
-      if (rate_set == 2) {
-        lac <- pars[1]
-        mu <- pars[2]
-        K <- pars[3]
-        gam <- pars[4]
-        laa <- pars[5]
-        rate_set <- 1
-      } else { # Second set of rates for land bridge
-        lac <- pars[6]
-        mu <- pars[7]
-        K <- pars[8]
-        gam <- pars[9]
-        laa <- pars[10]
-        rate_set <- 2
-      }
-
+      mainland_spec = as.integer(mainland_spec),
+      shift_times = shift_times,
+      island_spec = daisie_engine_island_spec(island_spec),
+      maxspecID = maxspecID,
+      stt_start = stt_table[1, ],
+      dd_recolonization = dd_recolonization
+    ))
+    island_spec <- results$island_spec
+    stt_table <- results$stt_table
+  } else {
+    while (timeval < total_time) {
       rates <- update_rates(
         timeval = timeval,
         total_time = total_time,
@@ -134,32 +106,84 @@ DAISIE_sim_core_cr_shift <- function(
         mainland_n = mainland_n,
         island_ontogeny = 0,
         sea_level = 0,
-        extcutoff = NULL
+        extcutoff = NULL,
+        dd_recolonization = dd_recolonization
       )
-    }
+      testit::assert(are_rates(rates))
 
-    possible_event <- DAISIE_sample_event_cr(
-      rates = rates
-    )
-
-    if (timeval <= total_time && rate_shift == FALSE) {
-
-      # Update system
-      updated_state <- DAISIE_sim_update_state_cr(
+      timeval_shift <- calc_next_timeval_shift(
+        max_rates = rates,
         timeval = timeval,
-        total_time = total_time,
-        possible_event = possible_event,
-        maxspecID = maxspecID,
-        mainland_spec = mainland_spec,
-        island_spec = island_spec,
-        stt_table = stt_table
+        dynamic_shift_times = dynamic_shift_times,
+        total_time = total_time
       )
 
-      island_spec <- updated_state$island_spec
-      maxspecID <- updated_state$maxspecID
-      stt_table <- updated_state$stt_table
-      num_spec <- length(island_spec[, 1])
-      num_immigrants <- length(which(island_spec[, 4] == "I"))
+      timeval <- timeval_shift$timeval
+      dynamic_shift_times <- timeval_shift$dynamic_shift_times
+      rate_shift <- timeval_shift$rate_shift
+
+      if (rate_shift) {
+        # First set of rates for island
+        if (rate_set == 2) {
+          lac <- pars[1]
+          mu <- pars[2]
+          K <- pars[3]
+          gam <- pars[4]
+          laa <- pars[5]
+          rate_set <- 1
+        } else { # Second set of rates for land bridge
+          lac <- pars[6]
+          mu <- pars[7]
+          K <- pars[8]
+          gam <- pars[9]
+          laa <- pars[10]
+          rate_set <- 2
+        }
+
+        rates <- update_rates(
+          timeval = timeval,
+          total_time = total_time,
+          gam = gam,
+          laa = laa,
+          lac = lac,
+          mu = mu,
+          hyper_pars = hyper_pars,
+          area_pars = area_pars,
+          K = K,
+          num_spec = num_spec,
+          num_immigrants = num_immigrants,
+          mainland_n = mainland_n,
+          island_ontogeny = 0,
+          sea_level = 0,
+          extcutoff = NULL,
+          dd_recolonization = dd_recolonization
+        )
+      }
+
+      possible_event <- DAISIE_sample_event_cr(
+        rates = rates
+      )
+
+      if (timeval <= total_time && rate_shift == FALSE) {
+
+        # Update system
+        updated_state <- DAISIE_sim_update_state_cr(
+          timeval = timeval,
+          total_time = total_time,
+          possible_event = possible_event,
+          maxspecID = maxspecID,
+          mainland_spec = mainland_spec,
+          island_spec = island_spec,
+          stt_table = stt_table,
+          recol_prob = get_recol_prob(gam, num_immigrants, rates$immig_rate, dd_recolonization = dd_recolonization)
+        )
+
+        island_spec <- updated_state$island_spec
+        maxspecID <- updated_state$maxspecID
+        stt_table <- updated_state$stt_table
+        num_spec <- length(island_spec[, 1])
+        num_immigrants <- length(which(island_spec[, 4] == "I"))
+      }
     }
   }
   #### Finalize STT ####

@@ -22,6 +22,8 @@ DAISIE_sim_time_dep(
   extcutoff = 1000,
   cond = 0,
   verbose = TRUE,
+  use_rcpp = FALSE,
+  dd_recolonization = FALSE,
   ...
 )
 }
@@ -34,30 +36,28 @@ will stop the simulation at the mid-life of the island.}
 \item{M}{Numeric defining the size of mainland pool, i.e. the number of
 species that can potentially colonize the island.}
 
-\item{pars}{A numeric vector containing the model parameters:
+\item{pars}{A numeric vector of length five (this is checked) with the
+per-unit-area model parameters of the time-dependent model:
 \itemize{
-  \item{\code{pars[1]}: lambda^c (cladogenesis rate)}
-  \item{\code{pars[2]}: mu (extinction rate)}
-  \item{\code{pars[3]}: K (carrying capacity), set K=Inf for diversity
-  independence.}
-  \item{\code{pars[4]}: gamma (immigration rate)}
-  \item{\code{pars[5]}: lambda^a (anagenesis rate)}
-  \item{\code{pars[6]}: lambda^c (cladogenesis rate) for either type 2 species
-  or rate set 2 in rate shift model}
-  \item{\code{pars[7]}: mu (extinction rate) for either type 2 species or rate
-  set 2 in rate shift model}
-  \item{\code{pars[8]}: K (carrying capacity) for either type 2 species or rate
-  set 2 in rate shift model, set K=Inf for diversity independence.}
-  \item{\code{pars[9]}: gamma (immigration rate) for either type 2 species
-  or rate set 2 in rate shift model}
-  \item{\code{pars[10]}: lambda^a (anagenesis rate) for either type 2
-  species or rate set 2 in rate shift model}
+  \item{\code{pars[1]}: lambda^c (cladogenesis rate) at area 1. The
+  per-capita rate at time t is \code{lac * A(t)^d * (1 - N / (K * A(t)))},
+  with \code{d} from \code{hyper_pars}.}
+  \item{\code{pars[2]}: mu (extinction rate) at area 1. The per-capita
+  rate at time t is \code{mu * A(t)^(-x)}, with \code{x} from
+  \code{hyper_pars}.}
+  \item{\code{pars[3]}: K (carrying capacity) per unit area: the
+  carrying capacity at time t is \code{K * A(t)}. Hence with a maximum
+  area of 1000, a K of 0.05 corresponds to about 50 species at the
+  maximum area. \code{Inf} for diversity independence.}
+  \item{\code{pars[4]}: gamma (immigration rate) at area 1, with
+  per-capita rate \code{gam * (1 - N / (K * A(t)))}.}
+  \item{\code{pars[5]}: lambda^a (anagenesis rate), independent of
+  area.}
 }
-Elements 6:10 are required only when type 2 species are included
-or in the rate shift model. For \code{\link{DAISIE_sim_relaxed_rate}()}
-\code{pars[6]} is the standard deviation of the gamma distribution for the
-relaxed parameter and the parameter chosen by the \code{relaxed_par}
-argument is the mean of the gamma distribution for the relaxed parameter.}
+The parameters for type 2 species and rate shifts (\code{pars[6]} and
+higher) of \code{\link{DAISIE_sim_cr}()} are not used here. The area
+A(t) is set by \code{area_pars}, \code{island_ontogeny} and
+\code{sea_level}.}
 
 \item{replicates}{Integer specifying number of island replicates to be
 simulated.}
@@ -143,9 +143,33 @@ should be printed.
 For ML functions a numeric determining if intermediate output should be
 printed. The default: `0` does not print, `1` prints the initial
 likelihood and the settings that were selected (which parameters are
-to be optimised, fixed or shifted), `2` prints the same as `1 and also the
+to be optimized, fixed or shifted), `2` prints the same as `1 and also the
 intermediate output of the parameters and loglikelihood, while `3` the
 same as `2` and prints intermediate progress during likelihood computation.}
+
+\item{use_rcpp}{If TRUE, run the Monte Carlo loop of the simulation in C++
+(via Rcpp) instead of R. The C++ implementation coexists with the R
+implementation, which remains the default (FALSE). For the simulation
+models with time-dependent rates, shifts in rates, trait-dependence and
+the split-rates model (\code{DAISIE_sim_time_dep()},
+\code{DAISIE_sim_cr_shift()}, \code{DAISIE_sim_trait_dep()},
+\code{DAISIE_sim_trait_dep_2K()}) and for \code{DAISIE_sim_cr()} with
+species present on the island at the start (\code{nonoceanic_pars}) the
+C++ code uses R's random number generator and draws random numbers in the
+same order as the R code. Hence, for the same seed (\code{set.seed()}),
+the C++ and the R implementation return identical simulations, but the
+C++ implementation is faster. For other cases of \code{DAISIE_sim_cr()}
+the C++ implementation has its own random number generator, so
+simulations are statistically equivalent but not identical to the ones of
+the R implementation. Default is FALSE.}
+
+\item{dd_recolonization}{Logical. \code{FALSE} (default): recolonization of
+a mainland species that is present on the island as a non-endemic species
+is not diversity dependent, because it adds no species.
+\code{TRUE}: recolonization is multiplied by the diversity-dependence
+factor, as in DAISIE up to version 5.0.3. For the clade-specific
+likelihood this is element \code{dd_recolonization} of \code{CS_version}
+(see \code{\link{create_CS_version}}).}
 
 \item{...}{Any arguments to pass on to plotting functions.}
 }
@@ -160,7 +184,7 @@ information containing:
   \item{\code{$stt_all}: STT table for all species on the island
     (nI - number of non-endemic species; nA - number of anagenetic species,
     nC - number of cladogenetic species, present - number of independent
-    colonisations present)}
+    colonizations present)}
   \item{\code{$brts_table}: Only for simulations under \code{"IW"}. Table
 containing information on order of events in the data, for use in maximum
 likelihood optimization.).}
@@ -189,12 +213,12 @@ not sampled for particular clade (only applicable for endemic clades)}
 \description{
 This function simulates islands with given cladogenesis,
 extinction, Kprime, immigration and anagenesis parameters, all of which
-modelled as time-dependent parameters.
+modeled as time-dependent parameters.
 
 Time dependency aims to capture the
 effect of area changes islands undego from their emergence until subsidence.
-Thus, oceanic, volcanic island ontogeny scenarios can be modelled (by a
-beta function), as well as the effect of sea level fluctuations (modelled
+Thus, oceanic, volcanic island ontogeny scenarios can be modeled (by a
+beta function), as well as the effect of sea level fluctuations (modeled
 through a sine function). See paramter entry \code{area_pars} for details.
 Both island ontogeny and sea level fluctuations are allowed to operate
 simultaneuosly.
@@ -217,10 +241,10 @@ p.20133227.
 \code{\link{DAISIE_plot_sims}()} for plotting STT of simulation
 outputs.
 
-Other simulation models:
-\code{\link[=DAISIE_sim]{DAISIE_sim()}},
-\code{\link[=DAISIE_sim_cr_shift]{DAISIE_sim_cr_shift()}},
-\code{\link[=DAISIE_sim_relaxed_rate]{DAISIE_sim_relaxed_rate()}}
+Other simulation models: 
+\code{\link{DAISIE_sim}()},
+\code{\link{DAISIE_sim_cr_shift}()},
+\code{\link{DAISIE_sim_relaxed_rate}()}
 }
 \author{
 Luis Valente and Albert Phillimore

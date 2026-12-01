@@ -4,12 +4,12 @@
 #' @description
 #' This function simulates islands with given cladogenesis,
 #' extinction, Kprime, immigration and anagenesis parameters, all of which
-#' modelled as time-dependent parameters.
+#' modeled as time-dependent parameters.
 #'
 #' Time dependency aims to capture the
 #' effect of area changes islands undego from their emergence until subsidence.
-#' Thus, oceanic, volcanic island ontogeny scenarios can be modelled (by a
-#' beta function), as well as the effect of sea level fluctuations (modelled
+#' Thus, oceanic, volcanic island ontogeny scenarios can be modeled (by a
+#' beta function), as well as the effect of sea level fluctuations (modeled
 #' through a sine function). See paramter entry \code{area_pars} for details.
 #' Both island ontogeny and sea level fluctuations are allowed to operate
 #' simultaneuosly.
@@ -19,6 +19,28 @@
 #' includes potential endemic and non-endemic species.
 #'
 #' @inheritParams default_params_doc
+#' @param pars A numeric vector of length five (this is checked) with the
+#'   per-unit-area model parameters of the time-dependent model:
+#'   \itemize{
+#'     \item{\code{pars[1]}: lambda^c (cladogenesis rate) at area 1. The
+#'     per-capita rate at time t is \code{lac * A(t)^d * (1 - N / (K * A(t)))},
+#'     with \code{d} from \code{hyper_pars}.}
+#'     \item{\code{pars[2]}: mu (extinction rate) at area 1. The per-capita
+#'     rate at time t is \code{mu * A(t)^(-x)}, with \code{x} from
+#'     \code{hyper_pars}.}
+#'     \item{\code{pars[3]}: K (carrying capacity) per unit area: the
+#'     carrying capacity at time t is \code{K * A(t)}. Hence with a maximum
+#'     area of 1000, a K of 0.05 corresponds to about 50 species at the
+#'     maximum area. \code{Inf} for diversity independence.}
+#'     \item{\code{pars[4]}: gamma (immigration rate) at area 1, with
+#'     per-capita rate \code{gam * (1 - N / (K * A(t)))}.}
+#'     \item{\code{pars[5]}: lambda^a (anagenesis rate), independent of
+#'     area.}
+#'   }
+#'   The parameters for type 2 species and rate shifts (\code{pars[6]} and
+#'   higher) of \code{\link{DAISIE_sim_cr}()} are not used here. The area
+#'   A(t) is set by \code{area_pars}, \code{island_ontogeny} and
+#'   \code{sea_level}.
 #'
 #' @return
 #' A list. The highest level of the least corresponds to each individual
@@ -31,7 +53,7 @@
 #'   \item{\code{$stt_all}: STT table for all species on the island
 #'     (nI - number of non-endemic species; nA - number of anagenetic species,
 #'     nC - number of cladogenetic species, present - number of independent
-#'     colonisations present)}
+#'     colonizations present)}
 #'   \item{\code{$brts_table}: Only for simulations under \code{"IW"}. Table
 #' containing information on order of events in the data, for use in maximum
 #' likelihood optimization.).}
@@ -87,8 +109,10 @@ DAISIE_sim_time_dep <- function(
   extcutoff = 1000,
   cond = 0,
   verbose = TRUE,
-  ...
-) {
+  use_rcpp = FALSE,
+  dd_recolonization = FALSE,
+  ...) {
+  check_dd_recolonization(dd_recolonization)
   testit::assert(
     "island_ontogeny is not valid input. Specify 'const',\n
     or  'beta'", is_island_ontogeny_input(island_ontogeny)
@@ -159,7 +183,9 @@ DAISIE_sim_time_dep <- function(
       Amin = Amin,
       extcutoff = extcutoff,
       cond = cond,
-      verbose = verbose)
+      verbose = verbose,
+      use_rcpp = use_rcpp,
+      dd_recolonization = dd_recolonization)
   }
   if (divdepmodel == "CS") {
     island_replicates <- DAISIE_sim_time_dep_cs(
@@ -178,7 +204,9 @@ DAISIE_sim_time_dep <- function(
       Amin = Amin,
       extcutoff = extcutoff,
       cond = cond,
-      verbose = verbose)
+      verbose = verbose,
+      use_rcpp = use_rcpp,
+      dd_recolonization = dd_recolonization)
   }
   if (divdepmodel == "GW") {
     island_replicates <- DAISIE_sim_time_dep_gw(
@@ -197,7 +225,9 @@ DAISIE_sim_time_dep <- function(
       Amax = Amax,
       Amin = Amin,
       extcutoff = extcutoff,
-      verbose = verbose)
+      verbose = verbose,
+      use_rcpp = use_rcpp,
+      dd_recolonization = dd_recolonization)
   }
   if (plot_sims == TRUE) {
     DAISIE_plot_sims(

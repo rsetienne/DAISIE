@@ -35,7 +35,24 @@ subset of species\cr
 The elements 6:10 and 11 are optional, that is, pars1
 should either contain 5, 10 or 11 elements. If 10, then the fraction of
 potential colonists of type 2 is computed from the data. If 11, then
-pars1[11] is used, overruling any information in the data.}
+pars1[11] is used, overruling any information in the data.\cr \cr
+For the time-dependent model, in which the island area changes through time
+(island ontogeny and/or sea level; \code{pars2[5]} is not \code{NA}),
+pars1 contains 14 elements instead, and species of two types are not
+possible: \cr \cr
+\code{pars1[1]} to \code{pars1[5]} as above \cr
+\code{pars1[6]} corresponds to d, the exponent of the area dependence of
+cladogenesis (lambda^c * A^d) \cr
+\code{pars1[7]} corresponds to x, the exponent of the area dependence of
+extinction (mu * A^-x) \cr
+\code{pars1[8]} to \code{pars1[14]} are the area parameters, in the order
+of \code{\link{create_area_pars}()}: maximum area, current area,
+proportional peak time, total island age, sea level amplitude, sea level
+frequency and island gradient angle. \cr
+The carrying capacity K is per unit area (K * A), the immigration and
+anagenesis rates do not depend on area. The island age in the data must be
+smaller than the total island age \code{pars1[11]} (for beta-function
+ontogeny, because the area is zero at the end of the island's life).}
 
 \item{pars2}{Contains the model settings \cr \cr
 \code{pars2[1]} corresponds to lx = length of ODE variable x \cr
@@ -51,9 +68,16 @@ cond = 0 : conditioning on island age \cr
 cond = 1 : conditioning on island age and non-extinction of the island biota \cr \cr
 cond > 1 : conditioning on island age and having at least cond colonizations on the island \cr \cr
 \code{pars2[4]} sets the level of verbosity. When equal to 0, no output is generated. At higher values
-(1 or 2) more output will be generated.}
+(1 or 2) more output will be generated. \cr \cr
+\code{pars2[5]} and \code{pars2[6]} are only used for the time-dependent
+model and may be omitted (or \code{NA}) otherwise. \code{pars2[5]} is the
+island ontogeny: 0 for constant area and 1 for beta-function ontogeny (see
+\code{\link{DAISIE_sim_time_dep}}); when it is not \code{NA}, pars1 must be
+the 14-element vector described above. \code{pars2[6]} is the sea level:
+0 for constant sea level and 1 for sinusoidal sea level. The
+time-dependent likelihood only implements \code{ddmodel = 11}.}
 
-\item{datalist}{Data object containing information on colonisation and
+\item{datalist}{Data object containing information on colonization and
 branching times. This object can be generated using the DAISIE_dataprep
 function, which converts a user-specified data table into a data object, but
 the object can of course also be entered directly. It is an R list object
@@ -111,6 +135,11 @@ contain more elements:
   \item{sampling}, choice between 'n' (n-sampling) and 'rho' (rho-sampling).
   This choice only has effect when function_to_optimize is DAISIE_DE; for
   the others sampling is always n-sampling.
+  \item{n_method}, only for function_to_optimize = 'DAISIE_DE' with
+  sampling = 'n': the method to compute the n-sampling likelihood of clades
+  with missing species, 'power_series' (default), 'cauchy', 'central' or
+  'forward'; it is set to NA when sampling = 'rho', where it is not used.
+  See \code{\link{DAISIE_DE_loglik_CS}}.
   \item{integration_method: the method used to do integraion in the relaxed
   rate model. Options are:
   \code{'standard'} the default numerical integration
@@ -128,7 +157,13 @@ contain more elements:
   \item{seed: seed of the random number generator in case of 'MC'}
   \item{sample_size: size of sample in case of 'MC' or 'stratified'}
   \item{parallel: use parallel computing or not in case of 'MC' or 'stratified'}
-  \item{n_cores: number of cores to use when run in parallel}}}
+  \item{n_cores: number of cores to use when run in parallel}
+  \item{dd_recolonization: \code{FALSE} (default) or \code{TRUE}, is
+  recolonization diversity dependent? With \code{TRUE} recolonization (the
+  colonization by a mainland species that is already present on the island
+  as a non-endemic species) is multiplied by the diversity-dependence factor
+  of colonization, as in DAISIE up to version 5.0.3. See
+  \code{\link{create_CS_version}}.}}}
 
 \item{abstolint}{Absolute tolerance of the integration}
 
@@ -145,9 +180,9 @@ an island, and a set of model parameters. The output is a loglikelihood value
 \examples{
 
 utils::data(Galapagos_datalist_2types)
-pars1 = c(0.195442017,0.087959583,Inf,0.002247364,0.873605049,
+pars1 <- c(0.195442017,0.087959583,Inf,0.002247364,0.873605049,
           3755.202241,8.909285094,14.99999923,0.002247364,0.873605049,0.163)
-pars2 = c(100,11,0,1)
+pars2 <- c(100,11,0,1)
 DAISIE_loglik_all(pars1,pars2,Galapagos_datalist_2types)
 
 }

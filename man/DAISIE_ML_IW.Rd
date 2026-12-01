@@ -21,11 +21,13 @@ DAISIE_ML_IW(
   verbose = 0,
   tolint = c(1e-16, 1e-14),
   jitter = 0,
-  num_cycles = 1
+  num_cycles = 1,
+  rhs = "tables",
+  dd_recolonization = FALSE
 )
 }
 \arguments{
-\item{datalist}{Data object containing information on colonisation and
+\item{datalist}{Data object containing information on colonization and
   branching times. This object can be generated using the DAISIE_dataprep
   function, which converts a user-specified data table into a data object,
   but the object can of course also be entered directly.
@@ -120,6 +122,11 @@ solvers (steppers) are:
 \code{"odeint::runge_kutta_fehlberg78"}
 \code{"odeint::runge_kutta_dopri5"}
 \code{"odeint::bulirsch_stoer"}
+\code{"odeint::rosenbrock4"} (a stiff solver using a sparse, banded
+Jacobian; useful when the explicit steppers fail with 'too many steps',
+e.g. for the relaxed-rate model; available for the CS, time-dependent,
+DAISIE_DE, TRAISIE and IW models; for the IW model it is correct but,
+the system not being stiff, slower than the explicit steppers)
 without \code{odeint::}-prefix, \code{\link[deSolve]{ode}} method is
 assumed. The default method overall is
 \code{"lsodes"} for \code{\link{DAISIE_ML_CS}()}
@@ -138,7 +145,7 @@ should be printed.
 For ML functions a numeric determining if intermediate output should be
 printed. The default: `0` does not print, `1` prints the initial
 likelihood and the settings that were selected (which parameters are
-to be optimised, fixed or shifted), `2` prints the same as `1 and also the
+to be optimized, fixed or shifted), `2` prints the same as `1 and also the
 intermediate output of the parameters and loglikelihood, while `3` the
 same as `2` and prints intermediate progress during likelihood computation.}
 
@@ -152,6 +159,28 @@ incorrect output due to parameter transformation.}
 
 \item{num_cycles}{The number of cycles the optimizer will go through.
 Default is 1.}
+
+\item{rhs}{Only for the island-wide (IW) model: how the right-hand side of
+the differential equations and the step at the nodes are evaluated.
+\code{"tables"} (the default) builds coefficient arrays of the size of the
+state space in R; \code{"direct"} computes the coefficients from the state
+itself in C++ and stores nothing per state, which needs less memory
+for large problems (about 2 to 2.5 times less in our benchmarks);
+\code{"compact"} is \code{"direct"} that also does not store the states
+with probability exactly 0 (helps when the box, \code{pars2[1]}, is
+larger than about half of a finite \code{K}, and with many events). All
+give the same likelihood
+(to the tolerance of the solver). \code{"direct"} and \code{"compact"}
+need one of the C++ solvers (\code{methode = "odeint::..."}, for
+\code{"compact"} not \code{"odeint::rosenbrock4"}); see
+\code{\link{DAISIE_loglik_IW}()}.}
+\item{dd_recolonization}{Logical. \code{FALSE} (default): recolonization of
+a mainland species that is present on the island as a non-endemic species
+is not diversity dependent, because it adds no species.
+\code{TRUE}: recolonization is multiplied by the diversity-dependence
+factor, as in DAISIE up to version 5.0.3. For the clade-specific
+likelihood this is element \code{dd_recolonization} of \code{CS_version}
+(see \code{\link{create_CS_version}}).}
 }
 \value{
 The output is a dataframe containing estimated parameters and

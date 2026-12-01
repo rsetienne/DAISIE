@@ -26,6 +26,7 @@ DAISIE_sim_cr(
   verbose = TRUE,
   files_to_write = FALSE,
   use_rcpp = FALSE,
+  dd_recolonization = FALSE,
   ...
 )
 }
@@ -91,18 +92,18 @@ are simulated (length(pars) = 10). For \code{\link{DAISIE_dataprep}()}
 applies only if number_clade_types = 2.  In \code{\link{DAISIE_dataprep}()}
 the default \code{"proportional"} sets the fraction to be proportional to
 the number of clades of distinct macroevolutionary process that have
-colonised the island.}
+colonized the island.}
 
 \item{replicates_apply_type2}{Applies only when two types of species are
 being simulated. Default replicates_apply_type2 = TRUE runs simulations
-until the number of islands where a type 2 species has colonised is equal
+until the number of islands where a type 2 species has colonized is equal
 to the specified number of replicates. This is recommended if
 \code{prop_type2_pool} is small or if the rate of immigration of type two
 species (\code{pars[9]}) is low, meaning that more replicates are needed to
 achieved an adequate sample size of islands with type 2 species. Setting
 \code{replicates_apply_type2 = FALSE} simulates islands up to the
 specified number of replicates regardless of whether type 2 species have
-colonised or not.}
+colonized or not.}
 
 \item{sample_freq}{Numeric specifing the number of units times should be
 divided by for plotting purposes. Larger values will lead to plots with
@@ -146,14 +147,35 @@ should be printed.
 For ML functions a numeric determining if intermediate output should be
 printed. The default: `0` does not print, `1` prints the initial
 likelihood and the settings that were selected (which parameters are
-to be optimised, fixed or shifted), `2` prints the same as `1 and also the
+to be optimized, fixed or shifted), `2` prints the same as `1 and also the
 intermediate output of the parameters and loglikelihood, while `3` the
 same as `2` and prints intermediate progress during likelihood computation.}
 
 \item{files_to_write}{number of files to write simulations to file}
 
-\item{use_rcpp}{If TRUE, use Rcpp implementation of DAISIE simulation core.
-Default is FALSE.}
+\item{use_rcpp}{If TRUE, run the Monte Carlo loop of the simulation in C++
+(via Rcpp) instead of R. The C++ implementation coexists with the R
+implementation, which remains the default (FALSE). For the simulation
+models with time-dependent rates, shifts in rates, trait-dependence and
+the split-rates model (\code{DAISIE_sim_time_dep()},
+\code{DAISIE_sim_cr_shift()}, \code{DAISIE_sim_trait_dep()},
+\code{DAISIE_sim_trait_dep_2K()}) and for \code{DAISIE_sim_cr()} with
+species present on the island at the start (\code{nonoceanic_pars}) the
+C++ code uses R's random number generator and draws random numbers in the
+same order as the R code. Hence, for the same seed (\code{set.seed()}),
+the C++ and the R implementation return identical simulations, but the
+C++ implementation is faster. For other cases of \code{DAISIE_sim_cr()}
+the C++ implementation has its own random number generator, so
+simulations are statistically equivalent but not identical to the ones of
+the R implementation. Default is FALSE.}
+
+\item{dd_recolonization}{Logical. \code{FALSE} (default): recolonization of
+a mainland species that is present on the island as a non-endemic species
+is not diversity dependent, because it adds no species.
+\code{TRUE}: recolonization is multiplied by the diversity-dependence
+factor, as in DAISIE up to version 5.0.3. For the clade-specific
+likelihood this is element \code{dd_recolonization} of \code{CS_version}
+(see \code{\link{create_CS_version}}).}
 
 \item{...}{Any arguments to pass on to plotting functions.}
 }
@@ -172,15 +194,15 @@ information containing:
   \item{\code{$stt_all}: STT table for all species on the island
     (nI - number of non-endemic species; nA - number of anagenetic species,
     nC - number of cladogenetic species, present - number of independent
-    colonisations present)}
+    colonizations present)}
   \item{\code{$stt_stt_type1}: STT table for type 1 species on the island -
     only if 2 types of species were simulated (nI - number of non-endemic
     species; nA - number of anagenetic species, nC - number of cladogenetic
-    species, present - number of independent colonisations present).}
+    species, present - number of independent colonizations present).}
   \item{\code{$stt_stt_type2}: STT table for type 2 species on the island
      - only if 2 types of species were simulated (nI - number of non-endemic
      species; nA - number of anagenetic species, nC - number of cladogenetic
-     species, present - number of independent colonisations present ).}
+     species, present - number of independent colonizations present ).}
   \item{\code{$brts_table}: Only for simulations under \code{"IW"}. Table
 containing information on order of events in the data, for use in maximum
 likelihood optimization.).}
@@ -211,7 +233,7 @@ not sampled for particular clade (only applicable for endemic clades)}
 \description{
 This function simulates islands with given cladogenesis,
 extinction, Kprime, immigration and anagenesis parameters, all of which
-modelled as time-constant parameters. If a single
+modeled as time-constant parameters. If a single
 parameter set is provided (5 parameters) it simulates islands where all
 species have the same macro-evolutionary process. If two paramater sets
 (10 parameters) are provided, it simulates islands where two different
@@ -243,7 +265,7 @@ island_replicates <- DAISIE_sim_cr(
 ## Simulate 2 islands for 1 million years with two types of species (type1
 ## and type 2). Pool size 100
 ## Fraction of type 2 species in source pool is 0.15. Function will
-## simulate until number of islands where type 2 species has colonised is
+## simulate until number of islands where type 2 species has colonized is
 ## equal to number specified in replicates.
 
 clado_rate <- 0.5
@@ -309,10 +331,10 @@ Galapagos islands. Ecology Letters 18: 844-852.
 \code{\link{DAISIE_plot_sims}()} for plotting STT of simulation
 outputs.
 
-Other simulation models:
-\code{\link[=DAISIE_sim_cr_shift]{DAISIE_sim_cr_shift()}},
-\code{\link[=DAISIE_sim_relaxed_rate]{DAISIE_sim_relaxed_rate()}},
-\code{\link[=DAISIE_sim_time_dep]{DAISIE_sim_time_dep()}}
+Other simulation models: 
+\code{\link{DAISIE_sim_cr_shift}()},
+\code{\link{DAISIE_sim_relaxed_rate}()},
+\code{\link{DAISIE_sim_time_dep}()}
 }
 \author{
 Luis Valente, Albert Phillimore, Joshua Lambert, Shu Xie, Pedro
