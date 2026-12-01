@@ -53,7 +53,7 @@ TRAISIE_n_hcubature <- function(
   # The saddle point is where  log g(r) - sum(n * log(r))  is smallest.
   # (find_saddle_point_radii in DAISIE_DE_n looks for the zero of its
   #  derivative with rootSolve::multiroot. That often jumps outside the unit
-  #  circle and stops. This function is convex in log(r), so we minimise it
+  #  circle and stops. This function is convex in log(r), so we minimize it
   #  directly, with r kept between 0.01 and 0.95, which finds the same point.)
   # ------------------------------------------------------------
   log_g_real <- function(r) Re(log_g(complex(real = r)))

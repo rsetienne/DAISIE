@@ -2,7 +2,7 @@
 #'
 #' @description
 #' Simulates island data sets under a trait-dependent model, with optional
-#' hidden states. Species colonise from the mainland, go extinct, speciate on
+#' hidden states. Species colonize from the mainland, go extinct, speciate on
 #' the island (cladogenesis and anagenesis) and change state; all rates can
 #' depend on the state of the species. Each mainland species is simulated as
 #' its own clade (clade-specific, "CS"), and the clades are then put together
@@ -20,15 +20,15 @@
 #'
 #' \strong{How the simulation runs.} For each mainland species, the function
 #' runs \code{TRAISIE_sim_core()} on an island where only that species can
-#' colonise, with the state of its group in \code{mainland}. Each island starts
+#' colonize, with the state of its group in \code{mainland}. Each island starts
 #' empty at \code{total_time} million years ago. At each step all rates are
 #' computed, the waiting time to the next event is drawn from an exponential
 #' distribution with the sum of all rates, and one event is chosen with
 #' probability proportional to its rate, until the present. For each state X:
 #' \itemize{
-#'   \item colonisation: \code{immig_rateX} if the mainland species is in
-#'     state X, 0 otherwise. If the species colonises again while it is still
-#'     an unchanged immigrant on the island, its colonisation time is reset;
+#'   \item colonization: \code{immig_rateX} if the mainland species is in
+#'     state X, 0 otherwise. If the species colonizes again while it is still
+#'     an unchanged immigrant on the island, its colonization time is reset;
 #'   \item extinction: \code{ext_rateX} times the number of island species in X;
 #'   \item anagenesis: \code{ana_rateX} times the number of immigrants in X
 #'     (the immigrant becomes an endemic species);
@@ -48,7 +48,7 @@
 #'   Use whole numbers (for example with \code{round()}). The names are not used.
 #' @param trait_pars Named list of model parameters, built for n states:
 #'   \describe{
-#'     \item{\code{immig_rateX}}{Colonisation rate per mainland species in state X.}
+#'     \item{\code{immig_rateX}}{Colonization rate per mainland species in state X.}
 #'     \item{\code{ext_rateX}}{Extinction rate per island species in state X.}
 #'     \item{\code{ana_rateX}}{Anagenesis rate per immigrant species in state X.}
 #'     \item{\code{clado_rateX}}{Cladogenesis rate per island species in state X.}
@@ -100,9 +100,9 @@
 #' }
 #'
 #' @section Warning:
-#' When the same mainland species colonises more than once, and an earlier
-#' colonisation has already become endemic, the clade keeps only one of the
-#' colonisations. This matches the likelihood, which treats \code{stac} 2, 3
+#' When the same mainland species colonizes more than once, and an earlier
+#' colonization has already become endemic, the clade keeps only one of the
+#' colonizations. This matches the likelihood, which treats \code{stac} 2, 3
 #' and 5 the same way.
 #'
 #' @seealso \code{\link{TRAISIE_sim_core}}
@@ -194,7 +194,7 @@ TRAISIE_sim_CS <- function(total_time,
       number_present <- length(present)
       # observed trait state of each mainland species (same rule as line 171)
       obs_state_vec <- ceiling(rep(seq_len(G), counts) / num_hidden_states)
-      # mainland species that never colonised, counted per observed state
+      # mainland species that never colonized, counted per observed state
       not_present_by_state <- sapply(seq_len(num_observed_states),
                                      function(k) sum(stac_vec[obs_state_vec == k] == 0))
     }

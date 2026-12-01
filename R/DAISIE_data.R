@@ -645,7 +645,7 @@ NULL
 #' island and whose trait is unknown \cr \cr
 #' The second element is the clade, with these components: \cr \cr
 #' \code{$clade_name} - the name of the clade \cr
-#' \code{$branching_times} - island age, colonisation time, then the branching
+#' \code{$branching_times} - island age, colonization time, then the branching
 #' times of the clade \cr
 #' \code{$stac} - the status of the clade (here 2: endemic clade) \cr
 #' \code{$missing_species} - the number of missing species in each trait

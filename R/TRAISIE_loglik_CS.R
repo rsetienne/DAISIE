@@ -348,7 +348,7 @@ TRAISIE_loglik_CS <- function(
 
 
 
-#' Effective number of non-colonising mainland species per (observed x hidden)
+#' Effective number of non-colonizing mainland species per (observed x hidden)
 #' state
 #'
 #' Reads `not_present_by_state` and `not_present_NA` from `datalist[[1]]`,
@@ -371,7 +371,7 @@ TRAISIE_get_not_present_counts <- function(datalist,
         !is.null(datalist[[1]]$not_present_type1)) {
       msg <- paste(msg, "This looks like a DAISIE datalist (not_present /",
                    "not_present_type1/2); TRAISIE needs the number of",
-                   "non-colonising mainland species per trait state.")
+                   "non-colonizing mainland species per trait state.")
     }
     stop(msg, call. = FALSE)
   }
