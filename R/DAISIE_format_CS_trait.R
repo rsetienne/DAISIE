@@ -12,7 +12,7 @@ DAISIE_format_CS_trait <- function(island_replicates,
   {
     full_list <- island_replicates[[rep]]
     stac_vec <- unlist(full_list)[which(names(unlist(full_list)) == "stac")]
-    number_not_present <- length(which(stac_vec == 0))                    # line 15 (unchanged)
+    number_not_present <- length(which(stac_vec == 0))
     present <- which(stac_vec!=0)
     number_present <- length(present)
     type_vec <- unlist(full_list)[which(names(unlist(full_list)) == "type1or2")]
