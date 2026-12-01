@@ -7,6 +7,23 @@ state 1, `K`, because `get_trans_rate()` read `trait_pars$K`, which does not
 exist and partially matched `trait_pars$K2`. It now uses `K`, in R (new
 argument `K1` of `get_trans_rate()`) and in the C++ simulation engine.
 Simulations with `K2` change.
+* TRAISIE: `TRAISIE_calc_ml()` is renamed to `TRAISIE_ml()`. New
+`TRAISIE_sim_CS()` (with `TRAISIE_sim_core()`) simulates the clade-specific
+trait-dependent model with hidden states. `TRAISIE_loglik_CS()` gains
+`sampling = "n"` (numbers of missing species per observed trait state, besides
+the sampling fractions of `sampling = "rho"`), with three methods to integrate
+over the unknown traits of the missing species (`n_integration =
+"power_series"`, the default, `"grid"` or `"hcubature"`, which needs the
+suggested package cubature), and test dataset `datalist_test_TRAISIE_n`. It
+now handles stac 3 (recolonization) and uses the mainland pool sizes per state
+when the datalist gives them. Bug fixes in `TRAISIE_loglik_CS()`: a missing
+factor `E` in the cladogenesis term of the C++ right-hand side (interval 3),
+and the conditioning on at least one colonization (`cond = 1` or
+`"proper_cond"`).
+* Bug fix in the older C++ simulator `daisie_sim_rcpp()`
+(`src/DAISIE_sim.cpp`): the sea-level amplitude was read from
+`area_pars["amplitude"]`, a name that `create_area_pars()` does not create; it
+is now read from `area_pars["sea_level_amplitude"]`.
 * Bug fixes in the rate-shift likelihood `DAISIE_SR_loglik_CS()` for a maximum
 colonization time (stac 1, 5 to 9). It used an older treatment that differed
 from `DAISIE_loglik_CS_M1()`: for stac 1 and 5 with a maximum colonization
