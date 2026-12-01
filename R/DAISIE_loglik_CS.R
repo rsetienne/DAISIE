@@ -324,6 +324,34 @@ nndivdep_CS <- function(lx1, lx2, K, k) {
   return(res)
 }
 
+# Conversion of the probabilities of the two-dimensional system
+# (Q^{M,0}_{n1}, Q^0_{n1,n2}, Q^{M,0}_{n1,n2}) to Q^1_n, Q^{M,1}_n and
+# Q^1_{M,n} at the minimum colonization time or the first branching time:
+# Q^1_n = sum over n1 + n2 = n + 1 of n2 Q^0_{n1,n2}, the same for Q^{M,1}_n,
+# and Q^1_{M,n} = sum over n1 + n2 = n of Q^{M,0}_{n1,n2}.
+DAISIE_convert_2D_to_1D <- function(probs, lx) {
+  lx1 <- lx
+  lx2 <- lx
+  probs2 <- rep(0, 3 * lx)
+  probs3 <- probs[(lx1 + 1):(lx1 + lx1 * lx2)]
+  dim(probs3) <- c(lx1,lx2)
+  probs3[1:lx1,1:(lx2 - 1)] <- probs3[1:lx1,2:lx2] * matrix(1:(lx2 - 1),lx1,lx2 - 1,byrow = T)
+  # the last column (n2 = lx2 after the shift) is outside the
+  # truncated system and must not keep its old, unweighted values
+  probs3[1:lx1,lx2] <- 0
+  probs4 <- probs[(lx1 + lx1 * lx2 + 1):(lx1 + 2 * lx1 * lx2)]
+  dim(probs4) <- c(lx1,lx2)
+  probs5 <- probs4
+  probs4[1:lx1,1:(lx2 - 1)] <- probs4[1:lx1,2:lx2] * matrix(1:(lx2 - 1),lx1,lx2 - 1,byrow = T)
+  probs4[1:lx1,lx2] <- 0
+  for(cnt in 2:(lx + 1)) {
+    probs2[cnt - 1] <- sum(probs3[row(probs3) + col(probs3) == cnt])
+    probs2[lx + cnt - 1] <- sum(probs4[row(probs4) + col(probs4) == cnt])
+    probs2[2 * lx + cnt - 1] <- sum(probs5[row(probs5) + col(probs5) == cnt])
+  }
+  return(probs2)
+}
+
 DAISIE_loglik_rhs_precomp2 <- function(parslist) {
   lac <- parslist$pars[1]
   mu <- parslist$pars[2]
@@ -775,25 +803,7 @@ DAISIE_loglik_CS_M1 <- DAISIE_loglik <- function(pars1,
                                  dd_recolonization = dd_recolonization)
               }
               probs <- DAISIE_integrate(probs,brts[2:3],DAISIE_loglik_rhs3,parslist,rtol = reltolint,atol = abstolint,method = methode,dd_recolonization = dd_recolonization)
-              probs2 <- rep(0, 3 * lx)
-              probs3 <- probs[(lx1 + 1):(lx1 + lx1 * lx2)]
-              dim(probs3) <- c(lx1,lx2)
-              probs3[1:lx1,1:(lx2 - 1)] <- probs3[1:lx1,2:lx2] * matrix(1:(lx2 - 1),lx1,lx2 - 1,byrow = T)
-              # the last column (n2 = lx2 after the shift) is outside the
-              # truncated system and must not keep its old, unweighted values
-              probs3[1:lx1,lx2] <- 0
-              probs4 <- probs[(lx1 + lx1 * lx2 + 1):(lx1 + 2 * lx1 * lx2)]
-              dim(probs4) <- c(lx1,lx2)
-              probs5 <- probs4
-              probs4[1:lx1,1:(lx2 - 1)] <- probs4[1:lx1,2:lx2] * matrix(1:(lx2 - 1),lx1,lx2 - 1,byrow = T)
-              probs4[1:lx1,lx2] <- 0
-              for(cnt in 2:(lx + 1)) {
-                probs2[cnt - 1] <- sum(probs3[row(probs3) + col(probs3) == cnt])
-                probs2[lx + cnt - 1] <- sum(probs4[row(probs4) + col(probs4) == cnt])
-                probs2[2 * lx + cnt - 1] <- sum(probs5[row(probs5) + col(probs5) == cnt])
-              }
-              probs <- probs2
-              rm(probs2, probs3, probs4, probs5)
+              probs <- DAISIE_convert_2D_to_1D(probs, lx)
               if (stac %in% c(1, 5))
               {
                 loglik <- loglik + log(probs[(stac == 1) * 2 * lx + 1 + missnumspec])

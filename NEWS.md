@@ -1,5 +1,18 @@
 # DAISIE 5.1.0
 
+* Bug fixes in the rate-shift likelihood `DAISIE_SR_loglik_CS()` for a maximum
+colonization time (stac 1, 5 to 9). It used an older treatment that differed
+from `DAISIE_loglik_CS_M1()`: for stac 1 and 5 with a maximum colonization
+time younger than the island age the colonizations before that time were not
+excluded properly, the conversion at the first branching time of stac 6 and 7
+was weighted differently (by 0.4 in the log-likelihood with constant rates),
+and stac 8 and 9 were not handled at all but gave a value (wrong by up to
+3.9). It now does the same as `DAISIE_loglik_CS_M1()`, with the exact
+two-dimensional system integrated on both sides of the shift. Without a shift
+the two now agree for all stac, and with a shift the likelihood of an unknown
+colonization time equals the likelihood with a known colonization time
+integrated over the window (new tests). Also, an interval that started or
+ended exactly at the shift time stopped with an error.
 * Bug fix in the clade-specific likelihood with a maximum colonization time
 younger than the island age (and, since the fix for non-oceanic islands
 below, equal to the island age on a non-oceanic island), for stac 1, 5, 6, 7,
