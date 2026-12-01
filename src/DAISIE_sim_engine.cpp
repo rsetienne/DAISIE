@@ -751,11 +751,9 @@ Rcpp::List sim_trait(const Rcpp::List& cfg) {
       clado1 = std::max(0.0, lac * n1 * (1.0 - n1 / K));
       clado2 = std::max(0.0, lac2 * n2 * (1.0 - n2 / K2));
       trans_r1 = trans1 * n1 * (1.0 - (n2 / K2));
-      // NB: the R code (get_trans_rate) reads trait_pars$K, which does not
-      // exist and, through partial matching of $ on lists, resolves to
-      // trait_pars$K2. We reproduce this so that R and C++ agree; use K here
-      // if get_trans_rate() is changed to use the carrying capacity K.
-      trans_r2 = trans2 * n2 * (1.0 - (n1 / K2));
+      // transition from state 2 to state 1 is limited by the carrying
+      // capacity of state 1, K (as get_trans_rate(..., K1 = K) in R)
+      trans_r2 = trans2 * n2 * (1.0 - (n1 / K));
     } else {
       immig1 = std::max((mainland_n - pres1) * gam * (1.0 - (num_spec / K)), 0.0) + pres1 * gam;
       immig2 = std::max((M2 - pres2) * gam2 * (1.0 - (num_spec / K)), 0.0) + pres2 * gam2;

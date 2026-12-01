@@ -1,5 +1,12 @@
 # DAISIE 5.1.0
 
+* Bug fix in the trait-dependent simulation with two carrying capacities
+(`DAISIE_sim_trait_dep_2K()`, `K2` in `trait_pars`): the transition rate from
+state 2 to state 1 was limited by `K2` instead of the carrying capacity of
+state 1, `K`, because `get_trans_rate()` read `trait_pars$K`, which does not
+exist and partially matched `trait_pars$K2`. It now uses `K`, in R (new
+argument `K1` of `get_trans_rate()`) and in the C++ simulation engine.
+Simulations with `K2` change.
 * Bug fixes in the rate-shift likelihood `DAISIE_SR_loglik_CS()` for a maximum
 colonization time (stac 1, 5 to 9). It used an older treatment that differed
 from `DAISIE_loglik_CS_M1()`: for stac 1 and 5 with a maximum colonization
