@@ -43,3 +43,4 @@ trait transitions) recalculated after each event. The function
 supports multiple observed and hidden states, with final output
 collapsing hidden states into observed states.
 }
+\keyword{internal}

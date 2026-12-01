@@ -15,6 +15,13 @@ TRAISIE_solve_branch <- function(interval_func,
                                  methode =  "odeint::runge_kutta_cash_karp54",
                                  atol,
                                  rtol) {
+  # one value per state (observed x hidden) or NA; the C++ code reads
+  # trait_mainland_ancestor[i] for every state i
+  if (!all(is.na(trait_mainland_ancestor)) &&
+      length(trait_mainland_ancestor) != length(parameter[[3]])) {
+    stop("trait_mainland_ancestor must have one value per state ",
+         "(observed x hidden), or be NA.")
+  }
   solution <- c()
   if (startsWith(methode, "odeint::")) {
     interval_name <- as.character(substitute(interval_func))

@@ -23,11 +23,9 @@
 #' sampled event type and its associated state.
 #'
 #' @details
-#' The total number of possible events is:
-#' \deqn{4 \times (\text{num_observed_states} \times \text{num_hidden_states}) +
-#'       (\text{num_observed_states} \times \text{num_hidden_states})^2}
+#' The total number of possible events is \eqn{4 n + n^2}, with
+#' \eqn{n} = \code{num_observed_states * num_hidden_states}.
 #'
-#' This includes:
 #' This includes:
 #' \describe{
 #'   \item{State-specific events}{
@@ -57,7 +55,7 @@
 #'   rates[[paste0("trans_rate", i)]] <- runif(1, 0.01, 0.1)
 #' }
 #'
-#' event <- TRAISIE_sample_event(
+#' event <- DAISIE:::TRAISIE_sample_event(
 #'                   rates,
 #'                   num_observed_states = 2,
 #'                   num_hidden_states = 2)

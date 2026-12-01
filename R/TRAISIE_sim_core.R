@@ -23,7 +23,7 @@
 #' supports multiple observed and hidden states, with final output
 #' collapsing hidden states into observed states.
 #'
-#' @export
+#' @keywords internal
 TRAISIE_sim_core <- function(
     time,
     mainland,

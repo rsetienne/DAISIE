@@ -95,3 +95,34 @@ test_that("sampled stt, 1 type, no geodynamics, oceanic, two trait states
               )
             )
           })
+
+test_that("not_present counts the mainland species of both trait states", {
+  # M = 10 mainland species in state 1 and M2 = 5 in state 2. With a
+  # negligible colonization rate the island stays empty and all 15 are not
+  # present; otherwise not_present is 15 minus the number of clades.
+  for (gam in c(1e-9, 0.5)) {
+    set.seed(1)
+    sims <- DAISIE_sim_trait_dep(
+      time = 1,
+      M = 10,
+      pars = c(0, 0.1, Inf, gam, 0),
+      replicates = 1,
+      plot_sims = FALSE,
+      verbose = FALSE,
+      trait_pars = create_trait_pars(trans_rate = 0,
+                                     immig_rate2 = gam,
+                                     ext_rate2 = 0.1,
+                                     ana_rate2 = 0,
+                                     clado_rate2 = 0,
+                                     trans_rate2 = 0,
+                                     M2 = 5)
+    )
+    number_present <- length(sims[[1]]) - 1
+    if (gam < 0.1) {
+      testthat::expect_equal(number_present, 0)
+    } else {
+      testthat::expect_gt(number_present, 0)
+    }
+    testthat::expect_equal(sims[[1]][[1]]$not_present, 15 - number_present)
+  }
+})

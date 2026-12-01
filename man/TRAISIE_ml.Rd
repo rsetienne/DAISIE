@@ -236,6 +236,7 @@ trparsopt <- initparsopt / (1 + initparsopt)
 trparsopt[which(initparsopt == Inf)] <- 1
 trparsfix <- parsfix / (1 + parsfix)
 trparsfix[which(parsfix == Inf)] <- 1
+
 # Run the ML estimation with the provided dataset
 ml_estimates <- TRAISIE_ml(datalist,
                                 num_observed_states = 2,

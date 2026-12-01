@@ -1,25 +1,20 @@
+# Colonization rate of each state, weighted by trait_mainland_ancestor (one
+# value per state; NA: the state of the mainland ancestor is not known, all
+# states count). Same as make_dist_g() in src/TRAISIE_rhs.h, so that the R
+# and C++ right-hand sides agree also when trait_mainland_ancestor is not a
+# vector of 0s and 1s.
 #' @keywords internal
 dist_gamma_tma <- function(gamma,
                            trait_mainland_ancestor,
                            num_unique_states) {
-  dist_gamma <- c()
-  if (num_unique_states == 1) {
-
-    dist_gamma <- gamma
-
-  } else {
-    if (sum(is.na(trait_mainland_ancestor)) ==
-        length(trait_mainland_ancestor)) {
-      dist_gamma <- gamma
-
-    } else {
-      s <- rep(0, num_unique_states)
-      trait_index <- which(trait_mainland_ancestor == 1)
-      s[trait_index] <- 1
-      dist_gamma <- gamma * s
-    }
+  if (num_unique_states == 1 || all(is.na(trait_mainland_ancestor))) {
+    return(gamma)
   }
-  return(dist_gamma)
+  if (length(trait_mainland_ancestor) != num_unique_states) {
+    stop("trait_mainland_ancestor must have one value per state ",
+         "(observed x hidden), or be NA.")
+  }
+  return(gamma * trait_mainland_ancestor)
 }
 
 ###############
