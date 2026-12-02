@@ -649,13 +649,6 @@ DAISIE_integrate_time <- function(initprobs,
                                   atol,
                                   method) {
 
-  if (startsWith(method, "odeint::")) {
-    stop(
-      "odeint methods are not supported for the R time-dependent RHS. ",
-      "Use methode = 'lsode' or methode = 'lsoda'."
-    )
-  }
-
   if (length(tvec) != 2 || any(is.na(tvec))) {
     stop(
       "tvec must contain exactly two non-NA time points. Current tvec = ",
@@ -665,6 +658,36 @@ DAISIE_integrate_time <- function(initprobs,
 
   if (abs(tvec[2] - tvec[1]) < .Machine$double.eps) {
     return(initprobs)
+  }
+
+  if (startsWith(method, "odeint::")) {
+    # C++ (boost::odeint) version of the time-dependent right-hand sides
+    if (identical(rhs_func, DAISIE_loglik_rhs_time)) {
+      runmod <- "daisie_runmod"
+    } else if (identical(rhs_func, DAISIE_loglik_rhs_time1)) {
+      runmod <- "daisie_runmod1"
+    } else if (identical(rhs_func, DAISIE_loglik_rhs_time2)) {
+      runmod <- "daisie_runmod2"
+    } else if (identical(rhs_func, DAISIE_loglik_rhs_time3)) {
+      runmod <- "daisie_runmod3"
+      # here pars is the list made in DAISIE_loglik_CS_M1_time(): use its
+      # 18 model parameters, with k = 0
+      pars <- c(pars$pars[1:18], 0, pars$ddep)
+    } else {
+      stop("DAISIE_integrate_time: no C++ version of this right-hand side.")
+    }
+    return(DAISIE_ode_cs_time(
+      initprobs = initprobs,
+      tvec = tvec,
+      pars = pars,
+      atol = atol,
+      rtol = rtol,
+      methode = method,
+      runmod = runmod,
+      # as in the R right-hand sides of this branch: recolonization uses the
+      # diversity-dependent colonisation rate (gamvec)
+      dd_recolonization = TRUE
+    ))
   }
 
   if (identical(rhs_func, DAISIE_loglik_rhs_time3)) {
@@ -702,6 +725,54 @@ DAISIE_integrate_time <- function(initprobs,
 }
 
 
+
+#' Integrate the time-dependent CS likelihood ODE with boost::odeint
+#'
+#' C++ version of the deSolve integration in \code{DAISIE_integrate_time()}.
+#' The right-hand sides are C++ versions of \code{DAISIE_loglik_rhs_time()},
+#' \code{DAISIE_loglik_rhs_time1()}, \code{DAISIE_loglik_rhs_time2()} and
+#' \code{DAISIE_loglik_rhs_time3()}.
+#'
+#' @param initprobs initial state vector
+#' @param tvec two time points: start and end of the integration
+#' @param pars the 18 time-dependent model parameters (see
+#' \code{DAISIE_loglik_rhs_time()}), followed by \code{kk} and \code{ddep}
+#' @param atol absolute tolerance
+#' @param rtol relative tolerance
+#' @param methode an odeint stepper, e.g. \code{"odeint::runge_kutta_cash_karp54"}
+#' @param runmod one of \code{"daisie_runmod"}, \code{"daisie_runmod1"},
+#' \code{"daisie_runmod2"}, \code{"daisie_runmod3"}
+#' @param dd_recolonization is recolonization diversity dependent?
+#' @return the state vector at the end of \code{tvec}
+#' @keywords internal
+DAISIE_ode_cs_time <- function(initprobs,
+                               tvec,
+                               pars,
+                               atol,
+                               rtol,
+                               methode,
+                               runmod = "daisie_runmod",
+                               dd_recolonization = FALSE) {
+  N <- length(initprobs)
+  lx <- switch(
+    runmod,
+    daisie_runmod = (N - 1) / 2,
+    daisie_runmod1 = N / 4,
+    daisie_runmod2 = N / 3,
+    daisie_runmod3 = -1 / 4 + 1 / 4 * sqrt(1 + 8 * N),
+    stop("DAISIE_ode_cs_time: unknown runmod '", runmod, "'")
+  )
+  kk <- pars[19]
+  if (runmod == "daisie_runmod3") {
+    # k = 0 in this system; the C++ rate vectors must cover 2 * lx + 3 species
+    kk <- lx
+  }
+  .Call(
+    "daisie_odeint_cs_time", runmod, initprobs, tvec, lx, kk,
+    c(pars[1:18], as.numeric(dd_recolonization)),
+    methode, atol, rtol
+  )
+}
 
 DAISIE_loglik_CS_M1_time <- DAISIE_loglik_time <- function(pars1,
                                                            pars2,
