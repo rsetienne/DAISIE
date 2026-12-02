@@ -57,7 +57,7 @@ island biota \cr
 cond > 1 : conditioning on island age and having at least cond colonizations on the island \cr \cr
 \code{pars2[4]} sets whether parameters and likelihood should be printed (1) or not (0)}
 
-\item{datalist}{Data object containing information on colonisation and
+\item{datalist}{Data object containing information on colonization and
 branching times. This object can be generated using the DAISIE_dataprep
 function, which converts a user-specified data table into a data object, but
 the object can of course also be entered directly. It is an R list object
@@ -128,7 +128,13 @@ contain more elements:
   \item{seed: seed of the random number generator in case of 'MC'}
   \item{sample_size: size of sample in case of 'MC' or 'stratified'}
   \item{parallel: use parallel computing or not in case of 'MC' or 'stratified'}
-  \item{n_cores: number of cores to use when run in parallel}}}
+  \item{n_cores: number of cores to use when run in parallel}
+  \item{dd_recolonization: \code{FALSE} (default) or \code{TRUE}, is
+  recolonization diversity dependent? With \code{TRUE} recolonization (the
+  colonization by a mainland species that is already present on the island
+  as a non-endemic species) is multiplied by the diversity-dependence factor
+  of colonization, as in DAISIE up to version 5.0.3. See
+  \code{\link{create_CS_version}}.}}}
 
 \item{abstolint}{Absolute tolerance of the integration}
 
@@ -148,9 +154,9 @@ The output is a loglikelihood value
 \examples{
 
 utils::data(Galapagos_datalist_2types)
-pars1 = c(0.195442017,0.087959583,Inf,0.002247364,0.873605049,
+pars1 <- c(0.195442017,0.087959583,Inf,0.002247364,0.873605049,
           3755.202241,8.909285094,14.99999923,0.002247364,0.873605049,0.163)
-pars2 = c(100,11,0,1)
+pars2 <- c(100,11,0,1)
 DAISIE_loglik_all(pars1,pars2,Galapagos_datalist_2types)
 
 }

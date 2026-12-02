@@ -13,9 +13,11 @@ area_pars_const <- function() {
   )
 }
 
-# Every mainland species colonises (huge immigration rate, no other events),
+# Every mainland species colonizes (high immigration rate, no other events),
 # so the number of colonist clades on the island is the number of simulated
-# mainland species.
+# mainland species. With an immigration rate of 50 per species and an island
+# age of 1 a species does not colonize with probability exp(-50); a higher rate
+# only adds recolonization events and makes the simulation slow.
 n_clades <- function(island_replicate) {
   length(island_replicate) - 1
 }
@@ -27,7 +29,7 @@ test_that("DAISIE_sim_cr_cs simulates exactly M species when type 2 pool is empt
   sim <- DAISIE_sim_cr_cs(
     total_time = 1,
     M = M,
-    pars = c(1e-9, 1e-9, 20, 1e4, 1e-9, 1e-9, 1e-9, 20, 1e4, 1e-9),
+    pars = c(1e-9, 1e-9, 20, 50, 1e-9, 1e-9, 1e-9, 20, 50, 1e-9),
     replicates = 1,
     nonoceanic_pars = c(0, 0),
     prop_type2_pool = 0.01, # M * 0.01 rounds to 0 type 2 species
@@ -48,7 +50,7 @@ test_that("DAISIE_sim_min_type2 runs when type 1 pool is empty", {
   sim <- DAISIE_sim_min_type2(
     time = 1,
     M = M,
-    pars = c(1e-9, 1e-9, 20, 1e4, 1e-9, 1e-9, 1e-9, 20, 1e4, 1e-9),
+    pars = c(1e-9, 1e-9, 20, 50, 1e-9, 1e-9, 1e-9, 20, 50, 1e-9),
     replicates = 1,
     prop_type2_pool = 1,
     area_pars = area_pars_const(),
@@ -81,7 +83,7 @@ test_that("DAISIE_sim_trait_dep simulates M species when M2 = 0", {
   set.seed(1)
   trait_pars <- create_trait_pars(
     trans_rate = 0,
-    immig_rate2 = 1e4,
+    immig_rate2 = 50,
     ext_rate2 = 1e-9,
     ana_rate2 = 1e-9,
     clado_rate2 = 1e-9,
@@ -91,7 +93,7 @@ test_that("DAISIE_sim_trait_dep simulates M species when M2 = 0", {
   sim <- DAISIE_sim_trait_dep(
     time = 1,
     M = M,
-    pars = c(1e-9, 1e-9, 20, 1e4, 1e-9),
+    pars = c(1e-9, 1e-9, 20, 50, 1e-9),
     replicates = 1,
     island_ontogeny = "const",
     sea_level = "const",

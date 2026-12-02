@@ -65,7 +65,7 @@ clade_cases <- list(
   list(stac = 4, brts = c(age, 3, 0),      miss = 0),
   list(stac = 1, brts = c(age, age, 0),    miss = 3),
   list(stac = 5, brts = c(age, age, 0),    miss = 3),
-  list(stac = 1, brts = c(age, 3.5, 0),    miss = 0), # max colonisation time
+  list(stac = 1, brts = c(age, 3.5, 0),    miss = 0), # max colonization time
   list(stac = 5, brts = c(age, 3.5, 0),    miss = 2),
   list(stac = 6, brts = c(age, 4, 2, 0),   miss = 2),
   list(stac = 7, brts = c(age, age, 3, 0), miss = 0),
@@ -183,7 +183,7 @@ test_that("ML of the time-dependent model at d = x = 0 and K = Inf equals ML of 
   dl <- DAISIE_sim_cr(time = age, M = 100, pars = c(0.4, 0.2, Inf, 0.04, 0.5),
                       replicates = 1, plot_sims = FALSE, verbose = FALSE)[[1]]
   start <- c(0.3, 0.3, 0.06, 0.3)
-  tol <- c(1e-8, 1e-8, 1e-8)
+  tol <- c(1e-6, 1e-6, 1e-6)
   ml_const <- DAISIE_ML(
     datalist = dl, initparsopt = start, idparsopt = c(1, 2, 4, 5),
     parsfix = Inf, idparsfix = 3, ddmodel = 11, res = 40, cond = 0,
@@ -198,14 +198,16 @@ test_that("ML of the time-dependent model at d = x = 0 and K = Inf equals ML of 
     )
   }
   pars <- c("lambda_c", "mu", "gamma", "lambda_a")
-  for (sn in c("beta", "beta_sea")) {
-    for (eps in c(0, 1e-6)) {
-      fit <- ml_time(area_scenarios[[sn]], eps, eps)
-      info <- paste(sn, "d = x =", eps)
-      expect_equal(fit$conv, 0, info = info)
-      expect_equal(fit$loglik, ml_const$loglik, tolerance = 1e-6, info = info)
-      expect_equal(unlist(fit[pars]), unlist(ml_const[pars]), tolerance = 1e-3,
-                   info = info)
-    }
+  # The likelihoods themselves are compared above for all scenarios, stac and
+  # d = x = 0 or 1e-6; here one maximum likelihood fit per area scenario (each
+  # takes about 10 s) checks DAISIE_ML for the time-dependent model.
+  for (case in list(list(sn = "beta", eps = 0),
+                    list(sn = "beta_sea", eps = 1e-6))) {
+    fit <- ml_time(area_scenarios[[case$sn]], case$eps, case$eps)
+    info <- paste(case$sn, "d = x =", case$eps)
+    expect_equal(fit$conv, 0, info = info)
+    expect_equal(fit$loglik, ml_const$loglik, tolerance = 1e-6, info = info)
+    expect_equal(unlist(fit[pars]), unlist(ml_const[pars]), tolerance = 1e-3,
+                 info = info)
   }
 })

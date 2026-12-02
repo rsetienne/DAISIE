@@ -18,10 +18,10 @@
 #' phy <- DDD::brts2phylo(datalist[[i]]$branching_times[-c(1, 2)])
 #' brts <- datalist[[i]]$branching_times
 #' traits <- sample(c(1, 0), length(brts), replace = TRUE)
-#' num_observed_states     =  2
-#' num_hidden_states       =  2
-#' sampling_fraction       =  sample(c(1, 1), num_observed_states, replace = TRUE)
-#' trait_mainland_ancestor = c(1, 0)
+#' num_observed_states     <-  2
+#' num_hidden_states       <-  2
+#' sampling_fraction       <-  sample(c(1, 1), num_observed_states, replace = TRUE)
+#' trait_mainland_ancestor <- c(1, 0)
 #' datalist[[1]]$Mainland_pool_sizes <- c(550, 250)
 #' datalist[[1]]$M <- 1000
 #'
@@ -38,7 +38,7 @@
 #'   ), nrow = 4, byrow = TRUE),
 #'   matrix(1, ncol = 4, nrow = 4)
 #' )
-#'   stac                  = 2
+#'   stac                  <- 2
 #' TRAISIE_logpEC(
 #'   datalist              = datalist,
 #'   brts                    = brts,
@@ -160,6 +160,8 @@ TRAISIE_logpEC_core <- function(
       sampling_fraction = sampling_fraction,
       num_hidden_states = num_hidden_states,
       trait_mainland_ancestor = trait_mainland_ancestor,
+      # TRUE for stac 3 only: the mainland species is still on the island today
+      mainland = (stac == 3),
       method = methode,
       atol = atol,
       rtol = rtol,
@@ -173,6 +175,8 @@ TRAISIE_logpEC_core <- function(
       sampling_fraction = sampling_fraction,
       num_hidden_states = num_hidden_states,
       trait_mainland_ancestor = trait_mainland_ancestor,
+      # TRUE for stac 3 only: the mainland species is still on the island today
+      mainland = (stac == 3),
       methode = methode,
       atol = atol,
       rtol = rtol

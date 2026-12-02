@@ -5,36 +5,75 @@ odeproc <- function(
   pars,
   rtol,
   atol,
-  method
+  method,
+  dd_recolonization = FALSE
 ) {
   tshift <- -abs(pars[11])
   pars1 <- c(pars[1:5], pars[12:13])
   pars2 <- c(pars[6:10], pars[12:13])
-  if (times[1] < tshift & times[2] < tshift) {
-    #y = deSolve::ode(probs,times[1:2],fun,pars1,rtol = rtol,atol = atol,method = method)
+  # Before the shift (times are negative, so earlier times are smaller) the
+  # parameters are pars[1:5], after it pars[6:10]. An interval that ends or
+  # starts exactly at the shift belongs to one side (with strict inequalities
+  # no case applied there).
+  if (times[2] <= tshift) {
     y <- DAISIE_integrate(probs,
                           times[1:2],
                           fun,
                           pars1,
                           rtol = rtol,
                           atol = atol,
-                          method = method)
-  } else
-    if (times[1] > tshift & times[2] > tshift) {
-      #y = deSolve::ode(probs,times[1:2],fun,pars2,rtol = rtol,atol = atol,method = metho d)
-      y <- DAISIE_integrate(probs,
-                            times[1:2],
-                            fun,
-                            pars2,
-                            rtol = rtol,
-                            atol = atol,
-                            method = method)
-    } else
-      if (times[1] < tshift & times[2] > tshift) {
-        probs <- DAISIE_integrate(probs, c(times[1], tshift), fun, pars1, rtol = rtol, atol = atol, method = method)
-        y <- DAISIE_integrate(probs, c(tshift, times[2]), fun, pars2, rtol = rtol, atol = atol, method = method)
-      }
+                          method = method,
+                          dd_recolonization = dd_recolonization)
+  } else if (times[1] >= tshift) {
+    y <- DAISIE_integrate(probs,
+                          times[1:2],
+                          fun,
+                          pars2,
+                          rtol = rtol,
+                          atol = atol,
+                          method = method,
+                          dd_recolonization = dd_recolonization)
+  } else {
+    probs <- DAISIE_integrate(probs, c(times[1], tshift), fun, pars1, rtol = rtol, atol = atol, method = method,
+                              dd_recolonization = dd_recolonization)
+    y <- DAISIE_integrate(probs, c(tshift, times[2]), fun, pars2, rtol = rtol, atol = atol, method = method,
+                          dd_recolonization = dd_recolonization)
+  }
   return(y)
+}
+
+# Integration of the two-dimensional system for a maximum colonization time
+# (DAISIE_loglik_rhs3) with the parameters before (pars[1:5]) and after
+# (pars[6:10]) the shift at time -abs(pars[11]).
+odeproc3 <- function(
+  probs,
+  times,
+  pars,
+  ddep,
+  lx,
+  rtol,
+  atol,
+  method,
+  dd_recolonization = FALSE
+) {
+  tshift <- -abs(pars[11])
+  integrate_part <- function(probs, times, pars_part) {
+    parslist <- list(pars = pars_part, k = 0, ddep = ddep,
+                     nndd = nndivdep_CS(lx1 = lx, lx2 = lx, K = pars_part[3],
+                                        k = 0),
+                     dd_recolonization = dd_recolonization)
+    DAISIE_integrate(probs, times, DAISIE_loglik_rhs3, parslist, rtol = rtol,
+                     atol = atol, method = method,
+                     dd_recolonization = dd_recolonization)
+  }
+  if (times[2] <= tshift) {
+    return(integrate_part(probs, times, pars[1:5]))
+  }
+  if (times[1] >= tshift) {
+    return(integrate_part(probs, times, pars[6:10]))
+  }
+  probs <- integrate_part(probs, c(times[1], tshift), pars[1:5])
+  return(integrate_part(probs, c(tshift, times[2]), pars[6:10]))
 }
 
 divdepvecproc <- function(
@@ -73,7 +112,8 @@ DAISIE_SR_loglik_CS_M1 <- DAISIE_SR_loglik <- function(
   missnumspec,
   methode = "lsodes",
   abstolint = abstolint,
-  reltolint = reltolint
+  reltolint = reltolint,
+  dd_recolonization = FALSE
 ) {
   verbose <- pars2[4]
   if (is.na(verbose)) {
@@ -139,7 +179,11 @@ DAISIE_SR_loglik_CS_M1 <- DAISIE_SR_loglik <- function(
       mu2 != Inf & missnumspec == 0 & N > 1) {
     loglik <- DAISIE_loglik_high_lambda(pars1, -brts, stac)
   } else {
-    if (ddep == 1 | ddep == 11) {
+    # Only with ddmodel 11 do cladogenesis and colonization both stop at K, so
+    # that a clade cannot have more than ceiling(K) species. With ddmodel 1 the
+    # mainland species can recolonize and become endemic again by anagenesis
+    # any number of times, so the state space must not be truncated at K.
+    if (ddep == 11) {
       lx <- min(1 + max(missnumspec, ceiling(K), ceiling(K2)), DDD::roundn(pars2[1]) + missnumspec)
     } else {
       lx <- DDD::roundn(pars2[1]) + missnumspec
@@ -149,7 +193,7 @@ DAISIE_SR_loglik_CS_M1 <- DAISIE_SR_loglik <- function(
       probs <- rep(0, 2 * lx + 1)
       probs[1] <- 1
       k1 <- 0
-      probs <- odeproc(probs, brts[1:2], DAISIE_loglik_rhs, c(pars1, k1, ddep), rtol = reltolint, atol = abstolint, method = methode)
+      probs <- odeproc(probs, brts[1:2], DAISIE_loglik_rhs, c(pars1, k1, ddep), rtol = reltolint, atol = abstolint, method = methode, dd_recolonization = dd_recolonization)
       cp <- checkprobs(lv = 2 * lx, loglik, probs, verbose); loglik <- cp[[1]]; probs <- cp[[2]]
       if (stac == 0) {
       # for stac = 0, the integration is from the origin of the island until the present
@@ -157,74 +201,97 @@ DAISIE_SR_loglik_CS_M1 <- DAISIE_SR_loglik <- function(
       # but there can be missing species
         loglik <- loglik + log(probs[1 + missnumspec])
       } else {
-        if (stac == 1 || stac == 5) {
-        # for stac = 1, the integration is from the maximum colonization time (usually the
-        # island age + tiny time unit) until the present, where we set all probabilities where
-        # the immigrant is already present to 0
-        # and we evaluate the probability of the immigrant species being present,
-        # but there can be missing species
-        # for stac = 5, we do exactly the same, but we evaluate the probability of an endemic species being present alone.
-          probs[(lx + 1):(2 * lx)] <- 0
-          probs <- odeproc(probs, brts[2:3], DAISIE_loglik_rhs, c(pars1, k1, ddep), rtol = reltolint, atol = abstolint, method = methode)
-          cp <- checkprobs(lv = 2 * lx, loglik, probs, verbose); loglik <- cp[[1]]; probs <- cp[[2]]
-          loglik <- loglik + log(probs[(stac == 1) * lx + (stac == 5) + 1 + missnumspec])
-        } else {
-        # for stac > 1, but not 5, integration is then from the colonization event until the first branching time (stac = 2 and 3) or the present (stac = 4). We add a set of equations for Q_M,n, the probability that the process is compatible with the data, and speciation has not happened; during this time immigration is not allowed because it would alter the colonization time. After speciation, colonization is allowed again (re-immigration)
-        # all probabilities of states with the immigrant present are set to zero and all probabilities of states with endemics present are transported to the state with the colonist present waiting for speciation to happen. We also multiply by the (possibly diversity-dependent) immigration rate
-          if (stac == 6 || stac == 7) {
-            probs[(lx + 1):(2 * lx)] <- 0
-            probs <- odeproc(probs, brts[2:3], DAISIE_loglik_rhs, c(pars1, k1, ddep), rtol = reltolint, atol = abstolint, method = methode)
-            cp <- checkprobs(lv = 2 * lx, loglik, probs, verbose); loglik <- cp[[1]]; probs <- cp[[2]]
-            k1 <- 1
-          }
-          if (stac == 2 || stac == 3 || stac == 4) {
-            gamvec <- divdepvecproc(pars1, lx, k1, ddep * (ddep == 11 | ddep == 21), brts[2], "gam")
-            probs[(2 * lx + 1):(3 * lx)] <- gamvec[1:lx] * probs[1:lx] +
-              gamvec[2:(lx + 1)] * probs[(lx + 1):(2 * lx)]
-            probs[1:(2 * lx)] <- 0
-            k1 <- 1
-            probs <- odeproc(probs, brts[2:3], DAISIE_loglik_rhs2, c(pars1, k1, ddep), rtol = reltolint, atol = abstolint, method = methode)
+        if (stac %in% c(1, 5:9)) {
+          # A maximum colonization time, treated as in DAISIE_loglik_CS_M1():
+          # colonizations before the maximum colonization time do not count.
+          # Integration is from the maximum colonization time to the present
+          # (stac 1, 5), to the first branching time (stac 6, 7) or to the
+          # minimum colonization time (stac 8, 9). If the maximum colonization
+          # time equals the island age, the system for Q^0_n, Q^{M,0}_n,
+          # Q^0_{M,n} and Q^{M,0}_{M,n} with the last two empty is exact;
+          # otherwise the exact two-dimensional system is used. Afterwards
+          # (stac 6 to 9) probs holds Q^1_n, Q^{M,1}_n and Q^1_{M,n}.
+          epss <- 1.01E-5
+          if (abs(brts[2] - brts[1]) >= epss) {
+            probs2 <- rep(0, lx + 2 * lx * lx)
+            probs2[1:lx] <- probs[(lx + 1):(2 * lx)]
+            probs2[(lx + 1):(2 * lx)] <- probs[1:lx]
+            probs <- odeproc3(probs2, brts[2:3], pars1, ddep, lx, rtol = reltolint, atol = abstolint, method = methode, dd_recolonization = dd_recolonization)
+            rm(probs2)
+            probs <- DAISIE_convert_2D_to_1D(probs, lx)
+            if (stac %in% c(1, 5)) {
+              loglik <- loglik + log(probs[(stac == 1) * 2 * lx + 1 + missnumspec])
+            }
+          } else {
+            probs2 <- rep(0, 4 * lx)
+            probs2[1:(2 * lx)] <- probs[1:(2 * lx)]
+            probs <- odeproc(probs2, brts[2:3], DAISIE_loglik_rhs1, c(pars1, k1, ddep), rtol = reltolint, atol = abstolint, method = methode, dd_recolonization = dd_recolonization)
+            rm(probs2)
             cp <- checkprobs2(lx, loglik, probs, verbose); loglik <- cp[[1]]; probs <- cp[[2]]
+            if (stac %in% c(1, 5)) {
+              loglik <- loglik + log((missnumspec + 1) * probs[(stac == 1) * lx + (stac == 5) + 1 + missnumspec])
+            } else {
+              probs2 <- rep(0, 3 * lx)
+              probs2[1:(lx - 1)] <- (1:(lx - 1)) * probs[2:lx]
+              probs2[(lx + 1):(2 * lx - 1)] <- (1:(lx - 1)) * probs[(lx + 2):(2 * lx)]
+              probs2[2 * lx + 1] <- probs[(lx + 1)]
+              probs2[(2 * lx + 2):(3 * lx)] <- probs[(lx + 2):(2 * lx)]
+              probs <- probs2
+              rm(probs2)
+            }
           }
+          k1 <- 1
+          if (stac %in% c(8, 9)) {
+            probs <- odeproc(probs, brts[3:4], DAISIE_loglik_rhs2, c(pars1, k1, ddep), rtol = reltolint, atol = abstolint, method = methode, dd_recolonization = dd_recolonization)
+            cp <- checkprobs2(lx, loglik, probs, verbose); loglik <- cp[[1]]; probs <- cp[[2]]
+            loglik <- loglik + log(probs[(stac == 8) * (2 * lx + 1) + (stac == 9) + missnumspec])
+          }
+        } else if (stac %in% c(2, 3, 4)) {
+        # for stac = 2, 3, 4, integration is then from the colonization event until the first branching time (stac = 2 and 3) or the present (stac = 4). We add a set of equations for Q_M,n, the probability that the process is compatible with the data, and speciation has not happened; during this time immigration is not allowed because it would alter the colonization time. After speciation, colonization is allowed again (re-immigration)
+        # all probabilities of states with the immigrant present are set to zero and all probabilities of states with endemics present are transported to the state with the colonist present waiting for speciation to happen. We also multiply by the (possibly diversity-dependent) immigration rate
+          gamvec <- divdepvecproc(pars1, lx, k1, ddep * (ddep == 11 | ddep == 21), brts[2], "gam")
+          recolvec <- get_recol_rate_per_capita(
+            gam = ifelse(brts[2] < -abs(pars1[11]), pars1[4], pars1[9]),
+            gamvec = gamvec[2:(lx + 1)],
+            dd_recolonization = dd_recolonization)
+          probs[(2 * lx + 1):(3 * lx)] <- gamvec[1:lx] * probs[1:lx] +
+            recolvec * probs[(lx + 1):(2 * lx)]
+          probs[1:(2 * lx)] <- 0
+          k1 <- 1
+          probs <- odeproc(probs, brts[2:3], DAISIE_loglik_rhs2, c(pars1, k1, ddep), rtol = reltolint, atol = abstolint, method = methode, dd_recolonization = dd_recolonization)
+          cp <- checkprobs2(lx, loglik, probs, verbose); loglik <- cp[[1]]; probs <- cp[[2]]
           if (stac == 4) {
             # if stac = 4, we're done and we take an element from Q_M,n
             loglik <- loglik + log(probs[2 * lx + 1 + missnumspec])
-          } else {
-            # for stac = 2 and 3, at the first branching point all probabilities of states Q_M,n are transferred to probabilities where only endemics are present. Then go through the branching points.
-            S1 <- length(brts) - 1
-            startk <- 3
-            if (S1 >= startk) {
-              lacvec <- divdepvecproc(pars1, lx, k1, ddep, brts[3], "lac")
-              if (stac == 2 || stac == 3) {
-                probs[1:lx] <- lacvec[1:lx] * (probs[1:lx] + probs[(2 * lx + 1):(3 * lx)])
-                probs[(lx + 1):(2 * lx)] <- lacvec[2:(lx + 1)] * probs[(lx + 1):(2 * lx)]
-                probs <- probs[-c((2 * lx + 2):(3 * lx))]
-                probs[2 * lx + 1] <- 0
-              }
-              if (stac == 6 || stac == 7) {
-                probs2 <- rep(0, 2 * lx + 1)
-                probs2[(1:(lx - 1))] <- probs[(2:lx)] + 1 / (2:lx) * probs[(lx + 1):(2 * lx - 1)]
-                probs2[lx] <- 1 / (lx + 1) * probs[2 * lx]
-                probs2[(lx + 1):(2 * lx - 1)] <- (1:(lx - 1)) / (2:lx) * probs[(lx + 2):(2 * lx)]
-                probs <- probs2
-                rm(probs2)
-                probs[1:lx] <- lacvec[1:lx] * probs[1:lx]
-                probs[(lx + 1):(2 * lx)] <- lacvec[2:(lx + 1)] * probs[(lx + 1):(2 * lx)]
-              }
-              for (k in startk:S1) {
-                k1 <- k - 1
-                probs <- odeproc(probs = probs, times = brts[k:(k + 1)], fun = DAISIE_loglik_rhs, pars = c(pars1, k1, ddep), rtol = reltolint, atol = abstolint, method = methode)
-                cp <- checkprobs2(lx, loglik, probs, verbose); loglik <- cp[[1]]; probs <- cp[[2]]
-                if (k < S1) {
-                  # speciation event
-                  lacvec <- divdepvecproc(pars1, lx, k1, ddep, brts[k + 1], "lac")
-                  probs[1:(2 * lx)] <- c(lacvec[1:lx], lacvec[2:(lx + 1)]) * probs[1:(2 * lx)]
-                }
+          }
+        }
+        if (stac %in% c(2, 3, 6, 7)) {
+          # at the first branching point all probabilities of states Q_M,n are
+          # transferred to probabilities where only endemics are present (for
+          # stac 2, 3, 6 and 7 probs holds Q^1_n, Q^{M,1}_n and Q^1_{M,n}
+          # here, so k1 = 1). Then go through the branching points.
+          S1 <- length(brts) - 1
+          startk <- 3
+          if (S1 >= startk) {
+            k1 <- 1
+            lacvec <- divdepvecproc(pars1, lx, k1, ddep, brts[3], "lac")
+            probs[1:lx] <- lacvec[1:lx] * (probs[1:lx] + probs[(2 * lx + 1):(3 * lx)])
+            probs[(lx + 1):(2 * lx)] <- lacvec[2:(lx + 1)] * probs[(lx + 1):(2 * lx)]
+            probs <- probs[-c((2 * lx + 2):(3 * lx))]
+            probs[2 * lx + 1] <- 0
+            for (k in startk:S1) {
+              k1 <- k - 1
+              probs <- odeproc(probs = probs, times = brts[k:(k + 1)], fun = DAISIE_loglik_rhs, pars = c(pars1, k1, ddep), rtol = reltolint, atol = abstolint, method = methode, dd_recolonization = dd_recolonization)
+              cp <- checkprobs2(lx, loglik, probs, verbose); loglik <- cp[[1]]; probs <- cp[[2]]
+              if (k < S1) {
+                # speciation event
+                lacvec <- divdepvecproc(pars1, lx, k1, ddep, brts[k + 1], "lac")
+                probs[1:(2 * lx)] <- c(lacvec[1:lx], lacvec[2:(lx + 1)]) * probs[1:(2 * lx)]
               }
             }
-            # we evaluate the probability of the phylogeny with any missing species at the present without (stac = 2) or with (stac = 3) the immigrant species; there can be no missing species for stac = 4
-            loglik <- loglik + log(probs[(stac == 3 || stac == 7) * lx + 1 + missnumspec])
           }
+          # we evaluate the probability of the phylogeny with any missing species at the present without (stac = 2 or 6) or with (stac = 3 or 7) the immigrant species
+          loglik <- loglik + log(probs[(stac %in% c(3, 7)) * lx + 1 + missnumspec])
         }
       }
     }
@@ -288,7 +355,7 @@ DAISIE_SR_loglik_CS_M1 <- DAISIE_SR_loglik <- function(
 #' island biota \cr
 #' cond > 1 : conditioning on island age and having at least cond colonizations on the island \cr \cr
 #' \code{pars2[4]} sets whether parameters and likelihood should be printed (1) or not (0)
-#' @param datalist Data object containing information on colonisation and
+#' @param datalist Data object containing information on colonization and
 #' branching times. This object can be generated using the DAISIE_dataprep
 #' function, which converts a user-specified data table into a data object, but
 #' the object can of course also be entered directly. It is an R list object
@@ -331,9 +398,9 @@ DAISIE_SR_loglik_CS_M1 <- DAISIE_SR_loglik <- function(
 #' @examples
 #'
 #' utils::data(Galapagos_datalist_2types)
-#' pars1 = c(0.195442017,0.087959583,Inf,0.002247364,0.873605049,
+#' pars1 <- c(0.195442017,0.087959583,Inf,0.002247364,0.873605049,
 #'           3755.202241,8.909285094,14.99999923,0.002247364,0.873605049,0.163)
-#' pars2 = c(100,11,0,1)
+#' pars2 <- c(100,11,0,1)
 #' DAISIE_loglik_all(pars1,pars2,Galapagos_datalist_2types)
 #'
 #' @export DAISIE_SR_loglik_CS
@@ -345,16 +412,17 @@ DAISIE_SR_loglik_CS <- DAISIE_SR_loglik_all <- function(
   methode = "odeint::runge_kutta_cash_karp54",
   CS_version = list(model = 1, function_to_optimize = 'DAISIE', sampling = 'n'),
   abstolint = 1E-16,
-  reltolint = 1E-10
-) {
+  reltolint = 1E-10) {
   verbose <- pars2[4]
-  pars1 = as.numeric(pars1)
-  check_shift_loglik = shift_before_certain_brts(datalist, pars1)
+  # is recolonization diversity dependent? (element of CS_version)
+  dd_recolonization <- get_dd_recolonization(CS_version)
+  pars1 <- as.numeric(pars1)
+  check_shift_loglik <- shift_before_certain_brts(datalist, pars1)
   if(check_shift_loglik != 0){
     return(check_shift_loglik)
   }
-  cond = pars2[3]
-  logp0 = DAISIE_loglik_CS_shift(
+  cond <- pars2[3]
+  logp0 <- DAISIE_loglik_CS_shift(
     pars1 = pars1[1:10],
     pars2 = pars2,
     brts = datalist[[1]]$island_age,
@@ -364,7 +432,8 @@ DAISIE_SR_loglik_CS <- DAISIE_SR_loglik_all <- function(
     abstolint = abstolint,
     reltolint = reltolint,
     verbose = verbose,
-    tshift = pars1[11]
+    tshift = pars1[11],
+    dd_recolonization = dd_recolonization
   )
   if (is.null(datalist[[1]]$not_present)) {
     not_present <- (datalist[[1]]$not_present_type1 + datalist[[1]]$not_present_type2)
@@ -387,7 +456,8 @@ DAISIE_SR_loglik_CS <- DAISIE_SR_loglik_all <- function(
         abstolint = abstolint,
         reltolint = reltolint,
         verbose = verbose,
-        tshift = pars1[11]
+        tshift = pars1[11],
+        dd_recolonization = dd_recolonization
       )
     }
   }

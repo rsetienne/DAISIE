@@ -109,8 +109,8 @@ calcThruNodes_hidden <- function(
     }
   }
   ## At the node
-  nodeM <- as.numeric(nodeM[2, -1])
-  nodeN <- as.numeric(nodeN[2, -1])
+  nodeM <- as.vector(nodeM[2, -1])
+  nodeN <- as.vector(nodeN[2, -1])
 
 
   lambda_c <- parameter[[1]]
@@ -145,7 +145,7 @@ calc_init_state_hidden <- function(trait,
 
   if (num_unique_states == 1)
   {
-    sampling_fraction = sampling_fraction[1]
+    sampling_fraction <- sampling_fraction[1]
     DE[1:num_unique_states] <- sampling_fraction
     E[1:num_unique_states] <- 1 - sampling_fraction
 
@@ -188,8 +188,7 @@ calc_init_state_hidden <- function(trait,
 
 
     if (mainland) {
-      steps <- num_hidden_states * trait_mainland_ancestor
-      DM3[(steps + 1):(num_hidden_states + steps)] <- 1
+      DM3 <- trait_mainland_ancestor
       DA3 <- 0
     }
   }
@@ -304,22 +303,20 @@ TRAISIE_loglik_cpp_tree <- function(parameter,
 
   RcppParallel::setThreadOptions(numThreads = num_threads)
 
-  calcul <- .Call("TRAISIE_calc_ll_cpp",
-                  ances,
-                  states,
-                  forTime,
-                  lambda_c,
-                  lambda_a,
-                  mus,
-                  gammas,
-                  q_matrix,
-                  p_value,
-                  trait_mainland_ancestor,
-                  method,
-                  atol,
-                  rtol,
-                  TRUE,
-                  TRUE)
+  # Complex tip states (missing species, see TRAISIE_n) use the
+  # complex version of the C++ tree code. The routine names are written out
+  # in each .Call() so that R CMD check can verify their registration.
+  if (is.complex(states)) {
+    calcul <- .Call("TRAISIE_calc_ll_cpp_complex",
+                    ances, states, forTime,
+                    lambda_c, lambda_a, mus, gammas, q_matrix, p_value,
+                    trait_mainland_ancestor, method, atol, rtol, TRUE, TRUE)
+  } else {
+    calcul <- .Call("TRAISIE_calc_ll_cpp",
+                    ances, states, forTime,
+                    lambda_c, lambda_a, mus, gammas, q_matrix, p_value,
+                    trait_mainland_ancestor, method, atol, rtol, TRUE, TRUE)
+  }
 
   prob_states <- calcul$merge_branch
   prob_states <- matrix(prob_states, nrow = 1)

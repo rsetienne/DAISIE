@@ -7,21 +7,23 @@
 TRAISIE_loglik_CS(
   parameter,
   datalist,
-  methode = "odeint::runge_kutta_cash_karp54",
+  methode = "odeint::runge_kutta_fehlberg78",
   atol = 1e-15,
   rtol = 1e-15,
   num_observed_states,
   num_hidden_states,
   cond = 1,
   num_threads = 1,
-  verbose = FALSE
+  verbose = FALSE,
+  sampling = "rho",
+  n_integration = "power_series"
 )
 }
 \arguments{
 \item{parameter}{vector of parameters in the following order: lambda_c, mu, gamma,
 lambda_a, q and p.}
 
-\item{datalist}{Data object containing information on colonisation and
+\item{datalist}{Data object containing information on colonization and
   branching times. This object can be generated using the DAISIE_dataprep
   function, which converts a user-specified data table into a data object,
   but the object can of course also be entered directly.
@@ -101,11 +103,25 @@ should be printed.
 For ML functions a numeric determining if intermediate output should be
 printed. The default: `0` does not print, `1` prints the initial
 likelihood and the settings that were selected (which parameters are
-to be optimised, fixed or shifted), `2` prints the same as `1 and also the
+to be optimized, fixed or shifted), `2` prints the same as `1 and also the
 intermediate output of the parameters and loglikelihood, while `3` the
 same as `2` and prints intermediate progress during likelihood computation.}
+
+\item{sampling}{Determines whether n-sampling (\code{"n"}: the numbers of
+missing species are known) or rho-sampling (\code{"rho"}: sampling
+fractions) is used, when function_to_optimize = 'DAISIE_DE' and in the
+TRAISIE likelihood (\code{\link{TRAISIE_loglik_CS}()},
+\code{\link{TRAISIE_ml}()}).}
+
+\item{n_integration}{Only for TRAISIE with \code{sampling = "n"}: how the
+likelihood is summed over the unknown trait states of the missing species.
+\code{"power_series"} (default) propagates the state variables as power
+series (in C++); \code{"grid"} evaluates the Cauchy integral on an evenly
+spaced grid of angles; \code{"hcubature"} evaluates it with adaptive
+integration (\code{cubature::hcubature()}, needs the suggested package
+cubature).}
 }
 \description{
-This function compute the likelihood that all species that colonize the island
-have gone extinct prior to the present.
+Computes the likelihood of observed island clades and absent mainland lineages.
+Supports rho-sampling and missing counts per observed trait state.
 }

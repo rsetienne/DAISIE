@@ -5,7 +5,7 @@
 #' This function estimates the maximum likelihood (ML) for a given dataset
 #' using a trait-dependent model. The model includes parameters for
 #' cladogenesis, extinction, colonization, anagenesis, and state transitions.
-#' The optimization is done using the `TRAISIE::calc_ml` function.
+#' The optimization is done using the `TRAISIE_ml` function.
 #' @param datalist A list containing the data used for likelihood calculation.
 #' @param idparslist A list containing the model parameters required for the
 #' trait-dependent diversification process.
@@ -70,6 +70,18 @@
 #' kept fixed.
 #' @param parsfix A vector of values corresponding to the fixed parameters
 #' specified in `idparsfix`.
+#' @param idfactorsopt id of the factors that will be optimized. There are not
+#'  fixed factors, so use a constant within `functions_defining_params`.
+#' @param initfactors the initial guess for a factor (it should be set to `NULL`
+#'  when no factors).
+#' @param idparsfuncdefpar id of the parameters which will be a function of
+#' optimized and/or fixed parameters. The order of id should match
+#' `functions_defining_params`.
+#' @param functions_defining_params a list of functions. Each element will be a
+#'  function which defines a parameter e.g. `par_3 <- par_1 * factor_1`.
+#'  Parameters are written `par_` followed by their id, factors `factor_`
+#'  followed by their id. A function can use a parameter defined by an
+#'  earlier function in the list, not by a later one.
 #' @param verbose sets verbose output; default is TRUE when optimmethod is
 #' "simplex". If optimmethod is set to "simplex", then even if set to FALSE,
 #' optimizer output will be shown.
@@ -77,7 +89,7 @@
 #' @details
 #' This function runs the maximum likelihood estimation for a dataset based on
 #' the trait-dependent model. The optimization process uses the
-#' `TRAISIE::calc_ml` function to adjust the parameters for the best fit to the
+#' `TRAISIE_ml` function to adjust the parameters for the best fit to the
 #' data. The function assumes that the dataset is prepared correctly, and the
 #' parameter IDs are provided for both optimization and fixing.
 #'
@@ -106,14 +118,14 @@
 #' colnames(idparslist[[5]]) <- c("0", "1")
 #' rownames(idparslist[[5]]) <- colnames(idparslist[[5]])
 #'
-#' # Hidden state transitions (irrelevant here but kept for consistency)
+#' # transitions matrix
 #' idparslist[[5]][1, 2] <- 5  # 0 -> 1
 #' idparslist[[5]][2, 1] <- 6  # 1 -> 0
 #' idparslist[[5]][1, 1] <- 7  # 0 -> 0
 #' idparslist[[5]][2, 2] <- 7  # 1 -> 1
 #'
-#' # Set p (parameter for anagenesis transition) not to be estimated
-#' idparslist[[6]] <- 8
+#' # Set matrix pij
+#' idparslist[[6]] <- matrix(8, 2, 2)
 #'
 #' # Parameters to optimize
 #' idparsopt <- 1:6
@@ -124,7 +136,7 @@
 #'
 #' # Preparing the parameter optimization values
 #' initparsopt <- initvals2
-#' idparsfix = c(0, 7, 8) # We will not optimize parameters 1 to 6
+#' idparsfix <- c(0, 7, 8) # We will not optimize parameters 1 to 6
 #' parsfix <- c(0, 0, 0)  # Fixed parameter, qs and p not to be estimated
 #' trparsopt <- initparsopt / (1 + initparsopt)
 #' trparsopt[which(initparsopt == Inf)] <- 1
@@ -132,7 +144,7 @@
 #' trparsfix[which(parsfix == Inf)] <- 1
 #'
 #' # Run the ML estimation with the provided dataset
-#' ml_estimates <- TRAISIE::calc_ml(datalist,
+#' ml_estimates <- TRAISIE_ml(datalist,
 #'                                 num_observed_states = 2,
 #'                                 num_hidden_states = 1,
 #'                                 idparslist = idparslist,
@@ -151,7 +163,7 @@
 #'
 #'
 #' @export
-TRAISIE_calc_ml <- function(datalist,
+TRAISIE_ml <- function(datalist,
                             num_observed_states,
                             num_hidden_states,
                             idparslist,
@@ -159,7 +171,7 @@ TRAISIE_calc_ml <- function(datalist,
                             initparsopt,
                             idparsfix,
                             parsfix,
-                            cond = "proper_cond",
+                            cond = 1,
                             tol = c(1e-04, 1e-05, 1e-07),
                             maxiter = 2000 * round((1.25) ^ length(idparsopt)),
                             optimmethod = "simplex",
@@ -167,13 +179,39 @@ TRAISIE_calc_ml <- function(datalist,
                             num_cycles = 1,
                             verbose = FALSE,
                             num_threads = 1,
-                            atol = 1e-15,
-                            rtol = 1e-15
+                             atol = 1e-15,
+                             rtol = 1e-15,
+                             sampling = "rho",
+                             n_integration = "power_series",
+                             idfactorsopt = NULL,
+                             initfactors = NULL,
+                             idparsfuncdefpar = NULL,
+                             functions_defining_params = NULL
 ) {
-  if (identical(as.numeric(sort(c(idparsopt, idparsfix))),
-                as.numeric(sort(unique(unlist(idparslist))))) == FALSE) {
-    stop("All elements in idparslist must be included in either
-             idparsopt or idparsfix ")
+
+  sampling <- match.arg(sampling, c("rho", "n"))
+
+  structure_func <- NULL
+  if (!is.null(functions_defining_params)) {
+    structure_func <- set_and_check_structure_func(idparsfuncdefpar,
+                                                   functions_defining_params,
+                                                   idparslist,
+                                                   idparsopt,
+                                                   idfactorsopt,
+                                                   idparsfix,
+                                                   initfactors)
+  } else {
+    if (identical(as.numeric(sort(c(idparsopt, idparsfix))),
+                  as.numeric(sort(unique(unlist(idparslist))))) == FALSE) {
+      stop("All elements in idparslist must be included in either
+               idparsopt or idparsfix ")
+    }
+  }
+
+  # the factors are estimated like the other free values,
+  # they are placed at the end
+  if (!is.null(structure_func)) {
+    initparsopt <- c(initparsopt, initfactors)
   }
 
   trparsopt <- initparsopt / (1 + initparsopt)
@@ -188,6 +226,7 @@ TRAISIE_calc_ml <- function(datalist,
                                          idparsopt = idparsopt,
                                          idparsfix = idparsfix,
                                          idparslist = idparslist,
+                                         structure_func = structure_func,
                                          datalist = datalist,
                                          num_observed_states = num_observed_states,
                                          num_hidden_states = num_hidden_states,
@@ -196,7 +235,9 @@ TRAISIE_calc_ml <- function(datalist,
                                          rtol = rtol,
                                          methode = methode,
                                          verbose = verbose,
-                                         num_threads = num_threads)
+                                         num_threads = num_threads,
+                                         sampling = sampling,
+                                         n_integration = n_integration)
 
   print_init_ll(initloglik = initloglik, verbose = verbose)
 
@@ -214,6 +255,7 @@ TRAISIE_calc_ml <- function(datalist,
                           trparsfix = trparsfix,
                           idparsfix = idparsfix,
                           idparslist = idparslist,
+                          structure_func = structure_func,
                           datalist = datalist,
                           num_observed_states = num_observed_states,
                           num_hidden_states = num_hidden_states,
@@ -222,7 +264,9 @@ TRAISIE_calc_ml <- function(datalist,
                           rtol = rtol,
                           methode = methode,
                           verbose = verbose,
-                          num_threads = num_threads)
+                          num_threads = num_threads,
+                          sampling = sampling,
+                          n_integration = n_integration)
     if (out$conv != 0) {
       stop("Optimization has not converged.
                  Try again with different initial values.")
@@ -231,7 +275,8 @@ TRAISIE_calc_ml <- function(datalist,
                                        trparsfix,
                                        idparsopt,
                                        idparsfix,
-                                       idparslist)
+                                       idparslist,
+                                       structure_func)
       names(ml_pars1) <- c(
         "ML_lambda_c",
         "ML_mu",
@@ -243,6 +288,13 @@ TRAISIE_calc_ml <- function(datalist,
       out2 <- list(MLpars = ml_pars1,
                    ML = as.numeric(unlist(out$fvalues)),
                    conv = out$conv)
+      # the estimated multipliers (factors), on the normal scale
+      if (!is.null(structure_func) && !is.null(idfactorsopt)) {
+        trfactors <- utils::tail(as.numeric(unlist(out$par)),
+                                 length(idfactorsopt))
+        out2$MLfactors <- trfactors / (1 - trfactors)
+        names(out2$MLfactors) <- paste0("factor_", idfactorsopt)
+      }
     }
   }
   return(out2)
@@ -254,6 +306,7 @@ TRAISIE_loglik_choosepar <- function(trparsopt,
                                      idparsopt,
                                      idparsfix,
                                      idparslist,
+                                     structure_func,
                                      datalist,
                                      num_observed_states,
                                      num_hidden_states,
@@ -262,7 +315,9 @@ TRAISIE_loglik_choosepar <- function(trparsopt,
                                      rtol,
                                      methode,
                                      verbose,
-                                     num_threads) {
+                                     num_threads,
+                                     sampling = sampling,
+                                     n_integration = n_integration) {
   alltrpars <- c(trparsopt, trparsfix)
 
   loglik <- NA
@@ -272,7 +327,7 @@ TRAISIE_loglik_choosepar <- function(trparsopt,
   } else {
     pars1 <- transform_parameters(trparsopt, trparsfix,
                                   idparsopt, idparsfix,
-                                  idparslist)
+                                  idparslist, structure_func)
 
     loglik <- TRAISIE_loglik_CS(parameter = pars1,
                                 datalist = datalist,
@@ -284,7 +339,9 @@ TRAISIE_loglik_choosepar <- function(trparsopt,
                                 num_hidden_states = num_hidden_states,
                                 cond = cond,
                                 verbose = verbose,
-                                num_threads = num_threads)
+                                num_threads = num_threads,
+                                sampling = sampling,
+                                n_integration = n_integration)
 
     if (is.nan(loglik) || is.na(loglik)) {
       warning("There are parameter values used which cause

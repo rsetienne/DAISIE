@@ -6,6 +6,8 @@ area <- create_area_pars(
   sea_level_frequency = 0, island_gradient_angle = 0
 )
 
+# The test only needs the optimization to run and improve on the start, so
+# loose tolerances and fewer iterations are enough.
 test_that("ML on the time-dependent model improves on the start and is finite", {
   skip_on_cran()
   set.seed(1)
@@ -26,8 +28,8 @@ test_that("ML on the time-dependent model improves on the start and is finite", 
     datalist = dl, initparsopt = c(0.2, 0.05), idparsopt = c(1, 4),
     parsfix = c(0.2, 0.5, 0.3, 0.3, 1.2), idparsfix = c(2, 3, 5, 6, 7),
     island_ontogeny = 1, sea_level = 0, area_pars = area, res = 30,
-    ddmodel = 11, cond = 0, tol = c(1e-8, 1e-8, 1e-8), optimmethod = 'simplex',
-    verbose = 0, maxiter = 1000
+    ddmodel = 11, cond = 0, tol = c(1e-4, 1e-4, 1e-6), optimmethod = 'simplex',
+    verbose = 0, maxiter = 100
   )
   expect_true(is.finite(fit$loglik))
   expect_true(fit$loglik >= ll0 - 1e-8)

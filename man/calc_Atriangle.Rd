@@ -16,7 +16,14 @@ the simulation time, but island age).}
 age when the ontogeny peak should occur (i.e. 0.5 means a peak halfway in
 time).}
 
+\item{proptime_curr}{A numeric from 0 to 1. The present time (the island
+age in the data or the simulation time) as a proportion of the total
+island age.}
+
 \item{Amax}{A numeric value for maximum island area during the simulation.}
+
+\item{Acurr}{A numeric value for the current island area (the area at
+the present).}
 }
 \value{
 Numeric

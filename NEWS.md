@@ -1,5 +1,179 @@
-# DAISIE (development version)
+# DAISIE 5.2.0
 
+* Bug fix in the trait-dependent simulation with two carrying capacities
+(`DAISIE_sim_trait_dep_2K()`, `K2` in `trait_pars`): the transition rate from
+state 2 to state 1 was limited by `K2` instead of the carrying capacity of
+state 1, `K`, because `get_trans_rate()` read `trait_pars$K`, which does not
+exist and partially matched `trait_pars$K2`. It now uses `K`, in R (new
+argument `K1` of `get_trans_rate()`) and in the C++ simulation engine.
+Simulations with `K2` change.
+* Bug fix in the trait-dependent simulations (`DAISIE_sim_trait_dep()`,
+`DAISIE_sim_trait_dep_2K()`): if no clade was present on the island,
+`not_present` was `M` instead of `M + M2`, leaving out the mainland species of
+trait state 2.
+* TRAISIE: `TRAISIE_calc_ml()` is renamed to `TRAISIE_ml()`. New
+`TRAISIE_sim_CS()` simulates the clade-specific trait-dependent model with
+hidden states. `TRAISIE_loglik_CS()` gains `sampling = "n"` (numbers of
+missing species per observed trait state, besides the sampling fractions of
+`sampling = "rho"`), with three methods to integrate over the unknown traits
+of the missing species (`n_integration = "power_series"`, the default,
+`"grid"` or `"hcubature"`, which needs the suggested package cubature), and
+test dataset `datalist_test_TRAISIE_n`. It now handles stac 3 (recolonization)
+and uses the mainland pool sizes per state when the datalist gives them. Bug
+fixes in the TRAISIE likelihood: a missing factor `E` in the cladogenesis term
+of the C++ right-hand side (interval 3); the R right-hand sides (used with the
+deSolve methods) lacked the colonization terms of the mainland ancestor that
+the C++ ones have; the initial conditions for stac 3 without branching times
+(`DM3` in `TRAISIE_get_initial_conditions2()`) used a vector in a sequence
+(`:`); `TRAISIE_logp0()` ignored its `atol` and `rtol`; and the conditioning
+on at least one colonization (`cond = 1` or `"proper_cond"`) was not applied.
+* Bug fix in the older C++ simulator `daisie_sim_rcpp()`
+(`src/DAISIE_sim.cpp`): the sea-level amplitude was read from
+`area_pars["amplitude"]`, a name that `create_area_pars()` does not create; it
+is now read from `area_pars["sea_level_amplitude"]`.
+* Bug fixes in the rate-shift likelihood `DAISIE_SR_loglik_CS()` for a maximum
+colonization time (stac 1, 5 to 9). It used an older treatment that differed
+from `DAISIE_loglik_CS_M1()`: for stac 1 and 5 with a maximum colonization
+time younger than the island age the colonizations before that time were not
+excluded properly, the conversion at the first branching time of stac 6 and 7
+was weighted differently (by 0.4 in the log-likelihood with constant rates),
+and stac 8 and 9 were not handled at all but gave a value (wrong by up to
+3.9). It now does the same as `DAISIE_loglik_CS_M1()`, with the exact
+two-dimensional system integrated on both sides of the shift. Without a shift
+the two now agree for all stac, and with a shift the likelihood of an unknown
+colonization time equals the likelihood with a known colonization time
+integrated over the window (new tests). Also, an interval that started or
+ended exactly at the shift time stopped with an error.
+* Bug fix in the clade-specific likelihood with a maximum colonization time
+younger than the island age (and, since the fix for non-oceanic islands
+below, equal to the island age on a non-oceanic island), for stac 1, 5, 6, 7,
+8 and 9: the exact system that keeps track of species that descend from
+colonizations before and after the maximum colonization time
+(`DAISIE_loglik_rhs_precomp2()`) used linear diversity dependence in
+cladogenesis and colonization and a constant extinction rate whatever
+`ddmodel` was. It now uses the rates of `ddmodel`, from the same function as
+the other systems. Log-likelihoods change by up to 0.03 (ddmodel 1), 0.07
+(ddmodel 2 and 21) and 0.17 (ddmodel 3) in the tests; ddmodel 11 is
+unchanged, and with ddmodel 0 the value of K no longer matters.
+* Bug fix for ddmodel 1 (only cladogenesis is diversity dependent): the
+clade-specific likelihood (`DAISIE_loglik_CS_M1()`, `DAISIE_loglik_CS_shift()`
+and `DAISIE_SR_loglik_CS_M1()`) truncated the number of species at
+ceiling(K) + 1, whatever `pars2[1]` was, as for ddmodel 11. With ddmodel 1
+colonization and anagenesis are not diversity dependent, so the mainland
+species can recolonize and become endemic again any number of times and the
+number of species that are not in the data is not bounded by K; the
+probability beyond the truncation was lost. The likelihood was too low, by
+less than 1e-4 for typical parameters but by 0.1 to 1 in the log-likelihood
+when colonization and anagenesis are fast compared to K (for example lac 0.5,
+mu 0.3, K 3, gam 1, laa 1.5 on an island of age 10). The truncation at K is
+now used for ddmodel 11 only; for ddmodel 1 `pars2[1]` is used, as for the
+other ddmodels.
+* Bug fix in the clade-specific likelihood of an endemic clade with a maximum
+colonization time (stac 6 and 7). At the first branching point the cladogenesis
+rate was evaluated as if no species were in the data (`k1 = 0`) instead of the
+colonist (`k1 = 1`), so it was taken at one species too few. This changes
+`DAISIE_loglik_CS_M1()`, also in the time-dependent model, only when
+cladogenesis is diversity dependent (finite `K`); with constant rates the
+result is unchanged. In `DAISIE_loglik_CS_shift()` the same applied, and in
+addition the probabilities of stac 6 and 7 were converted twice at the first
+branching point and Q^1_{M,n} for n > 0 was set to zero at the maximum or
+minimum colonization time (stac 6 to 9); there results change also with
+constant rates. The likelihood of stac 6 and 7 now equals that of stac 2 and 3
+integrated over the colonization time, and the rate-shift likelihood without a
+shift equals `DAISIE_loglik_CS_M1()` (new tests). Stored test values for stac 6
+and 7 were updated.
+* Bug fix for ddmodel 3 (extinction depends on the number of species): in the
+clade-specific likelihood the extinction of the non-endemic mainland species
+in the equation for Q^k_n was evaluated for one species too many (mu_{n+k+2}
+instead of mu_{n+k+1}), in the R, C++ and Fortran right-hand sides (not in the
+system for a maximum colonization time, which was right). Likelihoods with
+ddmodel 3 change by about 0.01 to 0.03; other ddmodels are not affected.
+* Bug fix in the clade-specific likelihood with a maximum colonization time
+younger than the island age (exact two-dimensional system): at the conversion
+to the one-dimensional system the last column of Q^0_{n1,n2} and
+Q^{M,0}_{n1,n2} was not cleared after the shift, so its unweighted values
+entered the sums. This is an error at the edge of the truncated state space;
+it matters mainly for stac 9 with a small K (3e-3 in the log-likelihood for
+K = 3, 3e-6 for K = 6, 3e-11 with constant rates).
+* Bug fix for `function_to_optimize = "DAISIE_approx"` with a maximum
+colonization time younger than the island age (stac 6 to 9): at the minimum
+colonization time or the first branching time Q^1_{M,n} for n > 0 was set to
+zero instead of Q^{M,0}_n, as it is in the branch for a maximum colonization
+time equal to the island age. Log-likelihoods change by 0.01 to 0.04, also
+with constant rates. The exact likelihood (`"DAISIE"`) is not affected.
+* Non-oceanic islands (`probability_of_init_presence` > 0) with a maximum
+colonization time equal to the island age (stac 1, 5 to 9): the shortcut for
+a maximum colonization time equal to the island age counted a species that is
+present at the start of the island as the colonist, unlike the exact
+calculation for a maximum colonization time younger than the island age and
+unlike the comment in the code, so that the likelihood jumped (by up to 0.2 in
+the log-likelihood) at the island age. The exact calculation is now used
+whenever `probability_of_init_presence` > 0; oceanic islands are not affected.
+* Recolonization is no longer diversity dependent by default. Recolonization,
+the colonization of the island by a mainland species that is already present as
+a non-endemic species, resets the colonization time of that species but does
+not add a species, so it now occurs at rate `gam` per such mainland species, in
+the simulations (R and C++) and in all likelihoods (clade-specific, also with a
+maximum colonization time, time-dependent, rate shifts, island-wide with all
+three `rhs` methods). Colonization by a mainland species that is not present as
+a non-endemic is diversity dependent as before. Previous versions multiplied
+recolonization by the same diversity-dependence factor; this is restored with
+`dd_recolonization = TRUE`:
+  * for the clade-specific likelihood and maximum likelihood functions
+  (`DAISIE_loglik_CS()`, `DAISIE_ML_CS()`, `DAISIE_ML()`, `DAISIE_SR_ML_CS()`,
+  `DAISIE_MW_ML()`, ...) as an element of `CS_version`:
+  `CS_version = create_CS_version(dd_recolonization = TRUE)`;
+  * for the island-wide likelihood (`DAISIE_loglik_IW()`, `DAISIE_ML_IW()`) and
+  the simulations (`DAISIE_sim_cr()`, `DAISIE_sim_time_dep()`,
+  `DAISIE_sim_cr_shift()`, `DAISIE_sim_trait_dep()`,
+  `DAISIE_sim_trait_dep_2K()`, `DAISIE_sim_relaxed_rate()`, `DAISIE_sim_MW()`)
+  as the argument `dd_recolonization`.
+
+  The default is `dd_recolonization = FALSE`. Results differ only when
+colonization is diversity dependent (`ddmodel` 11 or 21, finite `K`, and in the
+time-dependent models) and the data contain colonization times. This also
+holds for the likelihood with a maximum colonization time and an exact
+treatment of earlier colonizations (see the bug fix for ddmodel 1, 2, 3 and 21
+above). The tests with stored values of DAISIE up to version 5.0.3 now use
+`dd_recolonization = TRUE`, and each has a copy with the values for
+`dd_recolonization = FALSE`.
+* American English spelling (e.g. colonization) in the documentation, comments,
+messages and vignettes. Identifiers, data element names and literal values are
+unchanged (e.g. `all_colonisations`, the column `"Colonisation time (BP)"` and
+`sigmoidal_par = 'colonisation'`).
+* Assignments use `<-` instead of `=` throughout the R code, the tests and the
+examples.
+
+* DAISIE_loglik_IW() and DAISIE_ML_IW(): new argument `rhs` to save memory in
+large island-wide (IW) problems. The default, `rhs = "tables"`, is the existing
+method and has not changed. With `rhs = "direct"` the right-hand side of the
+ODEs and the event steps between the ODE segments (colonization, speciation,
+first speciation in a clade) are computed on the fly in C++
+(src/DAISIE_IW_direct.cpp) from the state itself (n1, n2 and the configuration
+of the open clades), instead of from coefficient tables and the matrix `ki` that
+are built in R for every segment. The state numbering is the same as for the
+tables, and the likelihood is the same (the same up to the last digits in the
+tests). It is only available for the C++ solvers (`methode = "odeint::..."`),
+and stops with an error if the state space has more than 2^31 - 1 states (the
+number of states is n1 x n2 x 2^(number of clades that are open at the same
+time), with n1 and n2 at most `pars2[1]`). In our benchmarks (Linux, 2 cores, `odeint::runge_kutta_fehlberg78`) the
+peak memory above the baseline was about 180 bytes per state with `"direct"`
+against 400 to 450 bytes per state with `"tables"` for 3 to 6.5 million states;
+the rest is the memory of the solver itself, which does not depend on `rhs`.
+The aim is memory, not speed; in these benchmarks the runs were also faster.
+With `rhs = "compact"` (a variant of `"direct"`, same arithmetic) the states
+with probability exactly 0 are in addition not stored: for a finite K' these are
+the states with n1 + n2 > ceiling(K') - k, where k is the number of events
+(colonizations and speciations) so far, so the stored state space is a triangle
+that gets smaller with every event. It gives the same likelihood as `"direct"`
+(the same to the last digit in the tests), saves nothing for K' = Inf or when
+`pars2[1]` is less than about half of K', and is not available for
+`methode = "odeint::rosenbrock4"` (its sparse Jacobian assumes the full box).
+In our benchmarks with `pars2[1]` equal to K' and 0.9 to 15 million states in the
+box, the peak memory above the baseline was 0.25 to 0.65 times that of `"direct"`
+(for example 329 against 1176 MB for 12 open clades and K' = 40; the rest is
+again the memory of the solver); it also ran faster there, but speed is not the
+aim.
 * DAISIE_DE: the n-sampling likelihood of clades with missing species is now
 computed by default with a truncated power series. All state variables of the
 D-E equations are propagated as power series in the initial value of E, so the
@@ -14,11 +188,16 @@ new argument `n_method` of `DAISIE_DE_loglik_CS()` (`"power_series"`,
 and the new argument `n_method` of `create_CS_version()`. If the chosen method
 fails, the next one in this order is tried. With `sampling = "rho"`, `n_method`
 is not used and is set to `NA` automatically (its default is then `NA`).
-* DAISIE_DE: an endemic clade with a maximum colonisation time and a single
+* DAISIE_DE: an endemic clade with a maximum colonization time and a single
 sampled species (stac 6 with two branching times, e.g. Turnagra in the New
 Zealand birds data) is now treated as an endemic singleton with a maximum
-colonisation time (stac 5), as in `DAISIE_loglik_CS()`. Previously its
+colonization time (stac 5), as in `DAISIE_loglik_CS()`. Previously its
 log-likelihood was `-Inf` (rho-sampling) or an error (n-sampling).
+* Fixed a memory-protection error in the C++ simulation engine
+(`src/DAISIE_sim_engine.cpp`, used by the simulations with `use_rcpp = TRUE` and
+non-oceanic islands): the result could be garbage collected while R's random
+number state was saved at the end of the call, which could crash R or corrupt
+the simulated data.
 
 # DAISIE 5.0.0
 
@@ -76,7 +255,7 @@ capacity. (@Dehayem, @HHildenbrandt, @rsetienne)
 # DAISIE 4.4.0
 
 * No longer include patched version of `boost/numeric/odeint/stepper/bulirsch_stoer.hpp`,
-address the issue by passing previously uninitialised variable as `boost::units::quantity<boost::units::si::dimensionless, double>`.
+address the issue by passing previously uninitialized variable as `boost::units::quantity<boost::units::si::dimensionless, double>`.
 * Document return type of exported Rcpp functions.
 * Move all internal non-error printing to console `message()` and `warning()`. 
 Add internal functions to address this. `verbose` variable is now numeric, 
@@ -166,7 +345,7 @@ which (see `stac_key` vignette for details on each case):
   * The divergence time is unknown but known to have occurred *before* a 
   specific point in time in the island's existence (usually known when dated 
   population level phylogenetic data is available).
-* Improve and finalise the continental island estimation scenario, when there 
+* Improve and finalize the continental island estimation scenario, when there 
 are initially species present on the island on inception. 
 * Improve tests related to the two points above.
 * Remove DAISIE time dependent estimation code for now to ease work on the remaining
@@ -229,7 +408,7 @@ without the `odeint::`-prefix, the `deSolve::ode` method is assumed. `deSolve::o
 **N.B.: MacOS users may experience issues when installing DAISIE, especially when on MacOS Big Sur. If that is you case, please see [here](https://github.com/rsetienne/DAISIE/blob/6da0e3f65680d5f237345ef80935bda7541cf230/doc/DAISIE_macOS.md) for detailed installation instructions.**
 
 * Fix bug when calculating conditional probabilities, which are now correctly calculated from island age to the present.
-* Fix bug when calculating probabilities upon migration, which assumed no recolonisation was possible in the CS model. Handling recolonisation in the same manner is not possible for the IW model, so an approximation is now made. The influence of the bug and of the approximation in the IW model is expected to be minimal, particularly in cases where the colonisation rate is low. Such cases of low colonisation are the norm.
+* Fix bug when calculating probabilities upon migration, which assumed no recolonization was possible in the CS model. Handling recolonization in the same manner is not possible for the IW model, so an approximation is now made. The influence of the bug and of the approximation in the IW model is expected to be minimal, particularly in cases where the colonization rate is low. Such cases of low colonization are the norm.
 * Add `num_cycles` argument to ML functions, allowing to specify how many cycles the optimizer should take. Defaults to 1.
 * Minor vignette corrections.
 * Improve README.md documentation.
@@ -295,4 +474,4 @@ Contains the functions used in:
 
 * Valente L., Phillimore A.B., Melo M. et al. (2020) A simple dynamic model explains the diversity of island birds worldwide.  Nature , 579, 92–96. https://doi.org/10.1038/s41586-020-2022-5
 
-* Hauffe T, Delicado D, Etienne R.S. and Valente L. (2020) Lake expansion elevates equilibrium diversity via increasing colonisation. Journal of Biogeography. https://doi.org/10.1111/jbi.13914
+* Hauffe T, Delicado D, Etienne R.S. and Valente L. (2020) Lake expansion elevates equilibrium diversity via increasing colonization. Journal of Biogeography. https://doi.org/10.1111/jbi.13914
