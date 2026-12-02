@@ -36,22 +36,26 @@ potentially colonize the island(s).}
 0 - no dependency, positive value - cladogenesis increases with area,
 negative value - cladogenesis decreases with area
 \cr \code{pars[3]} corresponds to mu_0 (initial extinction rate)
-\cr \code{pars[4]} corresponds to x (dependency of extinction on area)
-0 - no dependency, positive value - extinction increases with area,
-negative value - extinction decreases with area.
+\cr \code{pars[4]} corresponds to x (dependency of extinction on area:
+mu = mu_0 * area^-x) 0 - no dependency, positive value - extinction
+decreases with area, negative value - extinction increases with area.
 \cr \code{pars[5]} corresponds to K_0  (initial
 carrying capacity). Set K=Inf for non-diversity dependence.
 \cr \code{pars[6]} corresponds to z
 (dependency of K on area). 0 - no dependency, positive value - K increases with area,
 negative value - K decreases with area.
 \cr \code{pars[7]} corresponds to gamma_0 (initial immigration rate)
-\cr \code{pars[8]} corresponds to alpha (dependency of immigration on island isolation).
-0 - no dependency, positive value - immigration increases with distance,
-negative value - immigration decreases with distance
+\cr \code{pars[8]} corresponds to alpha (dependency of immigration on
+island isolation: gamma = gamma_0 * distance^-alpha). 0 - no dependency,
+positive value - immigration decreases with distance, negative value -
+immigration increases with distance. This is the same convention as in
+\code{\link{DAISIE_MW_ML}}. In the sigmoidal colonisation model, alpha is
+the steepness of the decreasing sigmoid.
 \cr \code{pars[9]} corresponds to lambda^a_0 (initial anagenesis rate)
-\cr \code{pars[10]} corresponds to beta (dependency of anagenesis on island isolation).
-0 - no dependency,positive value - anagenesis increases with distance, negative value
-- anagenesis decreases with distance.
+\cr \code{pars[10]} corresponds to beta (dependency of anagenesis on
+island isolation: lambda^a = lambda^a_0 * distance^beta). 0 - no
+dependency, positive value - anagenesis increases with distance, negative
+value - anagenesis decreases with distance.
 \cr \code{pars[11]} corresponds to d0, parameter that describes
 interactive/additive effect of isolation and area on cladogenesis (power models);
 or that describes the shape of the sigmoidal relationship between

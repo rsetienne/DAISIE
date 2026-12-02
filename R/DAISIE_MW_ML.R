@@ -84,9 +84,6 @@ distance_dep_options1_fun <- function()
   )
 }
 
-#' @importFrom foreach foreach
-#' @importFrom doParallel registerDoParallel
-#' @importFrom foreach %dopar%
 
 DAISIE_MW_loglik_choosepar <- function(
   trparsopt,
@@ -146,62 +143,34 @@ DAISIE_MW_loglik_choosepar <- function(
         pars1new <- convert_parameters_MW(pars1 = pars1,area = area,distance = distance,M = M,distance_dep = distance_dep)
         datalist[[i]][[1]]$pars1new <- pars1new
       }
-      if(max(pars1new[c(1,2,4,5)]) > 1E+10)
+      max_rates <- max(vapply(datalist, function(island) {
+        max(island[[1]]$pars1new[c(1, 2, 4, 5)])
+      }, numeric(1)))
+      if(max_rates > 1E+10)
       {
         loglik <- -Inf
       } else
       {
-        if(parallel != 'no')
-        {
-          if(parallel == 'local')
-          {
-            cpus <- min(cpus,parallel::detectCores())
-            cl <- parallel::makeCluster(cpus - 1)
-            doParallel::registerDoParallel(cl)
-            on.exit(parallel::stopCluster(cl))
-          } else
-            if(parallel == 'cluster')
-            {
-              if(.Platform$OS.type != "unix")
-              {
-                warning('cluster does not work on a non-unix environment, choose local instead.')
-                return(-Inf)
-              }
-              doMC::registerDoMC(cpus - 1)
-            }
-
-          #X = NULL; rm(X);
-          loglik <- foreach::foreach(
-              #X = datalist,
-              i = seq_along(datalist),
-              .combine = sum,
-              .export = c("pars2"),
-              .packages = c('DAISIE','foreach','deSolve','doParallel')) %dopar%
-              DAISIE_loglik_all(pars1 = datalist[[i]][[1]]$pars1new,
-              #DAISIE_loglik_all(pars1 = X[[1]]$pars1new,
-                                pars2 = pars2,
-                                datalist = datalist[[i]],
-                                #datalist = X,
-                                methode = methode,
-                                CS_version = CS_version,
-                                abstolint = abstolint,
-                                reltolint = reltolint)
-        } else {
-          loglik <- 0
-          if(pars2[4] == 0.5) pb <- utils::txtProgressBar(min = 0, max = length(datalist), style = 3)
-          for(i in 1:length(datalist))
-          {
-            loglik <- loglik + DAISIE_loglik_all(pars1 = datalist[[i]][[1]]$pars1new,
-                                                pars2 = pars2,
-                                                datalist = datalist[[i]],
-                                                methode = methode,
-                                                CS_version = CS_version,
-                                                abstolint = abstolint,
-                                                reltolint = reltolint)
-            if(pars2[4] == 0.5) utils::setTxtProgressBar(pb, i)
-          }
-          if(pars2[4] == 0.5) close(pb)
+        # The clades of all islands are computed together; with parallel
+        # computation they are distributed over the (persistent) workers
+        # started by DAISIE_MW_ML(), with the slowest clades first.
+        # Outside DAISIE_MW_ML() (or with workers started by
+        # DAISIE_parallel_start()), the setting of parallel applies to this
+        # evaluation only.
+        if (is.null(.DAISIE_parallel$mode) ||
+            identical(.DAISIE_parallel$owner, "user")) {
+          old <- DAISIE_parallel_begin(parallel = parallel, cpus = cpus)
+          on.exit(DAISIE_parallel_end(old), add = TRUE)
         }
+        loglik <- DAISIE_loglik_CS_islands(
+          pars1_list = lapply(datalist, function(island) island[[1]]$pars1new),
+          pars2 = pars2,
+          datalist_list = datalist,
+          methode = methode,
+          CS_version = CS_version,
+          abstolint = abstolint,
+          reltolint = reltolint,
+          progress = isTRUE(pars2[4] == 0.5))
       }
       if(is.nan(loglik) || is.na(loglik))
       {
@@ -251,7 +220,7 @@ DAISIE_MW_loglik_choosepar <- function(
 #' id = 7 corresponds to gamma0 (immigration rate for unit distance) \cr
 #' id = 8 corresponds to alpha (exponent of 1/distance for immigration rate) \cr id = 9 corresponds to lambda^a0 (anagenesis rate for
 #' unit distance) \cr
-#' id = 10 corresponds to beta (exponent of 1/distance for anagenesis rate) \cr
+#' id = 10 corresponds to beta (exponent of distance for anagenesis rate) \cr
 #' id = 11 corresponds to d0 in models M15 to M19, and models with
 #' distance_dep = 'sigmoidal_col', 'sigmoidal_ana' or 'sigmoidal_clado';
 #' or d0 for colonization (when specifying distance_dep = 'sigmoidal_col_ana'\cr
@@ -310,11 +279,17 @@ DAISIE_MW_loglik_choosepar <- function(
 #' * M22 and M26 - 'sigmoidal_clado'\cr
 #' * M23 and M27 - 'sigmoidal_col_ana' \cr
 #' @param parallel Sets whether parallel computation should be used. Use 'no'
-#' if no parallel computing should be used, 'cluster' for parallel computing on
-#' a unix/linux cluster, and 'local' for parallel computation on a local
-#' machine.
-#' @param cpus Number of cpus used in parallel computing. Default is 3. Will
-#' not have an effect if parallel = 'no'.
+#' if no parallel computing should be used, and 'local' (or, equivalently,
+#' 'cluster') for parallel computation: the likelihoods of the clades of all
+#' islands are distributed over \code{cpus} worker processes, with the clades
+#' that take longest to compute first. The workers are started once and kept
+#' alive during the whole optimization. With 'auto', parallel computation is
+#' only used if a likelihood evaluation takes longer than 0.5 seconds (option
+#' \code{DAISIE.parallel_threshold}).
+#' @param cpus Number of worker processes used in parallel computing, at most
+#' the number of available cores (see \code{\link{DAISIE_available_cores}}).
+#' Default is 3. \code{NULL} means the number of available cores. Will not
+#' have an effect if parallel = 'no'.
 #' @param num_cycles The number of cycles the optimizer will go through.
 #'   Default is 1.
 #' @return The output is a dataframe containing estimated parameters and
@@ -332,13 +307,13 @@ DAISIE_MW_loglik_choosepar <- function(
 #' \item{z}{ gives the maximum likelihood estimate of z, the exponent of area
 #' for the carrying capacity}
 #' \item{gamma0}{ gives the maximum likelihood
-#' estimate of gamma0, the immigration rate for unit distance} \item{y}{ gives
-#' the maximum likelihood estimate of alpha, the exponent of 1/distance for the
-#' rate of colonization}
+#' estimate of gamma0, the immigration rate for unit distance} \item{alpha}{
+#' gives the maximum likelihood estimate of alpha, the exponent of 1/distance
+#' for the rate of colonization}
 #' \item{lambda_a0}{ gives the maximum likelihood
 #' estimate of lambda^a0, the rate of anagenesis for unit distance}
 #' \item{beta}{ gives the maximum likelihood estimate of beta, the exponent of
-#' 1/distance for the rate of anagenesis}
+#' distance for the rate of anagenesis}
 #' \item{d0}{ gives the maximum likelihood estimate of d0, the parameter that
 #' controls the interactive or sigmoidal functions}
 #' \item{loglik}{ gives the maximum loglikelihood}
@@ -453,6 +428,10 @@ DAISIE_MW_ML <- function(
   trparsfix[which(parsfix == Inf)] <- 1
   pars2 <- c(res,ddmodel,cond,verbose,island_ontogeny)
   optimpars <- c(tol, maxiter, verbose)
+  # The worker processes for parallel computation are started once and kept
+  # alive during the optimization
+  old_parallel <- DAISIE_parallel_begin(parallel = parallel, cpus = cpus)
+  on.exit(DAISIE_parallel_end(old_parallel), add = TRUE)
   initloglik <- DAISIE_MW_loglik_choosepar(trparsopt = trparsopt,trparsfix = trparsfix,idparsopt = idparsopt,idparsfix = idparsfix,pars2 = pars2,datalist = datalist,methode = methode,CS_version = CS_version,abstolint = tolint[1],reltolint = tolint[2],distance_type = distance_type,parallel = parallel,cpus = cpus,distance_dep = distance_dep)
   message("The loglikelihood for the initial parameter values is ", initloglik)
   if(initloglik == -Inf)

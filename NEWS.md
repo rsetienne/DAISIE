@@ -1,5 +1,49 @@
 # DAISIE 5.2.0
 
+* Faster likelihood computations for large data sets. The likelihoods of the
+colonist lineages (clades) are computed in parallel on worker processes that
+are started once and kept alive during the whole maximum likelihood
+optimization (instead of being started for every likelihood evaluation, as
+`DAISIE_MW_ML()` did). The clades that take longest to compute (measured in
+the previous evaluation) are started first, and in `DAISIE_MW_ML()` and
+`DAISIE_ML()` with `datatype = "multiple"` the clades of all islands are
+distributed together. New arguments `parallel` and `cpus` of `DAISIE_ML()`
+and `DAISIE_SR_ML()`; with `parallel = "auto"` (default) the workers are only
+started when a likelihood evaluation takes longer than 0.5 seconds (option
+`DAISIE.parallel_threshold`), and `cpus = NULL` (default) uses
+`DAISIE_available_cores()`. New functions `DAISIE_parallel_start()` and
+`DAISIE_parallel_stop()` keep workers alive across likelihood computations
+outside an optimization. The sockets to the workers use TCP_NODELAY, which
+removes a delay of about 40 ms per message. Parallel and serial computation
+give identical results. Packages foreach and doParallel are no longer needed.
+* Identical clades (same status, branching times, number of missing species
+and type) are computed only once in `DAISIE_DE_loglik_CS()`,
+`DAISIE_SR_loglik_CS()` and `TRAISIE_loglik_CS()`, as they already were in
+`DAISIE_loglik_CS()`, which now finds them by hashing instead of comparing
+each clade with all earlier ones. For the IW model with recolonization
+(`CS_version$model = 0`) clades are only considered identical if their
+colonization histories are identical too.
+* Bug fix in `DAISIE_DE`: the likelihood variables of the D-E equations decay
+along the branches, and were integrated without rescaling. When they fell
+below the absolute tolerance of the ODE solver (e.g. non-endemic species with
+a high anagenesis rate), the step size control ignored them and the result
+was wrong (for a non-endemic species colonizing 2 time units ago with
+lambda^a = 40, the loglikelihood was -42.3 instead of -85.6). When the
+loglikelihood of a clade was below about -745 (large endemic clades), the
+likelihood underflowed to zero, the loglikelihood was -Inf and with missing
+species all n-sampling methods failed. The likelihood variables are now
+rescaled during the integration and the log of the scale factor is kept
+separately, also in the power series, Cauchy integral and numerical
+differentiation methods for missing species.
+* `DAISIE_MW_ML()`: the check for rates larger than 1e10 used only the last
+island; it now uses all islands.
+* Documentation: alpha (and x) in `DAISIE_sim_MW()` was described with the
+wrong sign. Colonization is gamma_0 * distance^-alpha in both the simulation
+and `DAISIE_MW_ML()`, so a positive alpha means that colonization decreases
+with distance; extinction is mu_0 * area^-x. In `DAISIE_MW_ML()`, beta is the
+exponent of distance (not of 1/distance) for anagenesis, and the output
+column for alpha was documented as y.
+
 * New triangular island ontogeny (`island_ontogeny = "triangle"` or `2`): the
 island area grows linearly from 0 at the island's birth to `max_area` at
 `proportional_peak_t * total_island_age`, then declines linearly to

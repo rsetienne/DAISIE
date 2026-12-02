@@ -24,6 +24,20 @@
 #' specified once, with non-negative values, and \code{ddmodel} 11 is assumed.
 #' @param sea_level Sea level model for the time-dependent model; 0 or
 #' \code{"const"} for constant, 1 or \code{"sine"} for sinusoidal.
+#' @param parallel Parallel computation of the likelihoods of the colonist
+#' lineages (clades), for the clade-specific models (DAISIE and DAISIE_DE, also
+#' with \code{datatype = 'multiple'}). With \code{'auto'} (default), worker
+#' processes are started when a likelihood evaluation takes longer than 0.5
+#' seconds (this can be changed with the option
+#' \code{DAISIE.parallel_threshold}); with \code{'local'} they are always
+#' started; with \code{'no'} the computation is serial. The workers are
+#' started once and kept alive during the whole optimization, and the clades
+#' that take longest to compute are started first. Not used for the relaxed-rate
+#' model with \code{CS_version$parallel = TRUE}, which has its own parallel
+#' computation. See also \code{\link{DAISIE_parallel_start}}.
+#' @param cpus Number of worker processes for parallel computation, at most
+#' the number of available cores (see \code{\link{DAISIE_available_cores}}),
+#' which is also the default (\code{NULL}).
 #'
 #' @return The output is a dataframe containing estimated parameters and
 #' maximum loglikelihood.
@@ -194,7 +208,18 @@ DAISIE_ML_CS <- DAISIE_ML <- function(
     num_cycles = 1,
     equal_extinction = TRUE,
     area_pars = NULL,
-    sea_level = 0) {
+    sea_level = 0,
+    parallel = "auto",
+    cpus = NULL) {
+
+  # Worker processes for parallel computation are started (at most) once and
+  # kept alive during the whole optimization
+  if (is.list(CS_version) && isTRUE(CS_version$parallel) &&
+      parallel == "auto") {
+    parallel <- "no"
+  }
+  old_parallel <- DAISIE_parallel_begin(parallel = parallel, cpus = cpus)
+  on.exit(DAISIE_parallel_end(old_parallel), add = TRUE)
 
   if (datatype == "single") {
     if (is.na(island_ontogeny)) {

@@ -1191,22 +1191,89 @@ DAISIE_loglik_CS <- DAISIE_loglik_all <- function(
     CS_version = list(model = 1, function_to_optimize = 'DAISIE', sampling = 'n'),
     abstolint = 1E-16,
     reltolint = 1E-10) {
+  return(DAISIE_loglik_CS_islands(pars1_list = list(pars1),
+                                  pars2 = pars2,
+                                  datalist_list = list(datalist),
+                                  methode = methode,
+                                  CS_version = CS_version,
+                                  abstolint = abstolint,
+                                  reltolint = reltolint))
+}
+
+# Loglikelihood of several islands (or archipelagos), each with its own
+# parameters and data. The likelihoods of the clades of all islands are
+# computed together, so that they can be distributed over parallel workers
+# with the slowest ones first (see DAISIE_eval_units()).
+DAISIE_loglik_CS_islands <- function(
+    pars1_list,
+    pars2,
+    datalist_list,
+    methode = "odeint::runge_kutta_cash_karp54",
+    CS_version = list(model = 1, function_to_optimize = 'DAISIE', sampling = 'n'),
+    abstolint = 1E-16,
+    reltolint = 1E-10,
+    progress = FALSE) {
+  plans <- vector("list", length(datalist_list))
+  for (i in seq_along(datalist_list)) {
+    plans[[i]] <- DAISIE_loglik_CS_plan(pars1 = pars1_list[[i]],
+                                        pars2 = pars2,
+                                        datalist = datalist_list[[i]],
+                                        methode = methode,
+                                        CS_version = CS_version,
+                                        abstolint = abstolint,
+                                        reltolint = reltolint)
+  }
+  n_units <- vapply(plans, function(plan) length(plan$units), integer(1))
+  units <- unlist(lapply(plans, function(plan) plan$units), recursive = FALSE)
+  unit_logliks <- DAISIE_eval_units(units, progress = progress)
+  # A clade with likelihood zero makes the total likelihood zero; the serial
+  # computation then stops and leaves the remaining units (also those of
+  # other islands) uncomputed
+  stops <- vapply(units, function(unit) isTRUE(unit$stop_if_minus_inf),
+                  logical(1))
+  if (any(unit_logliks[stops] == -Inf, na.rm = TRUE)) {
+    return(-Inf)
+  }
+  last <- cumsum(n_units)
+  loglik <- 0
+  for (i in seq_along(plans)) {
+    idx <- seq_len(n_units[i]) + last[i] - n_units[i]
+    loglik <- loglik + DAISIE_loglik_CS_assemble(plans[[i]], unit_logliks[idx])
+  }
+  return(loglik)
+}
+
+# Prepares the computation of the loglikelihood of an island: checks the
+# input and lists the terms (units) that need to be computed: the
+# probability that a mainland lineage has no descendants on the island
+# (logp0, one for each type of species) and the likelihoods of the clades,
+# where identical clades are computed only once. The loglikelihood is
+# obtained by DAISIE_loglik_CS_assemble() from the values of the units. If
+# the loglikelihood is known without computing anything, it is in
+# $result.
+DAISIE_loglik_CS_plan <- function(
+    pars1,
+    pars2,
+    datalist,
+    methode = "odeint::runge_kutta_cash_karp54",
+    CS_version = list(model = 1, function_to_optimize = 'DAISIE', sampling = 'n'),
+    abstolint = 1E-16,
+    reltolint = 1E-10) {
 
   if (length(CS_version) > 1) {
     if (length(CS_version$function_to_optimize) > 0) {
       if( CS_version$function_to_optimize == 'DAISIE_DE') {
-        loglik <- DAISIE_DE_loglik_CS(pars1 = pars1,
-                                      pars2 = pars2,
-                                      datalist = datalist,
-                                      methode = methode,
-                                      abstolint = abstolint,
-                                      reltolint = reltolint,
-                                      equal_extinction = TRUE,
-                                      sampling = CS_version$sampling,
-                                      n_method = DAISIE_DE_n_method(
+        return(DAISIE_DE_loglik_CS_plan(pars1 = pars1,
+                                        pars2 = pars2,
+                                        datalist = datalist,
+                                        methode = methode,
+                                        abstolint = abstolint,
+                                        reltolint = reltolint,
+                                        equal_extinction = TRUE,
                                         sampling = CS_version$sampling,
-                                        n_method = CS_version$n_method))
-        return(loglik)
+                                        n_method = DAISIE_DE_n_method(
+                                          sampling = CS_version$sampling,
+                                          n_method = CS_version$n_method)))
       }
     }
   }
@@ -1288,7 +1355,20 @@ DAISIE_loglik_CS <- DAISIE_loglik_all <- function(
     )
   }
   pars1 <- as.numeric(pars1)
-  cond <- pars2[3]
+  plan <- list(model = "DAISIE", pars1 = pars1, pars2 = pars2, cond = pars2[3])
+  p0_unit <- function(pars) {
+    list(fun = "CS",
+         args = list(pars1 = pars,
+                     pars2 = pars2,
+                     brts = datalist[[1]]$island_age,
+                     stac = 0,
+                     missnumspec = 0,
+                     methode = methode,
+                     CS_version = CS_version,
+                     abstolint = abstolint,
+                     reltolint = reltolint),
+         key = paste("p0", datalist[[1]]$island_age))
+  }
   if (length(pars1) == 6) {
     endpars1 <- 6
   } else {
@@ -1299,50 +1379,22 @@ DAISIE_loglik_CS <- DAISIE_loglik_all <- function(
     {
       endpars1 <- length(pars1)
     }
-
-    logp0 <- DAISIE_loglik_CS_choice(
-      pars1 = pars1,
-      pars2 = pars2,
-      brts = datalist[[1]]$island_age,
-      stac = 0,
-      missnumspec = 0,
-      methode = methode,
-      CS_version = CS_version,
-      abstolint = abstolint,
-      reltolint = reltolint
-    )
-    if(logp0 >= 0 & pars1[2]/pars1[1] > 100)
-    {
-      logp0 <- approximate_logp0(gamma = pars1[4],
-                                 mu = pars1[2],
-                                 t = datalist[[1]]$island_age)
-    }
-    if(logp0 >= 0)
-    {
-      message('Positive values of loglik encountered without possibility for approximation. Setting loglik to -Inf.')
-      loglik <- -Inf
-      print_parameters_and_loglik(pars = pars1,
-                                  loglik = loglik,
-                                  verbose = pars2[4],
-                                  type = 'island_loglik')
-      return(loglik)
-    }
+    plan$two_types <- FALSE
+    p0_units <- list(p0_unit(pars1))
     if (is.null(datalist[[1]]$not_present)) {
-      loglik <- (datalist[[1]]$not_present_type1 +
-                   datalist[[1]]$not_present_type2) * logp0
-      numimm <- (datalist[[1]]$not_present_type1 +
-                   datalist[[1]]$not_present_type2) + length(datalist) - 1
+      plan$not_present <- datalist[[1]]$not_present_type1 +
+        datalist[[1]]$not_present_type2
     } else {
-      loglik <- datalist[[1]]$not_present * logp0
-      numimm <- datalist[[1]]$not_present + length(datalist) - 1
+      plan$not_present <- datalist[[1]]$not_present
     }
-    logcond <- logcondprob(numcolmin = cond,numimm = numimm,logp0 = logp0)
+    plan$numimm <- plan$not_present + length(datalist) - 1
     if (length(datalist) > 1) {
       for (i in 2:length(datalist)) {
         datalist[[i]]$type1or2 <- 1
       }
     }
   } else {
+    plan$two_types <- TRUE
     numimm <- datalist[[1]]$not_present_type1 +
       datalist[[1]]$not_present_type2 + length(datalist) - 1
     numimm_type2 <- length(
@@ -1353,7 +1405,8 @@ DAISIE_loglik_CS <- DAISIE_loglik_all <- function(
     if (is.na(pars1[11]) == FALSE && length(pars1) == 11) {
       if (pars1[11] < numimm_type2 / numimm |
           pars1[11] > (1 - numimm_type1 / numimm)) {
-        return(-Inf)
+        plan$result <- -Inf
+        return(plan)
       }
       datalist[[1]]$not_present_type2 <- max(
         0,
@@ -1362,105 +1415,119 @@ DAISIE_loglik_CS <- DAISIE_loglik_all <- function(
       datalist[[1]]$not_present_type1 <- numimm - (length(datalist) - 1) -
         datalist[[1]]$not_present_type2
     }
-    logp0_type1 <- DAISIE_loglik_CS_choice(
-      pars1 = pars1[1:5],
-      pars2 = pars2,
-      brts = datalist[[1]]$island_age,
-      stac = 0,
-      missnumspec = 0,
-      methode = methode,
-      CS_version = CS_version,
-      abstolint = abstolint,
-      reltolint = reltolint
-    )
-    if(logp0_type1 >= 0 & pars1[2]/pars1[1] > 100)
-    {
-      logp0_type1 <- approximate_logp0(gamma = pars1[4], mu = pars1[2], t = datalist[[1]]$island_age)
-    }
-    logp0_type2 <- DAISIE_loglik_CS_choice(
-      pars1 = pars1[6:10],
-      pars2 = pars2,
-      brts = datalist[[1]]$island_age,
-      stac = 0,
-      missnumspec = 0,
-      methode = methode,
-      CS_version = CS_version,
-      abstolint = abstolint,
-      reltolint = reltolint
-    )
-    if(logp0_type2 >= 0 & pars1[7]/pars1[6] > 100)
-    {
-      logp0_type2 <- approximate_logp0(gamma = pars1[9], mu = pars1[7], t = datalist[[1]]$island_age)
-    }
-    loglik <- datalist[[1]]$not_present_type1 * logp0_type1 +
-      datalist[[1]]$not_present_type2 * logp0_type2
-    #logcond <- (cond == 1) *
-    #  log(1 - exp((datalist[[1]]$not_present_type1 + numimm_type1) *
-    #                logp0_type1 +
-    #                (datalist[[1]]$not_present_type2 + numimm_type2) *
-    #                logp0_type2))
-    logcond <- logcondprob(numcolmin = cond,
-                           numimm = c(datalist[[1]]$not_present_type1 + numimm_type1,datalist[[1]]$not_present_type2 + numimm_type2),
-                           logp0 = c(logp0_type1,logp0_type2) )
+    plan$not_present_type1 <- datalist[[1]]$not_present_type1
+    plan$not_present_type2 <- datalist[[1]]$not_present_type2
+    plan$numimm_type1 <- numimm_type1
+    plan$numimm_type2 <- numimm_type2
+    p0_units <- list(p0_unit(pars1[1:5]), p0_unit(pars1[6:10]))
   }
-  loglik <- loglik - logcond
 
-  if(length(datalist) > 1)
-  {
-    duplicates_check_list <- list()
-    k <- 1
-    for(i in 2:length(datalist))
-    {
-      if(datalist[[i]]$type1or2 == 1)
-      {
+  # Clades: identical clades (same status, branching times, number of
+  # missing species and type, and, for the IW model with recolonization, the
+  # same colonization history) have the same likelihood, which is computed
+  # only once.
+  clade_units <- list()
+  plan$clade_unit <- integer(0)
+  if (length(datalist) > 1) {
+    fields <- c("stac", "branching_times", "missing_species", "type1or2")
+    if (CS_version[[1]] == 0) {
+      fields <- c(fields, "all_colonisations")
+    }
+    keys <- vapply(datalist[-1], DAISIE_clade_key, character(1),
+                   fields = fields)
+    first <- DAISIE_first_occurrence(keys)
+    unique_clades <- which(first == seq_along(first))
+    plan$clade_unit <- match(first, unique_clades)
+    clade_units <- lapply(unique_clades, function(j) {
+      clade <- datalist[[j + 1]]
+      if (clade$type1or2 == 1) {
         pars <- pars1[1:endpars1]
       } else {
         pars <- pars1[6:10]
       }
-      found <- FALSE
-      if(i > 2)
-      {
-        z <- 1
-        while(found == FALSE & z <= length(duplicates_check_list)) {
-          if(duplicates_check_list[[z]]$stac == datalist[[i]]$stac &
-             suppressWarnings(all(duplicates_check_list[[z]]$brts == datalist[[i]]$branching_times)) &
-             duplicates_check_list[[z]]$missnumspec == datalist[[i]]$missing_species &
-             duplicates_check_list[[z]]$type1or2 == datalist[[i]]$type1or2) {
-            loglik_i <- duplicates_check_list[[z]]$loglik
-            found <- TRUE
-          }
-          z <- z + 1
-        }
-      }
-      if(found == FALSE) {
-        loglik_i <- DAISIE_loglik_CS_choice(
-          pars1 = pars,
-          pars2 = pars2,
-          datalist = datalist[[i]],
-          brts = datalist[[i]]$branching_times,
-          stac = datalist[[i]]$stac,
-          missnumspec = datalist[[i]]$missing_species,
-          methode = methode,
-          CS_version = CS_version,
-          abstolint = abstolint,
-          reltolint = reltolint)
-      }
-      if(loglik_i == -Inf) return(loglik = -Inf)
-      loglik <- loglik + loglik_i
-      if(i == 2 | found == FALSE) {
-        duplicates_check_list[[k]] <- list(stac = datalist[[i]]$stac,
-                                           brts = datalist[[i]]$branching_times,
-                                           missnumspec = datalist[[i]]$missing_species,
-                                           type1or2 = datalist[[i]]$type1or2,
-                                           loglik = loglik_i)
-        k <- k + 1
-      }
+      list(fun = "CS",
+           args = list(pars1 = pars,
+                       pars2 = pars2,
+                       datalist = clade,
+                       brts = clade$branching_times,
+                       stac = clade$stac,
+                       missnumspec = clade$missing_species,
+                       methode = methode,
+                       CS_version = CS_version,
+                       abstolint = abstolint,
+                       reltolint = reltolint),
+           key = keys[j],
+           stop_if_minus_inf = TRUE)
+    })
+  }
+  plan$n_p0 <- length(p0_units)
+  plan$units <- c(p0_units, clade_units)
+  return(plan)
+}
+
+# Computes the loglikelihood of an island from the values of the units of
+# its plan (see DAISIE_loglik_CS_plan())
+DAISIE_loglik_CS_assemble <- function(plan, unit_logliks) {
+  if (!is.null(plan$result)) {
+    return(plan$result)
+  }
+  if (identical(plan$model, "DAISIE_DE")) {
+    return(DAISIE_DE_loglik_CS_assemble(plan, unit_logliks))
+  }
+  pars1 <- plan$pars1
+  cond <- plan$cond
+  if (!plan$two_types) {
+    logp0 <- unit_logliks[1]
+    if(logp0 >= 0 & pars1[2]/pars1[1] > 100)
+    {
+      logp0 <- approximate_logp0(gamma = pars1[4],
+                                 mu = pars1[2],
+                                 t = plan$units[[1]]$args$brts)
     }
+    if(logp0 >= 0)
+    {
+      message('Positive values of loglik encountered without possibility for approximation. Setting loglik to -Inf.')
+      loglik <- -Inf
+      print_parameters_and_loglik(pars = pars1,
+                                  loglik = loglik,
+                                  verbose = plan$pars2[4],
+                                  type = 'island_loglik')
+      return(loglik)
+    }
+    loglik <- plan$not_present * logp0
+    logcond <- logcondprob(numcolmin = cond, numimm = plan$numimm, logp0 = logp0)
+  } else {
+    island_age <- plan$units[[1]]$args$brts
+    logp0_type1 <- unit_logliks[1]
+    if(logp0_type1 >= 0 & pars1[2]/pars1[1] > 100)
+    {
+      logp0_type1 <- approximate_logp0(gamma = pars1[4], mu = pars1[2], t = island_age)
+    }
+    logp0_type2 <- unit_logliks[2]
+    if(logp0_type2 >= 0 & pars1[7]/pars1[6] > 100)
+    {
+      logp0_type2 <- approximate_logp0(gamma = pars1[9], mu = pars1[7], t = island_age)
+    }
+    loglik <- plan$not_present_type1 * logp0_type1 +
+      plan$not_present_type2 * logp0_type2
+    logcond <- logcondprob(numcolmin = cond,
+                           numimm = c(plan$not_present_type1 + plan$numimm_type1,
+                                      plan$not_present_type2 + plan$numimm_type2),
+                           logp0 = c(logp0_type1,logp0_type2) )
+  }
+  loglik <- loglik - logcond
+
+  clade_logliks <- unit_logliks[-seq_len(plan$n_p0)]
+  if (any(clade_logliks == -Inf, na.rm = TRUE)) {
+    return(-Inf)
+  }
+  for (i in seq_along(plan$clade_unit)) {
+    loglik <- loglik + clade_logliks[plan$clade_unit[i]]
   }
   if(length(pars1) == 5) pars1[6] <- 0
   print_parameters_and_loglik(pars = pars1,
                               loglik = loglik,
-                              verbose = pars2[4],
+                              verbose = plan$pars2[4],
                               parnames = c("lambda^c", "mu", "K", "gamma", "lambda^a", "prob_init_pres"),
                               type = 'island_loglik')
   return(loglik)
