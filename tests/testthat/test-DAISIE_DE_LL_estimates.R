@@ -137,11 +137,18 @@ test_that("DAISIE_DE and DAISIE agree", {
 
   datalist <- c(datalist, new_entries)
 
-  pars1 <- c(2.546591, 2.678781, 2.678781, 0.009326754, 1.008583)
+  # DAISIE truncates the number of species at pars2[1] = 50, DAISIE_DE does
+  # not. With cladogenesis well below extinction (1.5 versus 2.68) the
+  # truncation error is below 1e-7 in the log-likelihood, so the two can be
+  # compared with a tight tolerance. Near-critical rates (cladogenesis 2.55)
+  # needed pars2[1] = 100 and then still differed by 5e-5, and the
+  # two-dimensional system for a maximum colonization time costs time in
+  # proportion to pars2[1]^2.
+  pars1 <- c(1.5, 2.678781, 2.678781, 0.009326754, 1.008583)
 
   ll1 <- DAISIE:::DAISIE_loglik_CS(
     pars1 = pars1,
-    pars2 = c(100, 11, 0, 2),
+    pars2 = c(50, 11, 0, 2),
     datalist = datalist,
     methode = "odeint::runge_kutta_cash_karp54",
     abstolint = 1e-16,
@@ -157,7 +164,7 @@ test_that("DAISIE_DE and DAISIE agree", {
 
   ll2 <- DAISIE:::DAISIE_loglik_CS(
     pars1 = pars1,
-    pars2 = c(100, 1, 0, 2),
+    pars2 = c(50, 1, 0, 2),
     datalist = datalist,
     methode = "odeint::runge_kutta_cash_karp54",
     abstolint = 1e-16,
@@ -169,10 +176,10 @@ test_that("DAISIE_DE and DAISIE agree", {
     )
   )
 
-  testthat::expect_equal(ll1, ll2, tolerance = 1e-4)
+  testthat::expect_equal(ll1, ll2, tolerance = 1e-8)
 
-  pars1 <- c(2.546591, 2.678781, 2.678781, 0.009326754, 1.008583)
-  pars1 <- c(pars1, 1.546591, 1.378781, 1.378781, 0.005326754, 0.908583, 0.3)
+  pars1 <- c(1.5, 2.678781, 2.678781, 0.009326754, 1.008583)
+  pars1 <- c(pars1, 1.0, 1.378781, 1.378781, 0.005326754, 0.908583, 0.3)
   datalist[[1]]$not_present_type1 <- datalist[[1]]$not_present * (1 - pars1[[11]])
   datalist[[1]]$not_present_type2 <- datalist[[1]]$not_present * pars1[[11]]
 
@@ -186,7 +193,7 @@ test_that("DAISIE_DE and DAISIE agree", {
 
   ll1 <- DAISIE:::DAISIE_loglik_CS(
     pars1 = pars1,
-    pars2 = c(100, 11, 0, 2),
+    pars2 = c(50, 11, 0, 2),
     datalist = datalist,
     methode = "odeint::runge_kutta_cash_karp54",
     abstolint = 1e-16,
@@ -202,7 +209,7 @@ test_that("DAISIE_DE and DAISIE agree", {
 
   ll2 <- DAISIE:::DAISIE_loglik_CS(
     pars1 = pars1,
-    pars2 = c(100, 1, 0, 2),
+    pars2 = c(50, 1, 0, 2),
     datalist = datalist,
     methode = "odeint::runge_kutta_cash_karp54",
     abstolint = 1e-16,
@@ -214,5 +221,5 @@ test_that("DAISIE_DE and DAISIE agree", {
     )
   )
 
-  testthat::expect_equal(ll1, ll2, tolerance = 1e-4)
+  testthat::expect_equal(ll1, ll2, tolerance = 1e-8)
 })
