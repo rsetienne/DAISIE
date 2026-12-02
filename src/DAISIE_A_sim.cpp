@@ -24,7 +24,15 @@
 //   diversity-dependence factor and one per island for the events multiplied
 //   by that island's factor), so that a lineage is found in O(log L) steps.
 //   Lineages occupy slots (the leaves of the trees): a new lineage takes the
-//   lowest free slot. The R implementation computes the same trees from
+//   lowest free slot, and lin_of_slot gives the lineage in a slot. Removing a
+//   lineage still moves the lineages after it one position down (O(L), but
+//   only for events that remove a lineage), so that the order of the
+//   lineages is that of R.
+//
+// For both samplers a step only looks at the lineages that changed: they are
+// listed in dirty_slots when they are marked, and the non-endemic lineage of
+// each mainland species (needed for its colonizations) is kept in ne_slot.
+// The R implementation finds both by going through all lineages. The R implementation computes the same trees from
 //   scratch at every step (each node is the sum of its two children, so the
 //   values are the same) and selects the event in the same way.
 
@@ -113,7 +121,19 @@ struct Sim {
   std::vector<int> n_occ;
   // slots of the lineages (leaves of the sum trees of the tree sampler)
   std::vector<int> slot_of;
+  // the lineage in each slot (-1 if the slot is free), the inverse of
+  // slot_of: it finds the lineage of the leaf that the walk down a tree ends
+  // in, and of the slots below, without a search over lin
+  std::vector<int> lin_of_slot;
   std::set<int> free_slots;
+  // slots of the lineages marked dirty since the last call of list_events()
+  // (a slot can appear twice if it was freed and taken again; the dirty flag
+  // decides), so that list_events() does not have to look at every lineage
+  std::vector<int> dirty_slots;
+  // per mainland species the slot of its non-endemic lineage (type 1), -1 if
+  // it has none; updated when lineages are rebuilt or removed, so that the
+  // colonization events do not need a search over lin
+  std::vector<int> ne_slot;
   int next_slot = 0;
   std::vector<int> freed;  // slots freed since the trees were last updated
   // sum trees (tree sampler): trees[0] for the events without a
@@ -133,6 +153,7 @@ struct Sim {
 
   explicit Sim(const Cfg& cfg) : c(cfg) {
     n_occ.assign(c.n, 0);
+    ne_slot.assign(c.mainland_n, -1);
     if (c.tree) trees.assign(c.n + 1, std::vector<double>(2 * cap, 0.0));
   }
 
@@ -141,7 +162,7 @@ struct Sim {
   void push_lin(const Lineage& L) {
     lin.push_back(L);
     lin_ev.emplace_back();
-    dirty.push_back(1);
+    dirty.push_back(0);
     int s;
     if (!free_slots.empty()) {
       s = *free_slots.begin();
@@ -151,14 +172,31 @@ struct Sim {
     }
     slot_of.push_back(s);
     if (c.tree) ensure_capacity(static_cast<size_t>(s));
+    if (static_cast<size_t>(s) >= lin_of_slot.size()) {
+      lin_of_slot.resize(static_cast<size_t>(s) + 1, -1);
+    }
+    lin_of_slot[s] = static_cast<int>(lin.size()) - 1;
+    mark_dirty(lin.size() - 1);
+  }
+  void mark_dirty(size_t r) {
+    if (dirty[r]) return;
+    dirty[r] = 1;
+    dirty_slots.push_back(slot_of[r]);
   }
   void erase_lin(size_t r) {
     for (int i : lin_ev[r].R) n_occ[i] -= 1;
     free_slots.insert(slot_of[r]);
     freed.push_back(slot_of[r]);
+    for (int& x : ne_slot) if (x == slot_of[r]) x = -1;
     lin.erase(lin.begin() + r);
     lin_ev.erase(lin_ev.begin() + r);
     dirty.erase(dirty.begin() + r);
+    // the lineages after r move one position down (as in R, so that the
+    // order of the lineages, and hence the output, is the same)
+    lin_of_slot[slot_of[r]] = -1;
+    for (size_t q = r + 1; q < slot_of.size(); ++q) {
+      lin_of_slot[slot_of[q]] = static_cast<int>(q) - 1;
+    }
     slot_of.erase(slot_of.begin() + r);
   }
 
@@ -213,8 +251,7 @@ struct Sim {
       }
     }
     const int s = static_cast<int>(q - cap);
-    size_t r = 0;
-    while (slot_of[r] != s) ++r;
+    const size_t r = static_cast<size_t>(lin_of_slot[s]);
     const int dd = static_cast<int>(comp) - 1;
     const std::vector<Entry>& ev = lin_ev[r].ev;
     double acc = 0.0;
@@ -594,21 +631,28 @@ struct Sim {
       }
       freed.clear();
     }
-    for (size_t r = 0; r < lin.size(); ++r) {
-      if (dirty[r]) {
-        build_lineage_events(r);
-        if (c.tree) update_leaves(r);
-        dirty[r] = 0;
-      }
+    // rebuild the lineages that changed (the order does not matter: each
+    // lineage's list, its leaves and the counts per island are independent)
+    for (int s : dirty_slots) {
+      const int rs = lin_of_slot[s];
+      if (rs < 0) continue;  // removed since it was marked
+      const size_t r = static_cast<size_t>(rs);
+      if (!dirty[r]) continue;  // slot listed twice
+      build_lineage_events(r);
+      if (c.tree) update_leaves(r);
+      for (int& x : ne_slot) if (x == s) x = -1;
+      if (lin[r].type == 1.0) ne_slot[static_cast<int>(lin[r].id) - 1] = s;
+      dirty[r] = 0;
     }
+    dirty_slots.clear();
     ddf.assign(n, 0.0);
     for (int i = 0; i < n; ++i) {
       ddf[i] = std::max(0.0, 1.0 - static_cast<double>(n_occ[i]) / c.K[i]);
     }
     const std::vector<double>& f = ddf;
     std::vector<int> ne_row(c.mainland_n, -1);
-    for (size_t r = 0; r < lin.size(); ++r) {
-      if (lin[r].type == 1.0) ne_row[static_cast<int>(lin[r].id) - 1] = static_cast<int>(r);
+    for (int m = 0; m < c.mainland_n; ++m) {
+      if (ne_slot[m] >= 0) ne_row[m] = lin_of_slot[ne_slot[m]];
     }
     for (int m = 0; m < c.mainland_n; ++m) {
       for (int i = 0; i < n; ++i) {
@@ -646,11 +690,15 @@ struct Sim {
   // lineages are marked by push_lin()
   void mark_changed(const Event& ev) {
     if (ev.type == 1) {
-      for (size_t q = 0; q < lin.size(); ++q) {
-        if (lin[q].type == 1.0 && lin[q].id == ev.r + 1) dirty[q] = 1;
+      // the non-endemic lineage that the colonization changed; a new one
+      // was marked by push_lin()
+      const int s = ne_slot[ev.r];
+      if (s >= 0 && lin_of_slot[s] >= 0) {
+        const size_t q = static_cast<size_t>(lin_of_slot[s]);
+        if (lin[q].type == 1.0 && lin[q].id == ev.r + 1) mark_dirty(q);
       }
     } else if (static_cast<size_t>(ev.r) < lin.size()) {
-      dirty[ev.r] = 1;
+      mark_dirty(static_cast<size_t>(ev.r));
     }
   }
 
@@ -930,7 +978,7 @@ struct Sim {
           }
         }
         // the islands that exist have changed: rebuild all event lists
-        std::fill(dirty.begin(), dirty.end(), 1);
+        for (size_t r = 0; r < lin.size(); ++r) mark_dirty(r);
         if (any) stt_row(total_time - timeval);
         continue;
       }

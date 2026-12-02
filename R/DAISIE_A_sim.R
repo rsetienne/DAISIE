@@ -60,9 +60,11 @@
 #'   \code{"tree"} the events of the lineages are kept in sum trees (one for
 #'   the events without diversity dependence and one per island), so that a
 #'   step takes a time proportional to the logarithm of the number of
-#'   lineages. This makes the simulation of large clades faster (in our
-#'   tests about 2 times for clades of about 100 species and 6 times for
-#'   10000); for small clades both take about the same time. Both
+#'   lineages (only removing a lineage takes a time proportional to their
+#'   number). This makes the simulation of large clades faster (in our
+#'   tests about 2 times for clades of about 100 species and more than 10
+#'   times for clades of several thousand species); for small clades both
+#'   take about the same time. Both
 #'   simulate the same model, but they assign the random numbers to the
 #'   events in a different order, so for the same seed they give different
 #'   (equally valid) simulations. The C++ and R implementations agree for
