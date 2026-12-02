@@ -41,24 +41,37 @@ solve_branch_cpp <- function(chosen_func,
                              methode = "odeint::runge_kutta_cash_karp54",
                              atol = 1e-15,
                              rtol = 1e-15) {
-  lambda_c <- parameter[[1]]
-  mu_E     <- parameter[[2]]
-  mu_NE    <- parameter[[3]]
-  gamma    <- parameter[[4]]
-  lambda_a <- parameter[[5]]
+  if (endsWith(chosen_func, "_time_dep")) {
+    # time-dependent rates: the C++ code needs the whole parameter vector
+    # (rates, d, x, area parameters, island_ontogeny, sea_level, total_time, peak)
+    solution <- .Call("DAISIE_DE_cpp_solve_time_dep",
+                      as.numeric(parameter),
+                      chosen_func,
+                      methode,
+                      initial_conditions,
+                      time,
+                      atol,
+                      rtol)
+  } else {
+    lambda_c <- parameter[[1]]
+    mu_E     <- parameter[[2]]
+    mu_NE    <- parameter[[3]]
+    gamma    <- parameter[[4]]
+    lambda_a <- parameter[[5]]
 
-  solution <- .Call("DAISIE_DE_cpp_solve",
-                    lambda_c,
-                    lambda_a,
-                    mu_E,
-                    mu_NE,
-                    gamma,
-                    chosen_func,
-                    methode,
-                    initial_conditions,
-                    time,
-                    atol,
-                    rtol)
+    solution <- .Call("DAISIE_DE_cpp_solve",
+                      lambda_c,
+                      lambda_a,
+                      mu_E,
+                      mu_NE,
+                      gamma,
+                      chosen_func,
+                      methode,
+                      initial_conditions,
+                      time,
+                      atol,
+                      rtol)
+  }
   if (length(time) == 2) {
     res <- matrix(data = NA, nrow = 2, ncol = length(solution$states))
     res[1, ] <- initial_conditions
