@@ -1,5 +1,14 @@
 # DAISIE 5.2.0
 
+* New triangular island ontogeny (`island_ontogeny = "triangle"` or `2`): the
+island area grows linearly from 0 at the island's birth to `max_area` at
+`proportional_peak_t * total_island_age`, then declines linearly to
+`current_area` at the present (`calc_Atriangle()`). It can be used in the
+time-dependent simulation (`DAISIE_sim_time_dep()`, R and C++), in the
+likelihood (`DAISIE_loglik_CS()` and `DAISIE_loglik_all()` with `pars2[5] =
+2`, R and C++ solvers) and in `DAISIE_ML_time()`, also together with sea-level
+change. The peak must lie after the island's birth and before the present, and
+`current_area` cannot be larger than `max_area`.
 * Bug fix in the trait-dependent simulation with two carrying capacities
 (`DAISIE_sim_trait_dep_2K()`, `K2` in `trait_pars`): the transition rate from
 state 2 to state 1 was limited by `K2` instead of the carrying capacity of

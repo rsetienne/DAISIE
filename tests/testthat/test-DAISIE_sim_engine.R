@@ -66,7 +66,8 @@ test_that("C++ and R simulation cores agree: time-dependent", {
   base <- c(max_area = 5000, current_area = 1000, proportional_peak_t = 0.5,
             total_island_age = 5)
   total_time <- 4
-  for (cfg in list(c(1, 0), c(0, 1), c(1, 1))) {
+  # cfg: island ontogeny (0 constant, 1 beta, 2 triangle) and sea level
+  for (cfg in list(c(1, 0), c(0, 1), c(1, 1), c(2, 0), c(2, 1))) {
     area_pars <- create_area_pars(
       max_area = base[["max_area"]],
       current_area = base[["current_area"]],
