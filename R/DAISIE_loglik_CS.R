@@ -1258,11 +1258,16 @@ DAISIE_loglik_CS <- DAISIE_loglik_all <- function(
         )
       )
     } else if (isTRUE(pars2[5] == 2)) {
-      # triangular ontogeny: the peak must be in the past and the area today
-      # cannot be larger than the peak area
-      if (datalist[[1]]$island_age <= pars1[10] * pars1[11]) {
+      # triangular ontogeny: the peak must be after the island's birth (the
+      # area grows from 0 with slope max_area / proportional_peak_t, which
+      # is not defined for proportional_peak_t = 0) and before the present,
+      # and the area today cannot be larger than the peak area. Same checks
+      # as in DAISIE_ML_time() and DAISIE_sim_time_dep().
+      if (!(pars1[10] > 0) ||
+          datalist[[1]]$island_age <= pars1[10] * pars1[11]) {
         stop("With triangular island ontogeny the peak (proportional_peak_t * ",
-             "total_island_age) must be before the present.")
+             "total_island_age) must be after 0 and before the present (the ",
+             "island age in the data).")
       }
       if (pars1[9] > pars1[8]) {
         stop("With triangular island ontogeny the current area cannot be ",
