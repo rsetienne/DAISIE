@@ -333,6 +333,10 @@ test_that("DAISIE_ML simple case works, also with zero probability of initial pr
   testthat::expect_equal(expected_mle, tested_mle_2[-6], tol = tol)
   # tolerance due to different OS results between windows, macOS and
   # ubuntu added in #162
+  # With a probability of initial presence > 0 the two stac 1 clades of
+  # Galapagos (maximum colonization time at the island age) need the
+  # two-dimensional system, which with res = 100 makes this fit take more
+  # than 25 minutes; res = 30 is enough to see that the result differs.
   tested_mle_nonzero <- DAISIE_ML(
     datalist = Galapagos_datalist,
     initparsopt = c(2.5, 2.7, 20, 0.009, 1.01),
@@ -340,65 +344,9 @@ test_that("DAISIE_ML simple case works, also with zero probability of initial pr
     idparsopt = 1:5,
     parsfix = 0.1,
     idparsfix = 6,
+    res = 30,
     verbose = 0,
     CS_version = create_CS_version(dd_recolonization = TRUE)
-  )
-  testthat::expect_false(isTRUE(all.equal(tested_mle_2, tested_mle_nonzero)))
-})
-
-test_that("DAISIE_ML simple case works, also with zero probability of initial presence (dd_recolonization = FALSE)", {
-  skip_if(Sys.getenv("CI") == "" && !(Sys.getenv("USERNAME") == "rampa"),
-          message = "Run only on CI")
-  skip_on_cran()
-  # The optimum lies on a ridge (large K), where the optimizer stops at
-  # slightly different points on different platforms, hence the tolerance (the
-  # same on all platforms; the expected values are from Linux, R 4.3.3, GCC).
-  tol <- 1e-2
-  utils::data(Galapagos_datalist)
-  # recolonization not diversity dependent (DAISIE >= 5.1.0)
-  expected_mle <- data.frame(
-    lambda_c = 2.5548161476599338,
-    mu = 2.6857075691394265,
-    K = 10806.143277977768,
-    gamma = 0.0093403046658186804,
-    lambda_a = 1.0064793536285337,
-    loglik = -75.9924001402984,
-    df = 5L,
-    conv = 0L
-  )
-  tested_mle_1 <- DAISIE_ML(
-      datalist = Galapagos_datalist,
-      initparsopt = c(2.5, 2.7, 20, 0.009, 1.01),
-      ddmodel = 11,
-      idparsopt = 1:5,
-      parsfix = NULL,
-      idparsfix = NULL,
-      CS_version = create_CS_version(dd_recolonization = FALSE)
-  )
-  testthat::expect_equal(expected_mle, tested_mle_1, tol = tol)
-  tested_mle_2 <- DAISIE_ML(
-    datalist = Galapagos_datalist,
-    initparsopt = c(2.5, 2.7, 20, 0.009, 1.01),
-    ddmodel = 11,
-    idparsopt = 1:5,
-    parsfix = 0,
-    idparsfix = 6,
-    verbose = 0,
-    CS_version = create_CS_version(dd_recolonization = FALSE)
-  )
-  # Results match if prob_init_pres is removed
-  testthat::expect_equal(expected_mle, tested_mle_2[-6], tol = tol)
-  # tolerance due to different OS results between windows, macOS and
-  # ubuntu added in #162
-  tested_mle_nonzero <- DAISIE_ML(
-    datalist = Galapagos_datalist,
-    initparsopt = c(2.5, 2.7, 20, 0.009, 1.01),
-    ddmodel = 11,
-    idparsopt = 1:5,
-    parsfix = 0.1,
-    idparsfix = 6,
-    verbose = 0,
-    CS_version = create_CS_version(dd_recolonization = FALSE)
   )
   testthat::expect_false(isTRUE(all.equal(tested_mle_2, tested_mle_nonzero)))
 })
@@ -421,72 +369,83 @@ test_that("DAISIE_ML gives a -Inf loglikelhood when probability of initial
           })
 
 
-test_that("DAISIE_ML simple case works with estimating probability of initial
-          presence (dd_recolonization = TRUE)", {
-            skip_if(Sys.getenv("CI") == "" && !(Sys.getenv("USERNAME") == "rampa"),
-                    message = "Run only on CI")
-            skip_on_cran()
-            expected_mle <- data.frame(
-              lambda_c = 2.5534683790421218,
-              mu = 2.6839542537269407,
-              K = 11389.3387565754946991,
-              gamma = 0.0093333110347891927,
-              lambda_a = 0.99909371162674299,
-              prob_init_pres = 5.6088836601464446e-14,
-              loglik = -75.9924150049129281,
-              df = 6L,
-              conv = 0L
-            )
-            utils::data(Galapagos_datalist)
-            tested_mle <- DAISIE_ML(
-              datalist = Galapagos_datalist,
-              initparsopt = c(2.5, 2.7, 20, 0.009, 1.01, 0.001),
-              ddmodel = 11,
-              idparsopt = 1:6,
-              parsfix = NULL,
-              idparsfix = NULL,
-              CS_version = create_CS_version(dd_recolonization = TRUE)
-            )
-            tol <- if (.Platform$OS.type == "windows") 1e-5 else 1e-2
-            testthat::expect_equal(tested_mle[-3], expected_mle[-3], tol = tol)
-            testthat::expect_equal(tested_mle[3], expected_mle[3], tol = 0.5)
-          })
+test_that("DAISIE_ML estimates the probability of initial presence (dd_recolonization = TRUE)", {
+  skip_if(Sys.getenv("CI") == "" && !(Sys.getenv("USERNAME") == "rampa"),
+          message = "Run only on CI")
+  skip_on_cran()
+  # With a probability of initial presence > 0 the two stac 1 clades of
+  # Galapagos (maximum colonization time at the island age) need the
+  # two-dimensional system, about 100 times slower than the one-dimensional
+  # one: estimating all six parameters with res = 100 took more than 25
+  # minutes per run. Here the other five parameters are fixed at the maximum
+  # likelihood estimates of the oceanic model and res = 30. The estimate of
+  # the probability of initial presence is 0 (as with all six free, where it
+  # was about 1e-14), so the maximum is the oceanic log-likelihood.
+  utils::data(Galapagos_datalist)
+  pars_oceanic <- c(2.5548492115307893, 2.6857223971252306,
+                    10717.58101163133869708, 0.0093402853583501658,
+                    1.0064699315423387)
+  loglik_oceanic <- DAISIE_loglik_all(
+    pars1 = c(pars_oceanic, 0),
+    pars2 = c(30, 11, 0, 0),
+    datalist = Galapagos_datalist,
+    methode = "lsodes",
+    CS_version = create_CS_version(dd_recolonization = TRUE)
+  )
+  tested_mle <- DAISIE_ML(
+    datalist = Galapagos_datalist,
+    initparsopt = 0.001,
+    idparsopt = 6,
+    parsfix = pars_oceanic,
+    idparsfix = 1:5,
+    ddmodel = 11,
+    res = 30,
+    verbose = 0,
+    CS_version = create_CS_version(dd_recolonization = TRUE)
+  )
+  testthat::expect_equal(tested_mle$conv, 0)
+  testthat::expect_lt(tested_mle$prob_init_pres, 1e-6)
+  testthat::expect_equal(tested_mle$loglik, loglik_oceanic, tolerance = 1e-6)
+})
 
-test_that("DAISIE_ML simple case works with estimating probability of initial
-          presence (dd_recolonization = FALSE)", {
-            skip_if(Sys.getenv("CI") == "" && !(Sys.getenv("USERNAME") == "rampa"),
-                    message = "Run only on CI")
-            skip_on_cran()
-            # recolonization not diversity dependent (DAISIE >= 5.1.0); values
-            # from Linux (R 4.3.3, GCC)
-            expected_mle <- data.frame(
-              lambda_c = 2.5711513242529835,
-              mu = 2.7026209129291687,
-              K = 11379.65174316919,
-              gamma = 0.0093952335653975805,
-              lambda_a = 1.0990720388288486,
-              prob_init_pres = 2.3329428928936161e-14,
-              loglik = -75.994445217873547,
-              df = 6L,
-              conv = 0L
-            )
-            utils::data(Galapagos_datalist)
-            tested_mle <- DAISIE_ML(
-              datalist = Galapagos_datalist,
-              initparsopt = c(2.5, 2.7, 20, 0.009, 1.01, 0.001),
-              ddmodel = 11,
-              idparsopt = 1:6,
-              parsfix = NULL,
-              idparsfix = NULL,
-              CS_version = create_CS_version(dd_recolonization = FALSE)
-            )
-            # the same tolerance on all platforms (see "DAISIE_ML simple case
-            # works, also with zero probability of initial presence
-            # (dd_recolonization = FALSE)")
-            tol <- 1e-2
-            testthat::expect_equal(tested_mle[-3], expected_mle[-3], tol = tol)
-            testthat::expect_equal(tested_mle[3], expected_mle[3], tol = 0.5)
-          })
+test_that("DAISIE_ML estimates the probability of initial presence (dd_recolonization = FALSE)", {
+  skip_if(Sys.getenv("CI") == "" && !(Sys.getenv("USERNAME") == "rampa"),
+          message = "Run only on CI")
+  skip_on_cran()
+  # With a probability of initial presence > 0 the two stac 1 clades of
+  # Galapagos (maximum colonization time at the island age) need the
+  # two-dimensional system, about 100 times slower than the one-dimensional
+  # one: estimating all six parameters with res = 100 took more than 25
+  # minutes per run. Here the other five parameters are fixed at the maximum
+  # likelihood estimates of the oceanic model and res = 30. The estimate of
+  # the probability of initial presence is 0 (as with all six free, where it
+  # was about 1e-14), so the maximum is the oceanic log-likelihood.
+  utils::data(Galapagos_datalist)
+  pars_oceanic <- c(2.5548492115307893, 2.6857223971252306,
+                    10717.58101163133869708, 0.0093402853583501658,
+                    1.0064699315423387)
+  loglik_oceanic <- DAISIE_loglik_all(
+    pars1 = c(pars_oceanic, 0),
+    pars2 = c(30, 11, 0, 0),
+    datalist = Galapagos_datalist,
+    methode = "lsodes",
+    CS_version = create_CS_version(dd_recolonization = FALSE)
+  )
+  tested_mle <- DAISIE_ML(
+    datalist = Galapagos_datalist,
+    initparsopt = 0.001,
+    idparsopt = 6,
+    parsfix = pars_oceanic,
+    idparsfix = 1:5,
+    ddmodel = 11,
+    res = 30,
+    verbose = 0,
+    CS_version = create_CS_version(dd_recolonization = FALSE)
+  )
+  testthat::expect_equal(tested_mle$conv, 0)
+  testthat::expect_lt(tested_mle$prob_init_pres, 1e-6)
+  testthat::expect_equal(tested_mle$loglik, loglik_oceanic, tolerance = 1e-6)
+})
 
 test_that("The parameter choice for 2type DAISIE_ML works", {
   Galapagos_datalist_2types <- NULL

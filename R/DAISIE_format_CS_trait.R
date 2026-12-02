@@ -100,7 +100,10 @@ DAISIE_format_CS_trait <- function(island_replicates,
     if(number_present == 0)
     {
       island_list <- list()
-      island_list[[1]] <- list(island_age = total_time,not_present = M, stt_all = stt_all)
+      # all mainland species of both trait states are absent
+      island_list[[1]] <- list(island_age = total_time,
+                               not_present = M + trait_pars$M2,
+                               stt_all = stt_all)
 
     }
 

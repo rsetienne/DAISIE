@@ -1,25 +1,20 @@
+# Colonization rate of each state, weighted by trait_mainland_ancestor (one
+# value per state; NA: the state of the mainland ancestor is not known, all
+# states count). Same as make_dist_g() in src/TRAISIE_rhs.h, so that the R
+# and C++ right-hand sides agree also when trait_mainland_ancestor is not a
+# vector of 0s and 1s.
 #' @keywords internal
 dist_gamma_tma <- function(gamma,
-                                   trait_mainland_ancestor,
-                                   num_unique_states) {
-  dist_gamma <- c()
-  if (num_unique_states == 1) {
-
-    dist_gamma <- gamma
-
-  } else {
-    if (sum(is.na(trait_mainland_ancestor)) ==
-        length(trait_mainland_ancestor)) {
-      dist_gamma <- gamma
-
-    } else {
-      s <- rep(0, num_unique_states)
-      trait_index <- which(trait_mainland_ancestor == 1)
-      s[trait_index] <- 1
-      dist_gamma <- gamma * s
-    }
+                           trait_mainland_ancestor,
+                           num_unique_states) {
+  if (num_unique_states == 1 || all(is.na(trait_mainland_ancestor))) {
+    return(gamma)
   }
-  return(dist_gamma)
+  if (length(trait_mainland_ancestor) != num_unique_states) {
+    stop("trait_mainland_ancestor must have one value per state ",
+         "(observed x hidden), or be NA.")
+  }
+  return(gamma * trait_mainland_ancestor)
 }
 
 ###############
@@ -51,9 +46,9 @@ TRAISIE_use_stationary_weights <- function(Q) {
 
 #' @keywords internal
 TRAISIE_compute_mainland_stationary_weights <- function(stat_weights,
-                                                Mp,
-                                                M,
-                                                num_hidden_states) {
+                                                        Mp,
+                                                        M,
+                                                        num_hidden_states) {
 
   # Number of mainland species with missing observed trait
   M_NA <- M - sum(Mp)
@@ -102,9 +97,9 @@ TRAISIE_compute_mainland_stationary_weights <- function(stat_weights,
 }
 
 TRAISIE_compute_likelihood_stationary_weights <- function(Lk_vec,
-                                                  Mp,
-                                                  M,
-                                                  num_hidden_states) {
+                                                          Mp,
+                                                          M,
+                                                          num_hidden_states) {
 
   weights1 <- c()
 
@@ -134,8 +129,8 @@ TRAISIE_compute_likelihood_stationary_weights <- function(Lk_vec,
 }
 
 TRAISIE_compute_mainland_weights <- function(Mp,
-                                     M,
-                                     num_hidden_states) {
+                                             M,
+                                             num_hidden_states) {
 
   # Number of mainland species with missing trait information
   M_NA <- M - sum(Mp)
@@ -210,9 +205,9 @@ TRAISIE_interval2 <- function(t, state, parameter) {
     dDM2 <- -(lambdac + mu + sum(dist_gamma) + lambdaa + t_vec) * DM2 +
       (lambdaa * DE + 2 * lambdac * DE * E + pq_mult_DE) * DA3 +
       opq_mult_DM2
-    dDM3 <- -(lambdac + mu + lambdaa + t_vec) * DM3 +
+    dDM3 <- -(lambdac + mu + lambdaa + t_vec + sum(dist_gamma)) * DM3 +
       (mu + lambdaa * E + lambdac * E * E + pq_mult_E) * DA3 +
-      opq_mult_DM3
+      opq_mult_DM3 + sum(dist_gamma * DM3)
     dE <- mu - (mu + lambdac + t_vec) * E +
       lambdac * E * E +
       q_mult_E
@@ -274,13 +269,18 @@ TRAISIE_interval3 <- function(t, state, parameter) {
     dDM1 <- -(lambdac + mu + sum(dist_gamma) + lambdaa + t_vec) * DM1 +
       (mu + lambdaa * E + lambdac * E * E + pq_mult_E) * DA2 +
       opq_mult_DM1 + sum(dist_gamma * DM2)
-    dDM2 <- -(lambdac + mu + lambdaa + t_vec) * DM2 +
+    dDM2 <- -(lambdac + mu + lambdaa + t_vec +
+                sum(dist_gamma)) * DM2 +
       (mu + lambdaa * E + lambdac * E * E + pq_mult_E) * DA2 +
       (lambdaa * DE + 2 * lambdac * DE * E + pq_mult_DE) * DA3 +
-      opq_mult_DM2
-    dDM3 <- -(lambdac + mu + lambdaa + t_vec) * DM3 +
+      opq_mult_DM2 +
+      sum(dist_gamma * DM2)
+
+    dDM3 <- -(lambdac + mu + lambdaa + t_vec +
+                sum(dist_gamma)) * DM3 +
       (mu + lambdaa * E + lambdac * E * E + pq_mult_E) * DA3 +
-      opq_mult_DM3
+      opq_mult_DM3 +
+      sum(dist_gamma * DM3)
     dE <- mu - (mu + lambdac + t_vec) * E +
       lambdac * E * E +
       q_mult_E
@@ -324,9 +324,11 @@ TRAISIE_interval4 <- function(t, state, parameter) {
     dist_gamma <- dist_gamma_tma(gamma,
                                  trait_mainland_ancestor,
                                  n)
-    dDM1 <- -(lambdac + mu + lambdaa + t_vec) * DM1 +
+    dDM1 <- -(lambdac + mu + lambdaa + t_vec +
+                sum(dist_gamma)) * DM1 +
       (mu + lambdaa * E + lambdac * E * E + pq_mult_E) * DA1 +
-      opq_mult_DM1
+      opq_mult_DM1 +
+      sum(dist_gamma * DM1)
     dE <- mu - (mu + lambdac + t_vec) * E +
       lambdac * E * E +
       q_mult_E

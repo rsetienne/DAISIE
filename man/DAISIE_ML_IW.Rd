@@ -174,6 +174,7 @@ give the same likelihood
 need one of the C++ solvers (\code{methode = "odeint::..."}, for
 \code{"compact"} not \code{"odeint::rosenbrock4"}); see
 \code{\link{DAISIE_loglik_IW}()}.}
+
 \item{dd_recolonization}{Logical. \code{FALSE} (default): recolonization of
 a mainland species that is present on the island as a non-endemic species
 is not diversity dependent, because it adds no species.
