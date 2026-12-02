@@ -1,3 +1,19 @@
+# Don't document this function. For internal use only.
+# The C++ ODE solvers stop after too many steps. This happens for parameter
+# values for which the likelihood is far below what the ODE solution can
+# resolve; such a parameter set gets loglikelihood -Inf. Other errors are
+# passed on.
+too_many_steps_to_minus_inf <- function(e) {
+  if (grepl("too many steps", conditionMessage(e), fixed = TRUE)) {
+    message(
+      "The ODE solver needed too many steps; ",
+      "the loglikelihood of this parameter set is set to -Inf."
+    )
+    return(-Inf)
+  }
+  stop(e)
+}
+
 
 #' @export
 # Don't document this function. For internal use only.
@@ -121,23 +137,29 @@ DAISIE_loglik_all_choosepar_time <- function(
   function_to_optimize <- CS_version$function_to_optimize
   if (is.null(function_to_optimize)) function_to_optimize <- "DAISIE"
   if (function_to_optimize == "DAISIE_DE") {
-    loglik <- DAISIE_DE_loglik_CS_time_dep(pars1 = pars1,
-                                           pars2 = pars2,
-                                           datalist = datalist,
-                                           methode = methode,
-                                           abstolint = abstolint,
-                                           reltolint = reltolint,
-                                           equal_extinction = equal_extinction,
-                                           sampling = CS_version$sampling)
+    loglik <- tryCatch(
+      DAISIE_DE_loglik_CS_time_dep(pars1 = pars1,
+                                   pars2 = pars2,
+                                   datalist = datalist,
+                                   methode = methode,
+                                   abstolint = abstolint,
+                                   reltolint = reltolint,
+                                   equal_extinction = equal_extinction,
+                                   sampling = CS_version$sampling),
+      error = too_many_steps_to_minus_inf
+    )
   } else {
-    loglik <- DAISIE_loglik_all(
-      pars1 = pars1_time,
-      pars2 = pars2,
-      datalist = datalist,
-      methode = methode,
-      CS_version = CS_version,
-      abstolint = abstolint,
-      reltolint = reltolint
+    loglik <- tryCatch(
+      DAISIE_loglik_all(
+        pars1 = pars1_time,
+        pars2 = pars2,
+        datalist = datalist,
+        methode = methode,
+        CS_version = CS_version,
+        abstolint = abstolint,
+        reltolint = reltolint
+      ),
+      error = too_many_steps_to_minus_inf
     )
   }
 
@@ -188,12 +210,6 @@ DAISIE_ML5 <- function(
   function_to_optimize <- CS_version$function_to_optimize
   if (is.null(function_to_optimize)) {
     function_to_optimize <- "DAISIE"
-  }
-
-  if (function_to_optimize == "DAISIE_DE") {
-    if (startsWith(methode, "odeint::")) {
-      stop("DAISIE_DE with time dependence needs a deSolve methode, e.g. 'lsodes'.")
-    }
   }
 
   if (eqmodel != 0) {
