@@ -155,8 +155,19 @@ optimizer output will be shown.}
 
 \item{rtol}{A numeric specifying the relative tolerance of integration.}
 
-\item{sampling}{Determines whether n-sampling or rho-sampling should be used when
-function_to_optimize = 'DAISIE_DE'.}
+\item{sampling}{Determines whether n-sampling (\code{"n"}: the numbers of
+missing species are known) or rho-sampling (\code{"rho"}: sampling
+fractions) is used, when function_to_optimize = 'DAISIE_DE' and in the
+TRAISIE likelihood (\code{\link{TRAISIE_loglik_CS}()},
+\code{\link{TRAISIE_ml}()}).}
+
+\item{n_integration}{Only for TRAISIE with \code{sampling = "n"}: how the
+likelihood is summed over the unknown trait states of the missing species.
+\code{"power_series"} (default) propagates the state variables as power
+series (in C++); \code{"grid"} evaluates the Cauchy integral on an evenly
+spaced grid of angles; \code{"hcubature"} evaluates it with adaptive
+integration (\code{cubature::hcubature()}, needs the suggested package
+cubature).}
 
 \item{idfactorsopt}{id of the factors that will be optimized. There are not
 fixed factors, so use a constant within `functions_defining_params`.}

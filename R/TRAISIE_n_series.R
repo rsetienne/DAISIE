@@ -40,7 +40,7 @@ TRAISIE_n_series <- function(
     expand.grid(lapply(missing, function(m) 0:m))
   )
 
-  strides <- cumprod(c(1, head(missing + 1, -1)))
+  strides <- cumprod(c(1, utils::head(missing + 1, -1)))
 
   # Precompute the coefficient pairs used in each convolution.
   pairs <- lapply(seq_len(K), function(k) {
@@ -99,7 +99,7 @@ TRAISIE_n_series <- function(
   }
 
   # Use one common layout throughout the series calculation.
-  indices <- setNames(
+  indices <- stats::setNames(
     lapply(0:4, function(i) i * n + seq_len(n)),
     c("DE", "DM1", "DM2", "DM3", "E")
   )
@@ -128,7 +128,7 @@ TRAISIE_n_series <- function(
   )
 
   if (is.null(weights_function)) {
-    weights_function <- getFromNamespace(
+    weights_function <- utils::getFromNamespace(
       "TRAISIE_weights", "DAISIE"
     )
   }

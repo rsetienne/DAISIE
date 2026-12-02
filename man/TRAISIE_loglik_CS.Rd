@@ -107,8 +107,19 @@ to be optimized, fixed or shifted), `2` prints the same as `1 and also the
 intermediate output of the parameters and loglikelihood, while `3` the
 same as `2` and prints intermediate progress during likelihood computation.}
 
-\item{sampling}{Determines whether n-sampling or rho-sampling should be used when
-function_to_optimize = 'DAISIE_DE'.}
+\item{sampling}{Determines whether n-sampling (\code{"n"}: the numbers of
+missing species are known) or rho-sampling (\code{"rho"}: sampling
+fractions) is used, when function_to_optimize = 'DAISIE_DE' and in the
+TRAISIE likelihood (\code{\link{TRAISIE_loglik_CS}()},
+\code{\link{TRAISIE_ml}()}).}
+
+\item{n_integration}{Only for TRAISIE with \code{sampling = "n"}: how the
+likelihood is summed over the unknown trait states of the missing species.
+\code{"power_series"} (default) propagates the state variables as power
+series (in C++); \code{"grid"} evaluates the Cauchy integral on an evenly
+spaced grid of angles; \code{"hcubature"} evaluates it with adaptive
+integration (\code{cubature::hcubature()}, needs the suggested package
+cubature).}
 }
 \description{
 Computes the likelihood of observed island clades and absent mainland lineages.

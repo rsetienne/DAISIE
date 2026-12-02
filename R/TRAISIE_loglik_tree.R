@@ -304,28 +304,19 @@ TRAISIE_loglik_cpp_tree <- function(parameter,
   RcppParallel::setThreadOptions(numThreads = num_threads)
 
   # Complex tip states (missing species, see TRAISIE_n) use the
-  # complex version of the C++ tree code.
-  cpp_function <- "TRAISIE_calc_ll_cpp"
+  # complex version of the C++ tree code. The routine names are written out
+  # in each .Call() so that R CMD check can verify their registration.
   if (is.complex(states)) {
-    cpp_function <- "TRAISIE_calc_ll_cpp_complex"
+    calcul <- .Call("TRAISIE_calc_ll_cpp_complex",
+                    ances, states, forTime,
+                    lambda_c, lambda_a, mus, gammas, q_matrix, p_value,
+                    trait_mainland_ancestor, method, atol, rtol, TRUE, TRUE)
+  } else {
+    calcul <- .Call("TRAISIE_calc_ll_cpp",
+                    ances, states, forTime,
+                    lambda_c, lambda_a, mus, gammas, q_matrix, p_value,
+                    trait_mainland_ancestor, method, atol, rtol, TRUE, TRUE)
   }
-
-  calcul <- .Call(cpp_function,
-                  ances,
-                  states,
-                  forTime,
-                  lambda_c,
-                  lambda_a,
-                  mus,
-                  gammas,
-                  q_matrix,
-                  p_value,
-                  trait_mainland_ancestor,
-                  method,
-                  atol,
-                  rtol,
-                  TRUE,
-                  TRUE)
 
   prob_states <- calcul$merge_branch
   prob_states <- matrix(prob_states, nrow = 1)
