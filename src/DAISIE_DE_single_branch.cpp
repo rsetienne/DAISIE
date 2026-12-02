@@ -15,6 +15,7 @@
 #include "config.h"    // NOLINT [build/include_subdir]
 #include <Rcpp.h>
 #include "DAISIE_DE_rhs.h"   // NOLINT [build/include_subdir]
+#include "DAISIE_DE_rhs_time.h"   // NOLINT [build/include_subdir]
 #include "DAISIE_DE_odeint.h"    // NOLINT [build/include_subdir]
 
 template <typename ODE>
@@ -156,6 +157,59 @@ RcppExport SEXP DAISIE_DE_cpp_solve(SEXP lambda_cSEXP, SEXP lambda_aSEXP, SEXP m
   Rcpp::traits::input_parameter< double >::type rtol(rtolSEXP);
 
   rcpp_result_gen = Rcpp::wrap(DAISIE_DE_cpp_solve_local(lambda_c, lambda_a, mu_E, mu_NE, gamma, chosen_interval, inte_method, init_states, time, atol, rtol));
+  return rcpp_result_gen;
+  END_RCPP
+}
+
+
+// Time-dependent version (island ontogeny / sea level), see DAISIE_DE_rhs_time.h
+Rcpp::List DAISIE_DE_cpp_solve_time_dep_local(const std::vector<double>& pars,
+                                              const std::string& chosen_interval,
+                                              const std::string& inte_method,
+                                              const Rcpp::NumericVector& init_states,
+                                              const Rcpp::NumericVector& time,
+                                              double atol,
+                                              double rtol) {
+  using namespace loglik_time;
+  if (chosen_interval == "interval2_NE_time_dep")
+    return calc_ll_single_branch(std::make_unique<interval2_NE_time_dep>(pars), init_states, time, inte_method, atol, rtol);
+  if (chosen_interval == "interval2_ES_time_dep")
+    return calc_ll_single_branch(std::make_unique<interval2_ES_time_dep>(pars), init_states, time, inte_method, atol, rtol);
+  if (chosen_interval == "interval2_EC_time_dep")
+    return calc_ll_single_branch(std::make_unique<interval2_EC_time_dep>(pars), init_states, time, inte_method, atol, rtol);
+  if (chosen_interval == "interval3_ES_time_dep")
+    return calc_ll_single_branch(std::make_unique<interval3_ES_time_dep>(pars), init_states, time, inte_method, atol, rtol);
+  if (chosen_interval == "interval3_NE_time_dep")
+    return calc_ll_single_branch(std::make_unique<interval3_NE_time_dep>(pars), init_states, time, inte_method, atol, rtol);
+  if (chosen_interval == "interval4_time_dep")
+    return calc_ll_single_branch(std::make_unique<interval4_time_dep>(pars), init_states, time, inte_method, atol, rtol);
+  throw std::invalid_argument("DAISIE_DE_cpp_solve_time_dep: unknown interval '" + chosen_interval + "'");
+}
+
+
+//' Wrapper for the time-dependent DAISIE_DE integrator
+//'
+//' @description Single branch DAISIE_DE calculations with rates that depend
+//' on island area (island ontogeny / sea level)
+//' @name DAISIE_DE_cpp_solve_time_dep
+//' @export DAISIE_DE_cpp_solve_time_dep
+//' @return list
+RcppExport SEXP DAISIE_DE_cpp_solve_time_dep(SEXP parsSEXP,
+                                             SEXP chosen_intervalSEXP, SEXP inte_methodSEXP,
+                                             SEXP init_statesSEXP, SEXP timeSEXP,
+                                             SEXP atolSEXP, SEXP rtolSEXP) {
+  BEGIN_RCPP
+  Rcpp::RObject rcpp_result_gen;
+  Rcpp::RNGScope rcpp_rngScope_gen;
+  Rcpp::traits::input_parameter< std::vector<double> >::type pars(parsSEXP);
+  Rcpp::traits::input_parameter< std::string >::type chosen_interval(chosen_intervalSEXP);
+  Rcpp::traits::input_parameter< std::string >::type inte_method(inte_methodSEXP);
+  Rcpp::traits::input_parameter< Rcpp::NumericVector >::type init_states(init_statesSEXP);
+  Rcpp::traits::input_parameter< Rcpp::NumericVector >::type time(timeSEXP);
+  Rcpp::traits::input_parameter< double >::type atol(atolSEXP);
+  Rcpp::traits::input_parameter< double >::type rtol(rtolSEXP);
+
+  rcpp_result_gen = Rcpp::wrap(DAISIE_DE_cpp_solve_time_dep_local(pars, chosen_interval, inte_method, init_states, time, atol, rtol));
   return rcpp_result_gen;
   END_RCPP
 }

@@ -212,6 +212,15 @@ namespace {
       }
     }
 
+    // used by the rosenbrock4 solver in DAISIE_stiff.h
+    static constexpr bool stiff_linear = true;
+    static constexpr bool stiff_time_dependent = false;
+
+    void eval(const state_type& x, state_type& dxdt, double t)
+    {
+      (*this)(x, dxdt, t);
+    }
+
     // odeint interface
     void operator()(const state_type& x, state_type& dxdt, double)
     {
