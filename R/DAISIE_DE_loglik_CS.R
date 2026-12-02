@@ -11,8 +11,8 @@ DAISIE_DE_loglik <- function(pars1,
   if( stac == 0) {
     loglikelihood <- DAISIE_DE_logp0(island_age = brts[1],
                                      pars1 = pars1,
-                                     reltolint = abstolint,
-                                     abstolint = reltolint,
+                                     reltolint = reltolint,
+                                     abstolint = abstolint,
                                      methode = methode)
   } else if (stac == 1 || stac == 4 || stac == 8) {
     loglikelihood <- DAISIE_DE_logpNE(brts = brts,
@@ -237,8 +237,8 @@ DAISIE_DE_loglik_time_dep <- function(pars1,
   if( stac == 0) {
     loglikelihood <- DAISIE_DE_logp0_time_dep(island_age = brts[1],
                                      pars1 = pars1,
-                                     reltolint = abstolint,
-                                     abstolint = reltolint,
+                                     reltolint = reltolint,
+                                     abstolint = abstolint,
                                      methode = methode)
   } else if (stac == 1 || stac == 4 || stac == 8) {
     loglikelihood <- DAISIE_DE_logpNE_time_dep(brts = brts,
