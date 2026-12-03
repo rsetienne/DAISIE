@@ -61,7 +61,11 @@ extern SEXP DAISIE_DE_cpp_solve_series(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP,
 
 extern SEXP TRAISIE_calc_ll_cpp(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 extern SEXP TRAISIE_branch_cpp(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP TRAISIE_calc_ll_cpp_complex(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP TRAISIE_branch_cpp_complex(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 
+
+extern SEXP TRAISIE_series_cpp(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 
 static const R_CallMethodDef CallEntries[] = {
   {"daisie_odeint_iw_num_threads", (DL_FUNC) &daisie_odeint_iw_num_threads, 1},
@@ -90,6 +94,10 @@ static const R_CallMethodDef CallEntries[] = {
   {"DAISIE_DE_cpp_solve_series", (DL_FUNC) &DAISIE_DE_cpp_solve_series, 12},
   {"TRAISIE_calc_ll_cpp", (DL_FUNC) &TRAISIE_calc_ll_cpp, 15},
   {"TRAISIE_branch_cpp", (DL_FUNC) &TRAISIE_branch_cpp, 13},
+  {"TRAISIE_calc_ll_cpp_complex", (DL_FUNC) &TRAISIE_calc_ll_cpp_complex, 15},
+  {"TRAISIE_branch_cpp_complex", (DL_FUNC) &TRAISIE_branch_cpp_complex, 13},
+
+  {"TRAISIE_series_cpp", (DL_FUNC) &TRAISIE_series_cpp, 8},
 
   {NULL, NULL, 0}
 };

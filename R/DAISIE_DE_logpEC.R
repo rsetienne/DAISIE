@@ -63,6 +63,16 @@ DAISIE_DE_logpEC <- function(brts,
   tp <- 0
   ti <- sort(brts)
   ti <- ti[1:(length(ti) - 2)]
+  solve <- function(interval_name, initial_conditions, time, logscale) {
+    DAISIE_DE_solve_scaled(interval_name = interval_name,
+                           initial_conditions = initial_conditions,
+                           time = time,
+                           parameter = pars1,
+                           methode = methode,
+                           atol = abstolint,
+                           rtol = reltolint,
+                           logscale = logscale)
+  }
 
   # Initial conditions
   number_of_species <- length(brts) - 1
@@ -75,93 +85,67 @@ DAISIE_DE_logpEC <- function(brts,
     initial_conditions1 <- c(DE = init_D, DM3 = 1, E = 1 - rho, DA3 = 0)
   }
 
-  solution0 <- DAISIE_DE_solve_branch(interval_func = interval2_EC,
-                                      initial_conditions = initial_conditions1,
-                                      time = c(0, ti),
-                                      parameter = pars1,
-                                      methode = methode,
-                                      rtol = reltolint,
-                                      atol = abstolint)
+  # A single tip branch evaluated at all branching times (comb). Because the
+  # rates are constant, every tip branch has the same solution.
+  solution0 <- solve("interval2_EC", initial_conditions1, c(0, ti), 0)
 
   # Time sequences for interval [t2, tp]
   times <- rbind(c(0, ti[1:(length(ti) - 1)]), ti)
+  logscale1 <- 0
 
   for (idx in 1:length(ti)) {
-    # Time sequence idx in interval [t2, tp]
-    time1 <- times[, idx]
+    # Branch from the previous branching time to branching time idx
+    solution1 <- solve("interval2_EC", initial_conditions1, times[, idx], logscale1)
 
-    # Solve the system for interval [t2, tp]
-    solution1 <- DAISIE_DE_solve_branch(interval_func = interval2_EC,
-                                        initial_conditions = initial_conditions1,
-                                        time = time1,
-                                        parameter = pars1,
-                                        methode = methode,
-                                        rtol = reltolint,
-                                        atol = abstolint)
-
-    initial_conditions1 <- c(DE = pars1[1] * solution0[, "DE"][idx + 1] * solution1[, "DE"][2],
+    # Join this branch and a tip branch at branching time idx; the
+    # likelihood variable DE is the product of the two, so the log scale
+    # factors add up
+    initial_conditions1 <- c(DE = pars1[1] * solution0$states[[idx + 1]][["DE"]] *
+                               solution1$states[[2]][["DE"]],
                              DM3 = 0,
-                             E = solution0[, "E"][idx + 1],
+                             E = solution0$states[[idx + 1]][["E"]],
                              DA3 = 1)
-
+    logscale1 <- solution0$logscale[idx + 1] + solution1$logscale[2]
   }
 
+  state0_end <- solution0$states[[length(ti) + 1]]
   # Initial conditions
   if (stac == 6 || stac == 7) {
-    initial_conditions2 <- c(DE = initial_conditions1["DE"][[1]],
+    initial_conditions2 <- c(DE = initial_conditions1[["DE"]],
                              DM1 = 0,
-                             DM2 = initial_conditions1["DE"][[1]] * solution0[, "DA3"][length(ti) + 1],
-                             DM3 = solution0[, "DM3"][length(ti) + 1],
-                             E = initial_conditions1["E"][[1]],
+                             DM2 = initial_conditions1[["DE"]] * state0_end[["DA3"]],
+                             DM3 = state0_end[["DM3"]],
+                             E = initial_conditions1[["E"]],
                              DA2 = 0,
-                             DA3 = solution0[, "DA3"][length(ti) + 1])
-    interval_func <- ifelse(startsWith(methode, "odeint::"), "interval3_ES", interval3_ES)
+                             DA3 = state0_end[["DA3"]])
+    interval_name <- "interval3_ES"
   } else {
-    initial_conditions2 <- c(DE = initial_conditions1["DE"][[1]],
-                             DM2 = initial_conditions1["DE"][[1]] * solution0[, "DA3"][length(ti) + 1],
-                             DM3 = solution0[, "DM3"][length(ti) + 1],
-                             E = initial_conditions1["E"][[1]],
-                             DA3 = solution0[, "DA3"][length(ti) + 1])
-    interval_func <- ifelse(startsWith(methode, "odeint::"), "interval2_ES", interval2_ES)
+    initial_conditions2 <- c(DE = initial_conditions1[["DE"]],
+                             DM2 = initial_conditions1[["DE"]] * state0_end[["DA3"]],
+                             DM3 = state0_end[["DM3"]],
+                             E = initial_conditions1[["E"]],
+                             DA3 = state0_end[["DA3"]])
+    interval_name <- "interval2_ES"
   }
 
-  # Time sequence for interval [t1, t2]
-  time2 <- c(t2, t1)
-
-  # Solve the system for interval [t2, tp]
-  solution2 <- DAISIE_DE_solve_branch(interval_func = interval_func,
-                                      initial_conditions = initial_conditions2,
-                                      time = time2,
-                                      parameter = pars1,
-                                      methode = methode,
-                                      rtol = reltolint,
-                                      atol = abstolint)
+  # Interval [t2, t1]
+  solution2 <- solve(interval_name, initial_conditions2, c(t2, t1), logscale1)
+  state2 <- solution2$states[[2]]
 
   # Initial conditions
   if (stac == 6 || stac == 7) {
-    initial_conditions3 <- c(DA1 = solution2[, "DA2"][[2]],
-                             DM1 = solution2[, "DM1"][[2]],
-                             E   = solution2[, "E"][[2]])
+    initial_conditions3 <- c(DA1 = state2[["DA2"]],
+                             DM1 = state2[["DM1"]],
+                             E   = state2[["E"]])
   } else {
-    initial_conditions3 <- c(DA1 = pars1[4] * solution2[, "DM2"][[2]],
-                             DM1 = pars1[4] * solution2[, "DM2"][[2]],
-                             E   = solution2[, "E"][[2]])
+    initial_conditions3 <- c(DA1 = pars1[4] * state2[["DM2"]],
+                             DM1 = pars1[4] * state2[["DM2"]],
+                             E   = state2[["E"]])
   }
 
-  # Time sequence for interval [t0, t1]
-  time3 <- c(t1, t0)
-
-  # Solve the system for interval [t0, t1]
-  solution3 <- DAISIE_DE_solve_branch(interval_func = interval4,
-                                      initial_conditions = initial_conditions3,
-                                      time = time3,
-                                      parameter = pars1,
-                                      methode = methode,
-                                      rtol = reltolint,
-                                      atol = abstolint)
+  # Interval [t1, t0]
+  solution3 <- solve("interval4", initial_conditions3, c(t1, t0), solution2$logscale[2])
 
   # Extract log-likelihood
-  Lk <- solution3[, "DA1"][[2]]
-  logLkb <- log(Lk)
-  return(logLkb)
+  return(log(solution3$states[[2]][["DA1"]]) + solution3$logscale[2])
 }

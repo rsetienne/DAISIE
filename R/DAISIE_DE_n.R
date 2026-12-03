@@ -94,13 +94,15 @@ DAISIE_DE_n <- function(DAISIE_DE_function,
     return(B)  # B[1] = B_0, ..., B[n+1] = B_n
   }
 
-  nth_derivative_from_log <- function(n, log_f, numderiv_method = 'central') {
+  # log of the n-th derivative of f = exp(log_f) at 0; it is computed on the
+  # log scale because f(0) itself can be smaller than the smallest double
+  log_nth_derivative_from_log <- function(n, log_f, numderiv_method = 'central') {
     g_derivs <- rep(0,n)
     for(i in 1:n) {
       g_derivs[i] <- suppressWarnings(pracma::fderiv(log_f, x = 0, n = i, method = numderiv_method))
     }
     B <- bell_polynomials_up_to_n(n, g_derivs)
-    return(exp(log_f(0)) * B[n + 1])
+    return(log_f(0) + log(B[n + 1]))
   }
 
   find_saddle_point_radius <- function(log_f, n, lower_r = 0.001, upper_r = 0.999) {
@@ -143,7 +145,10 @@ DAISIE_DE_n <- function(DAISIE_DE_function,
     return(sol$root) # Returns a vector r
   }
 
-  integrand <- function(t, log_f, n, r = 1) {
+  # The integrand is divided by exp(offset), where offset is the log of its
+  # modulus at t = 0, which is its maximum because f has non-negative
+  # coefficients. The same offset must be used for all t, so it is passed in.
+  integrand <- function(t, log_f, n, r = 1, offset = 0) {
     nd <- length(n)
     t <- matrix(t, nrow = nd)
     z <- 0 * t
@@ -153,13 +158,24 @@ DAISIE_DE_n <- function(DAISIE_DE_function,
     # 3. Combine the terms in the complex exponent
     complex_exponent <- log_f(z)
     for(i in 1:nd) complex_exponent <- complex_exponent - n[i] * (log(r[i]) + 1i * t[i,])
-    # 4. Use the Log-Sum-Exp offset trick to prevent numeric underflow/overflow
-    # Shift the exponent relative to its maximum real value before exponentiating
-    offset <- max(Re(complex_exponent))
+    # 4. Shift the exponent by the (fixed) offset to prevent numeric
+    # underflow/overflow; the offset is added back on the log scale
     scaled_fz_dz <- exp(complex_exponent - offset)
-    # 5. Bring back the scale factor, divide by 2*pi, and extract the Real part
-    result <- Re( (scaled_fz_dz * exp(offset)) / (2 * pi)^nd )
+    # 5. Divide by 2*pi and extract the Real part
+    result <- Re(scaled_fz_dz / (2 * pi)^nd)
     return(result)
+  }
+
+  log_cauchy_integral <- function(log_f, n) {
+    r <- find_saddle_point_radius(log_f = log_f, n = n)
+    offset <- Re(log_f(r)) - n * log(r)
+    if (!is.finite(offset)) stop("non-finite result")
+    value <- stats::integrate(integrand, lower = 0, upper = 2 * pi,
+                              rel.tol = max(reltolint, 1e-10),
+                              abs.tol = abstolint,
+                              log_f = log_f, n = n, r = r,
+                              offset = offset)$value
+    return(log(value) + offset)
   }
 
   #loglikelihood <- log(nth_derivative_from_log(n = missnumspec, f_val = log_f) + lfactorial(S) - lfactorial(S + missnumspec)
@@ -182,20 +198,15 @@ DAISIE_DE_n <- function(DAISIE_DE_function,
                            power_series = TRUE) -
           lchoose(S + missnumspec, S)),
       cauchy = check(
-        log(stats::integrate(integrand, lower = 0, upper = 2 * pi,
-                             rel.tol = max(reltolint, 1e-10),
-                             abs.tol = abstolint,
-                             log_f = log_f, n = missnumspec,
-                             r = find_saddle_point_radius(log_f = log_f,
-                                                          n = missnumspec))$value) -
+        log_cauchy_integral(log_f = log_f, n = missnumspec) -
           lchoose(S + missnumspec, S)),
       central = check(
-        log(nth_derivative_from_log(n = missnumspec, log_f = log_f,
-                                    numderiv_method = "central")) +
+        log_nth_derivative_from_log(n = missnumspec, log_f = log_f,
+                                    numderiv_method = "central") +
           lfactorial(S) - lfactorial(S + missnumspec)),
       forward = check(
-        log(nth_derivative_from_log(n = missnumspec, log_f = log_f,
-                                    numderiv_method = "forward")) +
+        log_nth_derivative_from_log(n = missnumspec, log_f = log_f,
+                                    numderiv_method = "forward") +
           lfactorial(S) - lfactorial(S + missnumspec))
     )
   }

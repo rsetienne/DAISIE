@@ -25,7 +25,9 @@ DAISIE_SR_ML_CS(
   verbose = 0,
   tolint = c(1e-16, 1e-10),
   jitter = 0,
-  num_cycles = 1
+  num_cycles = 1,
+  parallel = "auto",
+  cpus = NULL
 )
 }
 \arguments{
@@ -177,6 +179,13 @@ incorrect output due to parameter transformation.}
 
 \item{num_cycles}{The number of cycles the optimizer will go through.
 Default is 1.}
+
+\item{parallel}{Parallel computation of the likelihoods of the colonist
+lineages: \code{'auto'} (default), \code{'local'} or \code{'no'}; see
+\code{\link{DAISIE_ML}}.}
+
+\item{cpus}{Number of worker processes for parallel computation; see
+\code{\link{DAISIE_ML}}.}
 }
 \value{
 The output is a dataframe containing estimated parameters and

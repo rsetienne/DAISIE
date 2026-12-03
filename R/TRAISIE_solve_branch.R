@@ -15,6 +15,13 @@ TRAISIE_solve_branch <- function(interval_func,
                                  methode =  "odeint::runge_kutta_cash_karp54",
                                  atol,
                                  rtol) {
+  # one value per state (observed x hidden) or NA; the C++ code reads
+  # trait_mainland_ancestor[i] for every state i
+  if (!all(is.na(trait_mainland_ancestor)) &&
+      length(trait_mainland_ancestor) != length(parameter[[3]])) {
+    stop("trait_mainland_ancestor must have one value per state ",
+         "(observed x hidden), or be NA.")
+  }
   solution <- c()
   if (startsWith(methode, "odeint::")) {
     interval_name <- as.character(substitute(interval_func))
@@ -63,20 +70,20 @@ TRAISIE_solve_branch_cpp <- function(chosen_func,
   q_matrix       <- parameter[[5]]
   p_value       <- parameter[[6]]
 
-  solution <- .Call("TRAISIE_branch_cpp",
-                    lambda_c,
-                    lambda_a,
-                    mus,
-                    gammas,
-                    q_matrix,
-                    p_value,
-                    trait_mainland_ancestor,
-                    chosen_func,
-                    methode,
-                    initial_conditions,
-                    time,
-                    atol,
-                    rtol)
+  # Complex start values (missing species, see TRAISIE_n) use the
+  # complex version of the C++ solver. The routine names are written out in
+  # each .Call() so that R CMD check can verify their registration.
+  if (is.complex(initial_conditions)) {
+    solution <- .Call("TRAISIE_branch_cpp_complex",
+                      lambda_c, lambda_a, mus, gammas, q_matrix, p_value,
+                      trait_mainland_ancestor, chosen_func, methode,
+                      initial_conditions, time, atol, rtol)
+  } else {
+    solution <- .Call("TRAISIE_branch_cpp",
+                      lambda_c, lambda_a, mus, gammas, q_matrix, p_value,
+                      trait_mainland_ancestor, chosen_func, methode,
+                      initial_conditions, time, atol, rtol)
+  }
 
   res <- matrix(data = NA, nrow = 2, ncol = length(solution$states))
   res[1, ] <- initial_conditions

@@ -21,7 +21,9 @@ test_that("DAISIE_approx agrees with DAISIE for stac 8 and 9 (dd_recolonization 
   }
   ll_exact <- loglik("DAISIE")
   ll_approx <- loglik("DAISIE_approx")
-  expect_equal(ll_approx, ll_exact, tolerance = 1e-3)
+  # The approximation itself differs from the exact likelihood by about 0.016
+  # (stac 9); the double counting this test guards against gave about 5.
+  expect_equal(ll_approx, ll_exact, tolerance = 1e-2)
   expect_equal(ll_exact, -12.69575, tolerance = 1e-6)
 })
 
@@ -43,6 +45,8 @@ test_that("DAISIE_approx agrees with DAISIE for stac 8 and 9 (dd_recolonization 
   }
   ll_exact <- loglik("DAISIE")
   ll_approx <- loglik("DAISIE_approx")
-  expect_equal(ll_approx, ll_exact, tolerance = 1e-3)
+  # The approximation itself differs from the exact likelihood by about 0.016
+  # (stac 9); the double counting this test guards against gave about 5.
+  expect_equal(ll_approx, ll_exact, tolerance = 1e-2)
   expect_equal(ll_exact, -12.6967531716426, tolerance = 1e-6)
 })

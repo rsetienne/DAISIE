@@ -111,9 +111,10 @@
 #' @param island_ontogeny In \code{\link{DAISIE_sim_time_dep}()},
 #'   \code{\link{DAISIE_ML_CS}} and plotting a string describing the type of
 #'   island ontogeny. Can be \code{"const"}, \code{"beta"} for a beta function
-#'   describing area through time. \cr In all other functions a
-#'   numeric describing the type of island ontogeny. Can be \code{0} for
-#'   constant, \code{1} for a beta function describing area through time. In ML
+#'   or \code{"triangle"} for a triangular shape describing area through time.
+#'   \cr In all other functions a numeric describing the type of island
+#'   ontogeny. Can be \code{0} for constant, \code{1} for a beta function or
+#'   \code{2} for a triangular shape describing area through time. In ML
 #'   functions \code{island_ontogeny = NA} assumes constant ontogeny. Time
 #'   dependent estimation is not yet available as development is still ongoing.
 #'   Will return an error if called in that case.
@@ -586,8 +587,18 @@
 #' observed trait state. It must have as many elements as there are trait states.
 #' @param parameter vector of parameters in the following order: lambda_c, mu, gamma,
 #' lambda_a, q and p.
-#' @param sampling Determines whether n-sampling or rho-sampling should be used when
-#' function_to_optimize = 'DAISIE_DE'.
+#' @param sampling Determines whether n-sampling (\code{"n"}: the numbers of
+#' missing species are known) or rho-sampling (\code{"rho"}: sampling
+#' fractions) is used, when function_to_optimize = 'DAISIE_DE' and in the
+#' TRAISIE likelihood (\code{\link{TRAISIE_loglik_CS}()},
+#' \code{\link{TRAISIE_ml}()}).
+#' @param n_integration Only for TRAISIE with \code{sampling = "n"}: how the
+#' likelihood is summed over the unknown trait states of the missing species.
+#' \code{"power_series"} (default) propagates the state variables as power
+#' series (in C++); \code{"grid"} evaluates the Cauchy integral on an evenly
+#' spaced grid of angles; \code{"hcubature"} evaluates it with adaptive
+#' integration (\code{cubature::hcubature()}, needs the suggested package
+#' cubature).
 #' @param trait_mainland_ancestor This is the trait of the mainland ancestor of
 #' a given lineage, that is the trait of the species at the stem of the tree.
 #' In the data, this is given as a vector. For example, for data with a trait
@@ -735,6 +746,7 @@ default_params_doc <- function(
   atol,
   rtol,
   sampling,
+  n_integration,
   num_threads,
   num_observed_states,
   num_hidden_states,

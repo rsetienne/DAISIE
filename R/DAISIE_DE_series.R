@@ -203,14 +203,19 @@ DAISIE_DE_logpES_series <- function(brts,
   tp <- 0
   z <- DAISIE_DE_series_z(P)
   st <- function(...) DAISIE_DE_series_state(P, ...)
-  solve <- function(interval_name, init, time) {
-    DAISIE_DE_solve_branch_series(interval_name = interval_name,
-                                  init = init,
+  # Integrates with rescaling of the likelihood variables; returns the state
+  # at the end of the interval and its log scale factor
+  solve <- function(interval_name, init, time, logscale) {
+    sol <- DAISIE_DE_solve_scaled(interval_name = interval_name,
+                                  initial_conditions = init,
                                   time = time,
                                   parameter = pars1,
                                   methode = methode,
                                   atol = abstolint,
-                                  rtol = reltolint)
+                                  rtol = reltolint,
+                                  logscale = logscale,
+                                  series = TRUE)
+    list(x = sol$states[[length(time)]], logscale = sol$logscale[length(time)])
   }
 
   interval_name <- "interval2_ES"
@@ -230,12 +235,16 @@ DAISIE_DE_logpES_series <- function(brts,
     init1 <- st(DE = 1, DM2 = 0, DM3 = 0, E = 0, DA3 = 1)
     time1 <- c(tp, t2)
   }
-  s1 <- solve(interval_name, init1, time1)[[2]]
+  r1 <- solve(interval_name, init1, time1, 0)
+  s1 <- r1$x
+  logscale <- r1$logscale
 
   if (stac == 9) {
     init2 <- st(DE = s1[, "DE"], DM1 = 0, DM2 = s1[, "DM2"],
                 DM3 = s1[, "DM3"], E = s1[, "E"], DA2 = 0, DA3 = s1[, "DA3"])
-    s2 <- solve("interval3_ES", init2, c(t2, t1))[[2]]
+    r2 <- solve("interval3_ES", init2, c(t2, t1), logscale)
+    s2 <- r2$x
+    logscale <- r2$logscale
     init3 <- st(DA1 = s2[, "DA2"], DM1 = s2[, "DM1"], E = s2[, "E"])
   } else if (stac == 5 || stac == 7) {
     init3 <- st(DA1 = s1[, "DA2"], DM1 = s1[, "DM1"], E = s1[, "E"])
@@ -244,8 +253,8 @@ DAISIE_DE_logpES_series <- function(brts,
                 DM1 = pars1[4] * s1[, "DM2"],
                 E = s1[, "E"])
   }
-  s3 <- solve("interval4", init3, c(t1, t0))[[2]]
-  return(log(unname(s3[P, "DA1"])))
+  r3 <- solve("interval4", init3, c(t1, t0), logscale)
+  return(log(unname(r3$x[P, "DA1"])) + r3$logscale)
 }
 
 #' Power-series version of DAISIE_DE_logpEC: returns
@@ -270,14 +279,16 @@ DAISIE_DE_logpEC_series <- function(brts,
   z <- DAISIE_DE_series_z(P)
   conv <- DAISIE_DE_series_conv
   st <- function(...) DAISIE_DE_series_state(P, ...)
-  solve <- function(interval_name, init, time) {
-    DAISIE_DE_solve_branch_series(interval_name = interval_name,
-                                  init = init,
-                                  time = time,
-                                  parameter = pars1,
-                                  methode = methode,
-                                  atol = abstolint,
-                                  rtol = reltolint)
+  solve <- function(interval_name, init, time, logscale) {
+    DAISIE_DE_solve_scaled(interval_name = interval_name,
+                           initial_conditions = init,
+                           time = time,
+                           parameter = pars1,
+                           methode = methode,
+                           atol = abstolint,
+                           rtol = reltolint,
+                           logscale = logscale,
+                           series = TRUE)
   }
 
   if (stac == 3 || stac == 7) {
@@ -286,31 +297,36 @@ DAISIE_DE_logpEC_series <- function(brts,
     init1 <- st(DE = 1, DM3 = 0, E = z, DA3 = 1)
   }
   # a single tip branch evaluated at all branching times (comb)
-  s0 <- solve("interval2_EC", init1, c(0, ti))
+  s0 <- solve("interval2_EC", init1, c(0, ti), 0)
   times <- rbind(c(0, ti[1:(length(ti) - 1)]), ti)
+  logscale <- 0
   for (idx in seq_along(ti)) {
-    s1 <- solve("interval2_EC", init1, times[, idx])[[2]]
-    init1 <- st(DE = pars1[1] * conv(s0[[idx + 1]][, "DE"], s1[, "DE"]),
+    r1 <- solve("interval2_EC", init1, times[, idx], logscale)
+    s1 <- r1$states[[2]]
+    init1 <- st(DE = pars1[1] * conv(s0$states[[idx + 1]][, "DE"], s1[, "DE"]),
                 DM3 = 0,
-                E = s0[[idx + 1]][, "E"],
+                E = s0$states[[idx + 1]][, "E"],
                 DA3 = 1)
+    logscale <- s0$logscale[idx + 1] + r1$logscale[2]
   }
-  s0_end <- s0[[length(ti) + 1]]
+  s0_end <- s0$states[[length(ti) + 1]]
   DE <- init1[, "DE"]
   DM2 <- conv(DE, s0_end[, "DA3"])
   if (stac == 6 || stac == 7) {
     init2 <- st(DE = DE, DM1 = 0, DM2 = DM2, DM3 = s0_end[, "DM3"],
                 E = init1[, "E"], DA2 = 0, DA3 = s0_end[, "DA3"])
-    s2 <- solve("interval3_ES", init2, c(t2, t1))[[2]]
+    r2 <- solve("interval3_ES", init2, c(t2, t1), logscale)
+    s2 <- r2$states[[2]]
     init3 <- st(DA1 = s2[, "DA2"], DM1 = s2[, "DM1"], E = s2[, "E"])
   } else {
     init2 <- st(DE = DE, DM2 = DM2, DM3 = s0_end[, "DM3"],
                 E = init1[, "E"], DA3 = s0_end[, "DA3"])
-    s2 <- solve("interval2_ES", init2, c(t2, t1))[[2]]
+    r2 <- solve("interval2_ES", init2, c(t2, t1), logscale)
+    s2 <- r2$states[[2]]
     init3 <- st(DA1 = pars1[4] * s2[, "DM2"],
                 DM1 = pars1[4] * s2[, "DM2"],
                 E = s2[, "E"])
   }
-  s3 <- solve("interval4", init3, c(t1, t0))[[2]]
-  return(log(unname(s3[P, "DA1"])))
+  r3 <- solve("interval4", init3, c(t1, t0), r2$logscale[2])
+  return(log(unname(r3$states[[2]][P, "DA1"])) + r3$logscale[2])
 }

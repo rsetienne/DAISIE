@@ -372,6 +372,19 @@ double calc_Abeta(double proptime, double proptime_max, double peak,
          (std::pow(a / (a + b), a) * std::pow(b / (a + b), b));
 }
 
+// the area grows in a straight line from 0 to Amax at the peak, then goes
+// down in a straight line to Acurr at the present; never below 0
+double calc_Atriangle(double proptime, double proptime_max,
+                      double proptime_curr, double Amax, double Acurr) {
+  // how fast the area grows before the peak
+  const double slope_up = Amax / proptime_max;
+  // how fast the area shrinks after the peak (so that the area today is Acurr)
+  const double slope_down = (Amax - Acurr) / (proptime_curr - proptime_max);
+  const double At = (proptime <= proptime_max)
+    ? slope_up * proptime
+  : Amax - slope_down * (proptime - proptime_max);
+  return std::max(0.0, At);
+}
 double island_area(double timeval, double total_time, const AreaPars& ap,
                    double peak, int ontogeny, int sea_level) {
   const double Tmax = ap.total_island_age;
@@ -384,12 +397,19 @@ double island_area(double timeval, double total_time, const AreaPars& ap,
   if (ontogeny == 1 && sea_level == 0) {
     return calc_Abeta(proptime, ap.proptime_max, peak, ap.max_area);
   }
+  if (ontogeny == 2 && sea_level == 0) {
+    return calc_Atriangle(proptime, ap.proptime_max, proptime_curr,
+                          ap.max_area, ap.current_area);
+  }
   const double angular_freq = 2.0 * M_PI * ap.frequency;
   const double delta_sl =
       ap.amplitude * std::cos((proptime_curr - proptime) * angular_freq);
   double base_area;
   if (ontogeny == 0) {
     base_area = ap.current_area;
+  } else if (ontogeny == 2) {
+    base_area = calc_Atriangle(proptime, ap.proptime_max, proptime_curr,
+                               ap.max_area, ap.current_area);
   } else {
     base_area = calc_Abeta(proptime, ap.proptime_max, peak, ap.max_area);
   }
@@ -751,11 +771,9 @@ Rcpp::List sim_trait(const Rcpp::List& cfg) {
       clado1 = std::max(0.0, lac * n1 * (1.0 - n1 / K));
       clado2 = std::max(0.0, lac2 * n2 * (1.0 - n2 / K2));
       trans_r1 = trans1 * n1 * (1.0 - (n2 / K2));
-      // NB: the R code (get_trans_rate) reads trait_pars$K, which does not
-      // exist and, through partial matching of $ on lists, resolves to
-      // trait_pars$K2. We reproduce this so that R and C++ agree; use K here
-      // if get_trans_rate() is changed to use the carrying capacity K.
-      trans_r2 = trans2 * n2 * (1.0 - (n1 / K2));
+      // transition from state 2 to state 1 is limited by the carrying
+      // capacity of state 1, K (as get_trans_rate(..., K1 = K) in R)
+      trans_r2 = trans2 * n2 * (1.0 - (n1 / K));
     } else {
       immig1 = std::max((mainland_n - pres1) * gam * (1.0 - (num_spec / K)), 0.0) + pres1 * gam;
       immig2 = std::max((M2 - pres2) * gam2 * (1.0 - (num_spec / K)), 0.0) + pres2 * gam2;

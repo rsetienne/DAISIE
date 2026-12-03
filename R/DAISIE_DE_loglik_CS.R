@@ -165,6 +165,31 @@ DAISIE_DE_loglik_CS <- function( pars1,
                                  equal_extinction = TRUE,
                                  sampling = 'n',
                                  n_method = if (sampling == 'rho') NA else 'power_series') {
+  plan <- DAISIE_DE_loglik_CS_plan(pars1 = pars1,
+                                   pars2 = pars2,
+                                   datalist = datalist,
+                                   methode = methode,
+                                   abstolint = abstolint,
+                                   reltolint = reltolint,
+                                   equal_extinction = equal_extinction,
+                                   sampling = sampling,
+                                   n_method = n_method)
+  return(DAISIE_DE_loglik_CS_assemble(plan, DAISIE_eval_units(plan$units)))
+}
+
+# Lists the terms of the DAISIE_DE loglikelihood of an island that need to be
+# computed: logp0 (one for each type of species) and the likelihoods of the
+# clades, where identical clades are computed only once. See
+# DAISIE_loglik_CS_plan().
+DAISIE_DE_loglik_CS_plan <- function(pars1,
+                                     pars2,
+                                     datalist,
+                                     methode = "odeint::runge_kutta_cash_karp54",
+                                     abstolint = 1e-15,
+                                     reltolint = 1e-15,
+                                     equal_extinction = TRUE,
+                                     sampling = 'n',
+                                     n_method = if (sampling == 'rho') NA else 'power_series') {
   n_method <- DAISIE_DE_n_method(sampling = sampling, n_method = n_method)
 
   # Apply equal extinction condition AFTER initializing pars1
@@ -174,73 +199,113 @@ DAISIE_DE_loglik_CS <- function( pars1,
   cond <- pars2[3]
   island_age <- datalist[[1]]$island_age
   parameter <- pars1
+  plan <- list(model = "DAISIE_DE", pars1 = pars1, pars2 = pars2, cond = cond)
+  p0_unit <- function(pars) {
+    list(fun = "DE",
+         args = list(pars1 = pars,
+                     brts = island_age,
+                     missnumspec = 0,
+                     stac = 0,
+                     methode = methode,
+                     reltolint = reltolint,
+                     abstolint = abstolint),
+         key = paste("DE p0", island_age))
+  }
   if (length(parameter) == 5) {
-    logp0 <- DAISIE_DE_logp0(island_age = island_age,
-                             pars1 = pars1,
-                             reltolint = reltolint, #was 1E-12
-                             abstolint = abstolint, #was 1E-12
-                             methode = methode)
+    plan$two_types <- FALSE
+    p0_units <- list(p0_unit(pars1))
     if (is.null(datalist[[1]]$not_present)) {
-      loglik <- (datalist[[1]]$not_present_type1 + datalist[[1]]$not_present_type2) * logp0
-      numimm <- (datalist[[1]]$not_present_type1 + datalist[[1]]$not_present_type2) + length(datalist) - 1
+      plan$not_present <- datalist[[1]]$not_present_type1 + datalist[[1]]$not_present_type2
     } else {
-      loglik <- datalist[[1]]$not_present * logp0
-      numimm <- datalist[[1]]$not_present + length(datalist) - 1
+      plan$not_present <- datalist[[1]]$not_present
     }
-    logcond <- (cond == 1) * log(1 - exp(numimm * logp0))
+    plan$numimm <- plan$not_present + length(datalist) - 1
     for (i in seq_len(length(datalist) - 1) + 1) {
       datalist[[i]]$type1or2 <- 1
     }
   } else {
+    plan$two_types <- TRUE
     numimm <- datalist[[1]]$not_present_type1 + datalist[[1]]$not_present_type2 + length(datalist) - 1
     numimm_type2 <- length(which(unlist(datalist)[which(names(unlist(datalist)) == "type1or2")] == 2))
     numimm_type1 <- length(datalist) - 1 - numimm_type2
     if (!is.na(parameter[11])) {
       if (parameter[11] < numimm_type2 / numimm | parameter[11] > (1 - numimm_type1 / numimm)) {
-        return(-Inf)
+        plan$result <- -Inf
+        return(plan)
       }
       datalist[[1]]$not_present_type2 <- max(0, round(parameter[11] * numimm) - numimm_type2)
       datalist[[1]]$not_present_type1 <- numimm - (length(datalist) - 1) - datalist[[1]]$not_present_type2
     }
-    logp0_type1 <- DAISIE_DE_logp0(island_age = island_age,
-                                   pars1 = pars1[1:5],
-                                   methode = methode,
-                                   reltolint = reltolint,
-                                   abstolint = abstolint)
-    logp0_type2 <- DAISIE_DE_logp0(island_age = island_age,
-                                   pars1 = pars1[6:10],
-                                   methode = methode,
-                                   reltolint = reltolint,
-                                   abstolint = abstolint)
-    loglik <- datalist[[1]]$not_present_type1 * logp0_type1 + datalist[[1]]$not_present_type2 * logp0_type2
-    logcond <- (cond == 1) * log(1 - exp((datalist[[1]]$not_present_type1 + numimm_type1) * logp0_type1 +
-                                         (datalist[[1]]$not_present_type2 + numimm_type2) * logp0_type2))
+    plan$not_present_type1 <- datalist[[1]]$not_present_type1
+    plan$not_present_type2 <- datalist[[1]]$not_present_type2
+    plan$numimm_type1 <- numimm_type1
+    plan$numimm_type2 <- numimm_type2
+    p0_units <- list(p0_unit(pars1[1:5]), p0_unit(pars1[6:10]))
+  }
+
+  # Clades; identical clades are computed only once
+  clade_units <- list()
+  plan$clade_unit <- integer(0)
+  plan$clade_stac <- integer(0)
+  plan$clade_pars <- list()
+  if (length(datalist) > 1) {
+    keys <- vapply(datalist[-1], DAISIE_clade_key, character(1),
+                   fields = c("stac", "branching_times", "missing_species",
+                              "type1or2"))
+    first <- DAISIE_first_occurrence(keys)
+    unique_clades <- which(first == seq_along(first))
+    plan$clade_unit <- match(first, unique_clades)
+    plan$clade_stac <- vapply(datalist[-1], function(clade) clade$stac, numeric(1))
+    plan$clade_pars <- lapply(datalist[-1], function(clade) {
+      pars1[(clade$type1or2 - 1) * 5 + (1:5)]
+    })
+    clade_units <- lapply(unique_clades, function(j) {
+      clade <- datalist[[j + 1]]
+      list(fun = "DE",
+           args = list(pars1 = plan$clade_pars[[j]],
+                       brts = clade$branching_times,
+                       missnumspec = clade$missing_species,
+                       stac = clade$stac,
+                       methode = methode,
+                       reltolint = reltolint,
+                       abstolint = abstolint,
+                       sampling = sampling,
+                       n_method = n_method),
+           key = paste("DE", keys[j]))
+    })
+  }
+  plan$n_p0 <- length(p0_units)
+  plan$units <- c(p0_units, clade_units)
+  return(plan)
+}
+
+# Computes the DAISIE_DE loglikelihood of an island from the values of the
+# units of its plan
+DAISIE_DE_loglik_CS_assemble <- function(plan, unit_logliks) {
+  if (!is.null(plan$result)) {
+    return(plan$result)
+  }
+  cond <- plan$cond
+  if (!plan$two_types) {
+    logp0 <- unit_logliks[1]
+    loglik <- plan$not_present * logp0
+    logcond <- (cond == 1) * log(1 - exp(plan$numimm * logp0))
+  } else {
+    logp0_type1 <- unit_logliks[1]
+    logp0_type2 <- unit_logliks[2]
+    loglik <- plan$not_present_type1 * logp0_type1 + plan$not_present_type2 * logp0_type2
+    logcond <- (cond == 1) * log(1 - exp((plan$not_present_type1 + plan$numimm_type1) * logp0_type1 +
+                                         (plan$not_present_type2 + plan$numimm_type2) * logp0_type2))
   }
 
   loglik <- loglik - logcond
-  vec_loglikelihood <- c()
-
-  for (i in seq_len(length(datalist) - 1) + 1) {
-    stac <- datalist[[i]]$stac
-    brts <- datalist[[i]]$branching_times
-    missnumspec <- datalist[[i]]$missing_species
-    pars1ff <- pars1[(datalist[[i]]$type1or2 - 1) * 5 + (1:5)]
-    loglikelihood <- DAISIE_DE_loglik(pars1 = pars1ff,
-                                      brts = brts,
-                                      missnumspec = missnumspec,
-                                      stac = stac,
-                                      methode = methode,
-                                      reltolint = reltolint,
-                                      abstolint = abstolint,
-                                      sampling = sampling,
-                                      n_method = n_method)
-
-    vec_loglikelihood <- c(vec_loglikelihood, loglikelihood)
-
+  clade_logliks <- unit_logliks[-seq_len(plan$n_p0)]
+  vec_loglikelihood <- clade_logliks[plan$clade_unit]
+  for (i in seq_along(vec_loglikelihood)) {
     print_parameters_and_loglik(
-      pars = c(stac, pars1ff),
-      loglik = loglikelihood,
-      verbose = pars2[4],
+      pars = c(plan$clade_stac[i], plan$clade_pars[[i]]),
+      loglik = vec_loglikelihood[i],
+      verbose = plan$pars2[4],
       parnames = c("lambda^c", "mu", "K", "gamma", "lambda^a", "prob_init_pres"),
       type = 'clade_loglik'
     )

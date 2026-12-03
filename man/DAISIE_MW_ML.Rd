@@ -51,7 +51,7 @@ id = 6 corresponds to z (exponent of area for clade-level carrying capacity) \cr
 id = 7 corresponds to gamma0 (immigration rate for unit distance) \cr
 id = 8 corresponds to alpha (exponent of 1/distance for immigration rate) \cr id = 9 corresponds to lambda^a0 (anagenesis rate for
 unit distance) \cr
-id = 10 corresponds to beta (exponent of 1/distance for anagenesis rate) \cr
+id = 10 corresponds to beta (exponent of distance for anagenesis rate) \cr
 id = 11 corresponds to d0 in models M15 to M19, and models with
 distance_dep = 'sigmoidal_col', 'sigmoidal_ana' or 'sigmoidal_clado';
 or d0 for colonization (when specifying distance_dep = 'sigmoidal_col_ana'\cr
@@ -188,12 +188,18 @@ models from Valente et al 2020 (Supplementary Data Table 1 and 2) is given below
 * M23 and M27 - 'sigmoidal_col_ana' \cr}
 
 \item{parallel}{Sets whether parallel computation should be used. Use 'no'
-if no parallel computing should be used, 'cluster' for parallel computing on
-a unix/linux cluster, and 'local' for parallel computation on a local
-machine.}
+if no parallel computing should be used, and 'local' (or, equivalently,
+'cluster') for parallel computation: the likelihoods of the clades of all
+islands are distributed over \code{cpus} worker processes, with the clades
+that take longest to compute first. The workers are started once and kept
+alive during the whole optimization. With 'auto', parallel computation is
+only used if a likelihood evaluation takes longer than 0.5 seconds (option
+\code{DAISIE.parallel_threshold}).}
 
-\item{cpus}{Number of cpus used in parallel computing. Default is 3. Will
-not have an effect if parallel = 'no'.}
+\item{cpus}{Number of worker processes used in parallel computing, at most
+the number of available cores (see \code{\link{DAISIE_available_cores}}).
+Default is 3. \code{NULL} means the number of available cores. Will not
+have an effect if parallel = 'no'.}
 
 \item{num_cycles}{The number of cycles the optimizer will go through.
 Default is 1.}
@@ -214,13 +220,13 @@ the carrying-capacity for unit area}
 \item{z}{ gives the maximum likelihood estimate of z, the exponent of area
 for the carrying capacity}
 \item{gamma0}{ gives the maximum likelihood
-estimate of gamma0, the immigration rate for unit distance} \item{y}{ gives
-the maximum likelihood estimate of alpha, the exponent of 1/distance for the
-rate of colonization}
+estimate of gamma0, the immigration rate for unit distance} \item{alpha}{
+gives the maximum likelihood estimate of alpha, the exponent of 1/distance
+for the rate of colonization}
 \item{lambda_a0}{ gives the maximum likelihood
 estimate of lambda^a0, the rate of anagenesis for unit distance}
 \item{beta}{ gives the maximum likelihood estimate of beta, the exponent of
-1/distance for the rate of anagenesis}
+distance for the rate of anagenesis}
 \item{d0}{ gives the maximum likelihood estimate of d0, the parameter that
 controls the interactive or sigmoidal functions}
 \item{loglik}{ gives the maximum loglikelihood}

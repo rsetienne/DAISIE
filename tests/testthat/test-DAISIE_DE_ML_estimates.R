@@ -37,9 +37,14 @@ test_that("DAISIE_ML_CS: DAISIE_DE with equal_extinction = TRUE matches DAISIE",
 
   utils::data(made_up_datalist)
 
-  pars1 <- c(2.546591, 2.678781, 2.678781, 0.009326754, 1.008583)
+  # DAISIE truncates the number of species at pars2[1] = 50, DAISIE_DE does
+  # not. Cladogenesis well below extinction (1.5 versus 2.68) keeps the
+  # truncation error small; near-critical rates needed pars2[1] = 100, which
+  # is about 15 times slower (the two-dimensional system for a maximum
+  # colonization time has pars2[1]^2 states).
+  pars1 <- c(1.5, 2.678781, 2.678781, 0.009326754, 1.008583)
   loglik_DE <- DAISIE_DE_loglik_CS(pars1 = pars1,
-                                  pars2 = c(100, 11, 0, 0),
+                                  pars2 = c(50, 11, 0, 0),
                                   datalist = made_up_datalist,
                                   methode = "lsodes",
                                   abstolint = 1e-10,
@@ -48,7 +53,7 @@ test_that("DAISIE_ML_CS: DAISIE_DE with equal_extinction = TRUE matches DAISIE",
   pars1[3] <- Inf
   pars1[6] <- 0
   loglik <- DAISIE_loglik_CS(pars1 = pars1,
-                             pars2 = c(100, 11, 0, 0),
+                             pars2 = c(50, 11, 0, 0),
                              datalist = made_up_datalist,
                              methode = "odeint::runge_kutta_cash_karp54",
                              abstolint = 1e-10,
@@ -57,9 +62,9 @@ test_that("DAISIE_ML_CS: DAISIE_DE with equal_extinction = TRUE matches DAISIE",
   testthat::expect_equal(loglik_DE, loglik, tol = 1E-4)
 
   utils::data(Biwa_datalist)
-  pars1 <- c(2.546591, 2.678781, 2.678781, 0.009326754, 1.008583)
+  pars1 <- c(1.5, 2.678781, 2.678781, 0.009326754, 1.008583)
   loglik_DE <- DAISIE_DE_loglik_CS(pars1 = pars1,
-                      pars2 = c(100, 11, 0, 2),
+                      pars2 = c(50, 11, 0, 2),
                       datalist = Biwa_datalist,
                       methode = "lsodes",
                       abstolint = 1e-10,
@@ -68,7 +73,7 @@ test_that("DAISIE_ML_CS: DAISIE_DE with equal_extinction = TRUE matches DAISIE",
   pars1[3] <- Inf
   pars1[6] <- 0
   loglik <- DAISIE_loglik_CS(pars1 = pars1,
-                   pars2 = c(100, 11, 0, 2),
+                   pars2 = c(50, 11, 0, 2),
                    datalist = Biwa_datalist,
                    methode = "odeint::runge_kutta_cash_karp54",
                    abstolint = 1e-10,

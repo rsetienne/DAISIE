@@ -143,6 +143,7 @@ default_params_doc(
   atol,
   rtol,
   sampling,
+  n_integration,
   num_threads,
   num_observed_states,
   num_hidden_states,
@@ -280,9 +281,10 @@ calculations as returned by \code{\link{create_hyper_pars}()}:
 \item{island_ontogeny}{In \code{\link{DAISIE_sim_time_dep}()},
 \code{\link{DAISIE_ML_CS}} and plotting a string describing the type of
 island ontogeny. Can be \code{"const"}, \code{"beta"} for a beta function
-describing area through time. \cr In all other functions a
-numeric describing the type of island ontogeny. Can be \code{0} for
-constant, \code{1} for a beta function describing area through time. In ML
+or \code{"triangle"} for a triangular shape describing area through time.
+\cr In all other functions a numeric describing the type of island
+ontogeny. Can be \code{0} for constant, \code{1} for a beta function or
+\code{2} for a triangular shape describing area through time. In ML
 functions \code{island_ontogeny = NA} assumes constant ontogeny. Time
 dependent estimation is not yet available as development is still ongoing.
 Will return an error if called in that case.}
@@ -516,21 +518,6 @@ assumed. The default method overall is
 \code{"lsodes"} for \code{\link{DAISIE_ML_CS}()}
 and \code{"ode45"} from \code{\link[deSolve]{ode}()} for
 \code{\link{DAISIE_ML_IW}()}.}
-
-\item{rhs}{Only for the island-wide (IW) model: how the right-hand side of
-the differential equations and the step at the nodes are evaluated.
-\code{"tables"} (the default) builds coefficient arrays of the size of the
-state space in R; \code{"direct"} computes the coefficients from the state
-itself in C++ and stores nothing per state, which needs less memory
-for large problems (about 2 to 2.5 times less in our benchmarks);
-\code{"compact"} is \code{"direct"} that also does not store the states
-with probability exactly 0 (helps when the box, \code{pars2[1]}, is
-larger than about half of a finite \code{K}, and with many events). All
-give the same likelihood
-(to the tolerance of the solver). \code{"direct"} and \code{"compact"}
-need one of the C++ solvers (\code{methode = "odeint::..."}, for
-\code{"compact"} not \code{"odeint::rosenbrock4"}); see
-\code{\link{DAISIE_loglik_IW}()}.}
 
 \item{optimmethod}{Method used in likelihood optimization. Default is
 `simplex` in the standard Clade Specific scenario. Alternative is `subplex`
@@ -865,8 +852,19 @@ the R implementation. Default is FALSE.}
 
 \item{rtol}{A numeric specifying the relative tolerance of integration.}
 
-\item{sampling}{Determines whether n-sampling or rho-sampling should be used when
-function_to_optimize = 'DAISIE_DE'.}
+\item{sampling}{Determines whether n-sampling (\code{"n"}: the numbers of
+missing species are known) or rho-sampling (\code{"rho"}: sampling
+fractions) is used, when function_to_optimize = 'DAISIE_DE' and in the
+TRAISIE likelihood (\code{\link{TRAISIE_loglik_CS}()},
+\code{\link{TRAISIE_ml}()}).}
+
+\item{n_integration}{Only for TRAISIE with \code{sampling = "n"}: how the
+likelihood is summed over the unknown trait states of the missing species.
+\code{"power_series"} (default) propagates the state variables as power
+series (in C++); \code{"grid"} evaluates the Cauchy integral on an evenly
+spaced grid of angles; \code{"hcubature"} evaluates it with adaptive
+integration (\code{cubature::hcubature()}, needs the suggested package
+cubature).}
 
 \item{num_threads}{number of threads to be used. Default is one thread.}
 
@@ -888,6 +886,21 @@ the lineages is 0,  trait_mainland_ancestor <- c(1,0,0) for that lineage}
 
 \item{traits}{vector with trait states for each tip in the phylogeny. The
 order of the states must be the same as the tree tips.}
+
+\item{rhs}{Only for the island-wide (IW) model: how the right-hand side of
+the differential equations and the step at the nodes are evaluated.
+\code{"tables"} (the default) builds coefficient arrays of the size of the
+state space in R; \code{"direct"} computes the coefficients from the state
+itself in C++ and stores nothing per state, which needs less memory
+for large problems (about 2 to 2.5 times less in our benchmarks);
+\code{"compact"} is \code{"direct"} that also does not store the states
+with probability exactly 0 (helps when the box, \code{pars2[1]}, is
+larger than about half of a finite \code{K}, and with many events). All
+give the same likelihood
+(to the tolerance of the solver). \code{"direct"} and \code{"compact"}
+need one of the C++ solvers (\code{methode = "odeint::..."}, for
+\code{"compact"} not \code{"odeint::rosenbrock4"}); see
+\code{\link{DAISIE_loglik_IW}()}.}
 }
 \value{
 Nothing

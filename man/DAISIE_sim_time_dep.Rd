@@ -115,9 +115,10 @@ type 2.}
 \item{island_ontogeny}{In \code{\link{DAISIE_sim_time_dep}()},
 \code{\link{DAISIE_ML_CS}} and plotting a string describing the type of
 island ontogeny. Can be \code{"const"}, \code{"beta"} for a beta function
-describing area through time. \cr In all other functions a
-numeric describing the type of island ontogeny. Can be \code{0} for
-constant, \code{1} for a beta function describing area through time. In ML
+or \code{"triangle"} for a triangular shape describing area through time.
+\cr In all other functions a numeric describing the type of island
+ontogeny. Can be \code{0} for constant, \code{1} for a beta function or
+\code{2} for a triangular shape describing area through time. In ML
 functions \code{island_ontogeny = NA} assumes constant ontogeny. Time
 dependent estimation is not yet available as development is still ongoing.
 Will return an error if called in that case.}
@@ -241,10 +242,10 @@ p.20133227.
 \code{\link{DAISIE_plot_sims}()} for plotting STT of simulation
 outputs.
 
-Other simulation models: 
-\code{\link{DAISIE_sim}()},
-\code{\link{DAISIE_sim_cr_shift}()},
-\code{\link{DAISIE_sim_relaxed_rate}()}
+Other simulation models:
+\code{\link[=DAISIE_sim]{DAISIE_sim()}},
+\code{\link[=DAISIE_sim_cr_shift]{DAISIE_sim_cr_shift()}},
+\code{\link[=DAISIE_sim_relaxed_rate]{DAISIE_sim_relaxed_rate()}}
 }
 \author{
 Luis Valente and Albert Phillimore

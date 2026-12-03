@@ -250,7 +250,7 @@ test_that("time-dependent likelihood reproduces stored reference values", {
   }
   testthat::expect_equal(ll(c(age, 3, 0), 2), -5.2936849440, tolerance = 1e-6)
   testthat::expect_equal(ll(c(age, age, 0), 1), -3.1206793922, tolerance = 1e-6)
-  testthat::expect_equal(ll(c(age, age, 2, 0), 6), -6.2143412781, tolerance = 1e-6)
+  testthat::expect_equal(ll(c(age, age, 2, 0), 6), -6.2144035259, tolerance = 1e-6)
 })
 
 # The probability of an empty island predicted by the likelihood (stac 0) must

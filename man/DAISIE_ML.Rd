@@ -33,7 +33,9 @@ DAISIE_ML_CS(
   num_cycles = 1,
   equal_extinction = TRUE,
   area_pars = NULL,
-  sea_level = 0
+  sea_level = 0,
+  parallel = "auto",
+  cpus = NULL
 )
 }
 \arguments{
@@ -140,9 +142,10 @@ on the island. This last option is not yet available for the IW model \cr}
 \item{island_ontogeny}{In \code{\link{DAISIE_sim_time_dep}()},
 \code{\link{DAISIE_ML_CS}} and plotting a string describing the type of
 island ontogeny. Can be \code{"const"}, \code{"beta"} for a beta function
-describing area through time. \cr In all other functions a
-numeric describing the type of island ontogeny. Can be \code{0} for
-constant, \code{1} for a beta function describing area through time. In ML
+or \code{"triangle"} for a triangular shape describing area through time.
+\cr In all other functions a numeric describing the type of island
+ontogeny. Can be \code{0} for constant, \code{1} for a beta function or
+\code{2} for a triangular shape describing area through time. In ML
 functions \code{island_ontogeny = NA} assumes constant ontogeny. Time
 dependent estimation is not yet available as development is still ongoing.
 Will return an error if called in that case.}
@@ -276,6 +279,22 @@ specified once, with non-negative values, and \code{ddmodel} 11 is assumed.}
 
 \item{sea_level}{Sea level model for the time-dependent model; 0 or
 \code{"const"} for constant, 1 or \code{"sine"} for sinusoidal.}
+
+\item{parallel}{Parallel computation of the likelihoods of the colonist
+lineages (clades), for the clade-specific models (DAISIE and DAISIE_DE, also
+with \code{datatype = 'multiple'}). With \code{'auto'} (default), worker
+processes are started when a likelihood evaluation takes longer than 0.5
+seconds (this can be changed with the option
+\code{DAISIE.parallel_threshold}); with \code{'local'} they are always
+started; with \code{'no'} the computation is serial. The workers are
+started once and kept alive during the whole optimization, and the clades
+that take longest to compute are started first. Not used for the relaxed-rate
+model with \code{CS_version$parallel = TRUE}, which has its own parallel
+computation. See also \code{\link{DAISIE_parallel_start}}.}
+
+\item{cpus}{Number of worker processes for parallel computation, at most
+the number of available cores (see \code{\link{DAISIE_available_cores}}),
+which is also the default (\code{NULL}).}
 }
 \value{
 The output is a dataframe containing estimated parameters and
