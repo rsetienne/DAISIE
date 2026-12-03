@@ -24,10 +24,15 @@ DAISIE_loglik_all_choosepar2 <- function(
       loglik <- -Inf
    } else {
       pars1 <- trpars1 / (1 - trpars1)
-      loglik <- 0
-      for (i in 1:length(datalist)) {
-        loglik <- loglik + DAISIE_loglik_all(pars1 = pars1[i, ], pars2 = pars2, datalist = datalist[[i]], methode = methode, abstolint = abstolint, reltolint = reltolint)
-      }
+      # the clades of all islands are computed together, so that they can be
+      # distributed over parallel workers with the slowest clades first
+      loglik <- DAISIE_loglik_CS_islands(
+        pars1_list = lapply(seq_along(datalist), function(i) pars1[i, ]),
+        pars2 = pars2,
+        datalist_list = datalist,
+        methode = methode,
+        abstolint = abstolint,
+        reltolint = reltolint)
    }
    if (is.nan(loglik) || is.na(loglik)) {
       warning("There are parameter values used which cause numerical problems.")

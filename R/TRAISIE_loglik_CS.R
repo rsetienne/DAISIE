@@ -127,7 +127,20 @@ TRAISIE_loglik_CS <- function(
 
   vec_loglikelihood <- numeric(length(datalist) - 1)
 
+  # Identical clades (all elements equal except the name) have the same
+  # likelihood, which is computed only once.
+  clade_keys <- vapply(datalist[-1], function(clade) {
+    clade$colonist_name <- NULL
+    digest::digest(clade, algo = "xxhash64")
+  }, character(1))
+  first_identical <- DAISIE_first_occurrence(clade_keys)
+
   for (i in seq.int(2, length(datalist))) {
+
+    if (first_identical[i - 1] < i - 1) {
+      vec_loglikelihood[i - 1] <- vec_loglikelihood[first_identical[i - 1]]
+      next
+    }
 
     clade <- datalist[[i]]
 

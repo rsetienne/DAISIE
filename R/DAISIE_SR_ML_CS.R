@@ -147,6 +147,11 @@ DAISIE_SR_loglik_all_choosepar <- function(
 #'   small, e.g. 1e-5. Jitter when \code{link[subplex]{subplex}()} produces
 #'   incorrect output due to parameter transformation.
 #'
+#' @param parallel Parallel computation of the likelihoods of the colonist
+#' lineages: \code{'auto'} (default), \code{'local'} or \code{'no'}; see
+#' \code{\link{DAISIE_ML}}.
+#' @param cpus Number of worker processes for parallel computation; see
+#' \code{\link{DAISIE_ML}}.
 #' @return The output is a dataframe containing estimated parameters and
 #' maximum loglikelihood.  \item{lambda_c}{ gives the maximum likelihood
 #' estimate of lambda^c, the rate of cladogenesis} \item{mu}{ gives the maximum
@@ -323,7 +328,13 @@ DAISIE_SR_ML_CS <- DAISIE_SR_ML <- function(
   verbose = 0,
   tolint = c(1E-16, 1E-10),
   jitter = 0,
-  num_cycles = 1) {
+  num_cycles = 1,
+  parallel = "auto",
+  cpus = NULL) {
+  # Worker processes for parallel computation are started (at most) once and
+  # kept alive during the whole optimization
+  old_parallel <- DAISIE_parallel_begin(parallel = parallel, cpus = cpus)
+  on.exit(DAISIE_parallel_end(old_parallel), add = TRUE)
 # datalist = list of all data: branching times, status of clade, and numnber of missing species
 # datalist[[,]][1] = list of branching times (positive, from present to past)
 # - max(brts) = age of the island

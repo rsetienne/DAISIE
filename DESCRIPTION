@@ -7,8 +7,6 @@ biocViews:
 Imports: 
     DDD (>= 5.0),
     deSolve,
-    doParallel,
-    foreach,
     graphics,
     magrittr,
     Matrix,
@@ -39,7 +37,9 @@ Suggests:
     ggtree (>= 3.0.0),
     gridExtra,
     knitr,
+    parallelly,
     phytools,
+    pkgload,
     pnd,
     purrr,
     rmarkdown,
@@ -47,7 +47,6 @@ Suggests:
     tibble,
     tidytree,
     tidyr
-Enhances: doMC
 Authors@R: c(
     person(given = "Rampal S.",
            family = "Etienne",

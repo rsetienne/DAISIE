@@ -40,82 +40,50 @@ DAISIE_DE_logpNE <- function(brts,
   t1 <- brts[2]
   t2 <- brts[3]
   tp <- 0
-  parameters <- pars1
+  solve <- function(interval_name, initial_conditions, time, logscale) {
+    DAISIE_DE_solve_scaled(interval_name = interval_name,
+                           initial_conditions = initial_conditions,
+                           time = time,
+                           parameter = pars1,
+                           methode = methode,
+                           atol = abstolint,
+                           rtol = reltolint,
+                           logscale = logscale)
+  }
 
-  # Set initial conditions
-  interval_func <- ifelse(startsWith(methode, "odeint::"), "interval2_NE", interval2_NE)
-
-  initial_conditions1 <- c(DM2 = 1, E = 0)
+  # Interval [tp, t1] (stac 1 and 4) or [tp, t2] (stac 8)
   if (stac == 1) { # NE_max_age
-    interval_func <- ifelse(startsWith(methode, "odeint::"), "interval3_NE", interval3_NE)
-    initial_conditions1 <- c(DM1 = 0, DM2 = 1, E = 0, DA2 = 0)
+    solution1 <- solve("interval3_NE", c(DM1 = 0, DM2 = 1, E = 0, DA2 = 0),
+                       c(tp, t1), 0)
+  } else if (stac == 8) {
+    solution1 <- solve("interval2_NE", c(DM2 = 1, E = 0), c(tp, t2), 0)
+  } else {
+    solution1 <- solve("interval2_NE", c(DM2 = 1, E = 0), c(tp, t1), 0)
+  }
+  state1 <- solution1$states[[2]]
+  logscale1 <- solution1$logscale[2]
+
+  if (stac == 8) { # max_min age: interval [t2, t1]
+    solution1 <- solve("interval3_NE",
+                       c(DM1 = 0, DM2 = state1[["DM2"]], E = state1[["E"]], DA2 = 0),
+                       c(t2, t1), logscale1)
+    state1 <- solution1$states[[2]]
+    logscale1 <- solution1$logscale[2]
   }
 
-  # Time sequence for interval [t1, tp]
-  time1 <- c(tp, t1)
-  if (stac == 8) {
-    time1 <- c(tp, t2)
-  }
-
-  # Solve the system for interval [t1, tp]
-  solution1 <- DAISIE_DE_solve_branch(interval_func = interval_func,
-                                      initial_conditions = initial_conditions1,
-                                      time = time1,
-                                      parameter = parameters,
-                                      methode = methode,
-                                      rtol = reltolint,
-                                      atol = abstolint)
-
-
-  if (stac == 8) { # max_min age
-    initial_conditions2 <- c(DM1 = 0,
-                             DM2 = solution1[, "DM2"][[2]],
-                             E   = solution1[, "E"][[2]],
-                             DA2 = 0)
-
-    # Time sequence for interval [t1, t2]
-    time2 <- c(t2, t1)
-
-    # Solve the system for interval [t1, tp]
-    solution2 <- DAISIE_DE_solve_branch(interval_func = interval3_NE,
-                                        initial_conditions = initial_conditions2,
-                                        time = time2,
-                                        parameter = parameters,
-                                        methode = methode,
-                                        rtol = reltolint,
-                                        atol = abstolint)
-  }
-
-  time2 <- c(t1, t0)
-
-  if (stac == 1) { #NE_max_age
-    initial_conditions2 <- c(DA1 = solution1[, "DA2"][[2]],
-                             DM1 = solution1[, "DM1"][[2]],
-                             E   = solution1[, "E"][[2]])
-  } else if (stac == 8) { #NE_max_min_age
-    initial_conditions2 <- c(DA1 = solution2[, "DA2"][[2]],
-                             DM1 = solution2[, "DM1"][[2]],
-                             E   = solution2[, "E"][[2]])
+  if (stac == 1 || stac == 8) {
+    initial_conditions2 <- c(DA1 = state1[["DA2"]],
+                             DM1 = state1[["DM1"]],
+                             E   = state1[["E"]])
   } else { # stac = 4, NE
-    initial_conditions2 <- c(DA1 = pars1[4] * solution1[, "DM2"][[2]],
-                             DM1 = pars1[4] * solution1[, "DM2"][[2]],
-                             E   = solution1[, "E"][[2]])
+    initial_conditions2 <- c(DA1 = pars1[4] * state1[["DM2"]],
+                             DM1 = pars1[4] * state1[["DM2"]],
+                             E   = state1[["E"]])
   }
 
-  # Time sequence for interval [t0, t1]
-
-
-  # Solve the system for interval [t0, t1]
-  solution2 <- DAISIE_DE_solve_branch(interval_func = interval4,
-                                      initial_conditions = initial_conditions2,
-                                      time = time2,
-                                      parameter = parameters,
-                                      methode = methode,
-                                      rtol = reltolint,
-                                      atol = abstolint)
+  # Interval [t1, t0]
+  solution2 <- solve("interval4", initial_conditions2, c(t1, t0), logscale1)
 
   # Extract log-likelihood
-  LM <- solution2[, "DA1"][[2]]
-  logLMb <- log(LM)
-  return(logLMb)
+  return(log(solution2$states[[2]][["DA1"]]) + solution2$logscale[2])
 }

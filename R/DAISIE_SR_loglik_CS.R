@@ -422,19 +422,45 @@ DAISIE_SR_loglik_CS <- DAISIE_SR_loglik_all <- function(
     return(check_shift_loglik)
   }
   cond <- pars2[3]
-  logp0 <- DAISIE_loglik_CS_shift(
-    pars1 = pars1[1:10],
-    pars2 = pars2,
-    brts = datalist[[1]]$island_age,
-    stac = 0,
-    missnumspec = 0,
-    methode = methode,
-    abstolint = abstolint,
-    reltolint = reltolint,
-    verbose = verbose,
-    tshift = pars1[11],
-    dd_recolonization = dd_recolonization
-  )
+  # The terms of the likelihood: logp0 and the likelihoods of the clades,
+  # where identical clades are computed only once; they are computed in
+  # parallel if worker processes are available (see DAISIE_eval_units())
+  shift_unit <- function(brts, stac, missnumspec, key) {
+    list(fun = "SR",
+         args = list(pars1 = pars1[1:10],
+                     pars2 = pars2,
+                     brts = brts,
+                     stac = stac,
+                     missnumspec = missnumspec,
+                     methode = methode,
+                     abstolint = abstolint,
+                     reltolint = reltolint,
+                     verbose = verbose,
+                     tshift = pars1[11],
+                     dd_recolonization = dd_recolonization),
+         key = key)
+  }
+  units <- list(shift_unit(brts = datalist[[1]]$island_age,
+                           stac = 0,
+                           missnumspec = 0,
+                           key = paste("SR p0", datalist[[1]]$island_age)))
+  clade_unit <- integer(0)
+  if (length(datalist) > 1) {
+    keys <- vapply(datalist[-1], DAISIE_clade_key, character(1),
+                   fields = c("stac", "branching_times", "missing_species"))
+    first <- DAISIE_first_occurrence(keys)
+    unique_clades <- which(first == seq_along(first))
+    clade_unit <- match(first, unique_clades)
+    for (j in unique_clades) {
+      units[[length(units) + 1]] <- shift_unit(
+        brts = datalist[[j + 1]]$branching_times,
+        stac = datalist[[j + 1]]$stac,
+        missnumspec = datalist[[j + 1]]$missing_species,
+        key = paste("SR", keys[j]))
+    }
+  }
+  unit_logliks <- DAISIE_eval_units(units)
+  logp0 <- unit_logliks[1]
   if (is.null(datalist[[1]]$not_present)) {
     not_present <- (datalist[[1]]$not_present_type1 + datalist[[1]]$not_present_type2)
   } else {
@@ -444,22 +470,8 @@ DAISIE_SR_loglik_CS <- DAISIE_SR_loglik_all <- function(
   numimm <- not_present + length(datalist) - 1
   logcond <- logcondprob(numcolmin = cond,numimm = numimm,logp0 = logp0)
   loglik <- loglik - logcond
-  if (length(datalist) > 1) {
-    for (i in 2:length(datalist)) {
-      loglik <- loglik + DAISIE_loglik_CS_shift(
-        pars1 = pars1[1:10],
-        pars2 = pars2,
-        brts = datalist[[i]]$branching_times,
-        stac = datalist[[i]]$stac,
-        missnumspec = datalist[[i]]$missing_species,
-        methode = methode,
-        abstolint = abstolint,
-        reltolint = reltolint,
-        verbose = verbose,
-        tshift = pars1[11],
-        dd_recolonization = dd_recolonization
-      )
-    }
+  for (i in seq_along(clade_unit)) {
+    loglik <- loglik + unit_logliks[1 + clade_unit[i]]
   }
   return(loglik)
 }
