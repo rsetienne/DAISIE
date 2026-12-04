@@ -26,12 +26,12 @@ Every parameter (rates per archipelago age, \code{K}
 DAISIE_A_nn_prior()
 }
 \seealso{
-Other DAISIE_A_NN: 
-\code{\link{DAISIE_A_NN}()},
-\code{\link{DAISIE_A_nn_download_model}()},
-\code{\link{DAISIE_A_nn_features}()},
-\code{\link{DAISIE_A_nn_layout}()},
-\code{\link{DAISIE_A_nn_simulate}()},
-\code{\link{plot.DAISIE_A_nn}()}
+Other DAISIE_A_NN:
+\code{\link[=DAISIE_A_NN]{DAISIE_A_NN()}},
+\code{\link[=DAISIE_A_nn_download_model]{DAISIE_A_nn_download_model()}},
+\code{\link[=DAISIE_A_nn_features]{DAISIE_A_nn_features()}},
+\code{\link[=DAISIE_A_nn_layout]{DAISIE_A_nn_layout()}},
+\code{\link[=DAISIE_A_nn_simulate]{DAISIE_A_nn_simulate()}},
+\code{\link[=plot.DAISIE_A_nn]{plot.DAISIE_A_nn()}}
 }
 \concept{DAISIE_A_NN}

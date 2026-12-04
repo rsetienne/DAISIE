@@ -77,12 +77,12 @@ layout <- DAISIE_A_nn_layout(n_islands = 3, connectivity = "line",
 layout
 }
 \seealso{
-Other DAISIE_A_NN: 
-\code{\link{DAISIE_A_NN}()},
-\code{\link{DAISIE_A_nn_download_model}()},
-\code{\link{DAISIE_A_nn_features}()},
-\code{\link{DAISIE_A_nn_prior}()},
-\code{\link{DAISIE_A_nn_simulate}()},
-\code{\link{plot.DAISIE_A_nn}()}
+Other DAISIE_A_NN:
+\code{\link[=DAISIE_A_NN]{DAISIE_A_NN()}},
+\code{\link[=DAISIE_A_nn_download_model]{DAISIE_A_nn_download_model()}},
+\code{\link[=DAISIE_A_nn_features]{DAISIE_A_nn_features()}},
+\code{\link[=DAISIE_A_nn_prior]{DAISIE_A_nn_prior()}},
+\code{\link[=DAISIE_A_nn_simulate]{DAISIE_A_nn_simulate()}},
+\code{\link[=plot.DAISIE_A_nn]{plot.DAISIE_A_nn()}}
 }
 \concept{DAISIE_A_NN}

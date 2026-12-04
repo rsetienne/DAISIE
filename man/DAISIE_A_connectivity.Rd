@@ -26,16 +26,16 @@ Creates a connectivity matrix \eqn{C} for an archipelago,
 DAISIE_A_connectivity(4, "line")
 }
 \seealso{
-Other DAISIE_A: 
-\code{\link{DAISIE_A_ML}()},
-\code{\link{DAISIE_A_connectivity_distance}()},
-\code{\link{DAISIE_A_create_pars}()},
-\code{\link{DAISIE_A_loglik}()},
-\code{\link{DAISIE_A_loglik_size}()},
-\code{\link{DAISIE_A_phylo_to_clade}()},
-\code{\link{DAISIE_A_plot_stt_islands}()},
-\code{\link{DAISIE_A_sim}()},
-\code{\link{DAISIE_A_sim_to_datalist}()},
-\code{\link{DAISIE_A_singleton_clade}()}
+Other DAISIE_A:
+\code{\link[=DAISIE_A_ML]{DAISIE_A_ML()}},
+\code{\link[=DAISIE_A_connectivity_distance]{DAISIE_A_connectivity_distance()}},
+\code{\link[=DAISIE_A_create_pars]{DAISIE_A_create_pars()}},
+\code{\link[=DAISIE_A_loglik]{DAISIE_A_loglik()}},
+\code{\link[=DAISIE_A_loglik_size]{DAISIE_A_loglik_size()}},
+\code{\link[=DAISIE_A_phylo_to_clade]{DAISIE_A_phylo_to_clade()}},
+\code{\link[=DAISIE_A_plot_stt_islands]{DAISIE_A_plot_stt_islands()}},
+\code{\link[=DAISIE_A_sim]{DAISIE_A_sim()}},
+\code{\link[=DAISIE_A_sim_to_datalist]{DAISIE_A_sim_to_datalist()}},
+\code{\link[=DAISIE_A_singleton_clade]{DAISIE_A_singleton_clade()}}
 }
 \concept{DAISIE_A}

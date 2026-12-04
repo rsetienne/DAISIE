@@ -37,12 +37,12 @@ s <- DAISIE_A_nn_simulate(c(lac = 2, mu = 0.5, K = 20, gam = 0.05,
 DAISIE_A_nn_features(s$datalist)
 }
 \seealso{
-Other DAISIE_A_NN: 
-\code{\link{DAISIE_A_NN}()},
-\code{\link{DAISIE_A_nn_download_model}()},
-\code{\link{DAISIE_A_nn_layout}()},
-\code{\link{DAISIE_A_nn_prior}()},
-\code{\link{DAISIE_A_nn_simulate}()},
-\code{\link{plot.DAISIE_A_nn}()}
+Other DAISIE_A_NN:
+\code{\link[=DAISIE_A_NN]{DAISIE_A_NN()}},
+\code{\link[=DAISIE_A_nn_download_model]{DAISIE_A_nn_download_model()}},
+\code{\link[=DAISIE_A_nn_layout]{DAISIE_A_nn_layout()}},
+\code{\link[=DAISIE_A_nn_prior]{DAISIE_A_nn_prior()}},
+\code{\link[=DAISIE_A_nn_simulate]{DAISIE_A_nn_simulate()}},
+\code{\link[=plot.DAISIE_A_nn]{plot.DAISIE_A_nn()}}
 }
 \concept{DAISIE_A_NN}
