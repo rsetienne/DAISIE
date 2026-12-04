@@ -5,7 +5,7 @@ Version: 5.3.0
 Depends: R (>= 4.2.0)
 biocViews:
 Imports: 
-    DDD (>= 5.0),
+    DDD (>= 5.3.0),
     deSolve,
     graphics,
     magrittr,
