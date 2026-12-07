@@ -237,3 +237,15 @@ test_that("DAISIE_MW_ML gives the same result in parallel", {
   expect_identical(parallel_fit, serial_fit)
   expect_equal(length(ls(DAISIE:::.DAISIE_parallel, all.names = TRUE)), 0)
 })
+
+test_that("the workers load the same copy of DAISIE as the session", {
+  skip_on_cran()
+  skip_on_covr()
+  cl <- DAISIE_parallel_start(cpus = 2)
+  on.exit(DAISIE_parallel_stop())
+  worker_paths <- unlist(parallel::clusterCall(cl, getNamespaceInfo,
+                                               "DAISIE", "path"))
+  expect_equal(normalizePath(worker_paths),
+               rep(normalizePath(getNamespaceInfo("DAISIE", "path")),
+                   length(cl)))
+})

@@ -118,17 +118,34 @@ DAISIE_make_cluster <- function(cpus) {
                  finally = options(old_options))
   ok <- FALSE
   on.exit(if (!ok) try(parallel::stopCluster(cl), silent = TRUE))
-  # .libPaths() keeps its value in its own environment, so it is called by
-  # name on the workers (a copy of the function would not change it)
-  parallel::clusterCall(cl, base::do.call, ".libPaths", list(.libPaths()))
   ns <- asNamespace("DAISIE")
-  if (exists(".__DEVTOOLS__", envir = ns, inherits = FALSE) &&
-      requireNamespace("pkgload", quietly = TRUE)) {
-    parallel::clusterCall(cl, pkgload::load_all,
-                          getNamespaceInfo(ns, "path"),
+  path <- getNamespaceInfo(ns, "path")
+  dev <- exists(".__DEVTOOLS__", envir = ns, inherits = FALSE) &&
+    requireNamespace("pkgload", quietly = TRUE)
+  # The library from which this session loaded DAISIE comes first, so that
+  # the workers load the same copy, also when it was loaded with
+  # library(DAISIE, lib.loc = ...) from a library that is not in .libPaths().
+  # .libPaths() keeps its value in its own environment, so it is called by
+  # name on the workers (a copy of the function would not change it).
+  lib_paths <- .libPaths()
+  if (!dev) {
+    lib_paths <- unique(c(dirname(path), lib_paths))
+  }
+  parallel::clusterCall(cl, base::do.call, ".libPaths", list(lib_paths))
+  if (dev) {
+    parallel::clusterCall(cl, pkgload::load_all, path,
                           compile = FALSE, quiet = TRUE)
   } else {
     parallel::clusterCall(cl, base::loadNamespace, "DAISIE")
+  }
+  worker_paths <- unlist(parallel::clusterCall(cl, base::getNamespaceInfo,
+                                               "DAISIE", "path"))
+  same <- normalizePath(worker_paths, mustWork = FALSE) ==
+    normalizePath(path, mustWork = FALSE)
+  if (!all(same)) {
+    stop("The worker processes loaded DAISIE from ",
+         paste(unique(worker_paths[!same]), collapse = ", "),
+         " instead of ", path, ".")
   }
   ok <- TRUE
   return(cl)

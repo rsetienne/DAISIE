@@ -184,6 +184,10 @@ DAISIE_sim_cr <- DAISIE_sim <- function(
   use_rcpp = FALSE,
   dd_recolonization = FALSE,
   ...) {
+  check_cond_attainable(cond = cond,
+                        n_mainland = M,
+                        immig_rates = pars[seq(4, length(pars), by = 5)],
+                        initial_presence = isTRUE(nonoceanic_pars[1] > 0))
   check_dd_recolonization(dd_recolonization)
   testit::assert(
     "length(pars) is not five and/or shift_times is not null, set

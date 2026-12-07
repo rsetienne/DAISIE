@@ -72,6 +72,9 @@ DAISIE_sim_trait_dep <- function(
   use_rcpp = FALSE,
   dd_recolonization = FALSE,
   ...) {
+  check_cond_attainable(cond = cond,
+                        n_mainland = M + sum(trait_pars$M2),
+                        immig_rates = c(pars[4], trait_pars$immig_rate2))
   check_dd_recolonization(dd_recolonization)
   total_time <- time
   island_replicates <- list()
