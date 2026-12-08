@@ -215,9 +215,13 @@ DAISIE_A_nn_build_model <- function(dir, layout, prior, ref, species,
 
 #' @export
 print.DAISIE_A_nn_model <- function(x, ...) {
+  # x$ref$n is the size of the reference sample for the range warnings (at
+  # most 500,000), not the number of training archipelagos
+  n_train <- if (!is.null(x$info$n_train)) x$info$n_train else x$ref$n
   cat("DAISIE_A_NN model for the layout '", x$layout$name, "' (",
       length(x$members), " member", if (length(x$members) > 1) "s",
-      ", trained on ", x$ref$n, " archipelagos with ", x$species[1], " to ",
+      ", trained on ", format(n_train, big.mark = ",", scientific = FALSE),
+      " archipelagos with ", x$species[1], " to ",
       x$species[2], " species",
       if (!is.null(x$max_clades) && is.finite(x$max_clades)) {
         paste0(" and at most ", x$max_clades, " clades")

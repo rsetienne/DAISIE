@@ -1,5 +1,17 @@
 # DAISIE 5.2.0
 
+* The first trained model of `DAISIE_A_NN()` is published:
+`DAISIE_A_NN_n3_line_k2_v1.rds` (5.3 MB) for the example layout `n3_line_k2`
+(three islands on a line, all reached from the mainland, `k = 2`, 1,000 to
+10,000 mainland species), trained on 20 million simulated archipelagos with
+incomplete sampling. `DAISIE_A_nn_download_model("n3_line_k2")` downloads it.
+On 100,000 held-out archipelagos the 90% credible intervals contain the true
+rate in 90.1% to 90.5% of the cases, and the mean absolute errors of the
+posterior medians (log10) are 0.17 (`lac`), 0.16 (`mu`), 0.35 (`K`), 0.10
+(`gam`), 0.24 (`alpha`) and 0.20 (`disp`). Printing a model gave the size of
+the reference sample for the range warnings (at most 500,000) as the number of
+training archipelagos.
+
 * Bug fix in the bounds on the island area used by the time-dependent
 simulation (`DAISIE_sim_time_dep()`, R and C++): with a sinusoidal sea level
 the area has several local maxima and minima, but `get_global_max_area()` and
