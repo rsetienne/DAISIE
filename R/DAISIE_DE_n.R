@@ -180,7 +180,10 @@ DAISIE_DE_n <- function(DAISIE_DE_function,
 
   #loglikelihood <- log(nth_derivative_from_log(n = missnumspec, f_val = log_f) + lfactorial(S) - lfactorial(S + missnumspec)
 
-  check <- function(x) {
+  check <- function(x, zero_allowed = FALSE) {
+    # The power series gives the coefficient itself, so a likelihood of
+    # exactly zero (loglikelihood -Inf) is a valid result
+    if (zero_allowed && identical(x, -Inf)) return(x)
     if (!is.finite(x)) stop("non-finite result")
     x
   }
@@ -196,7 +199,7 @@ DAISIE_DE_n <- function(DAISIE_DE_function,
                            reltolint = reltolint,
                            abstolint = abstolint,
                            power_series = TRUE) -
-          lchoose(S + missnumspec, S)),
+          lchoose(S + missnumspec, S), zero_allowed = TRUE),
       cauchy = check(
         log_cauchy_integral(log_f = log_f, n = missnumspec) -
           lchoose(S + missnumspec, S)),

@@ -1,5 +1,41 @@
 # DAISIE 5.2.0
 
+* Bug fix in the bounds on the island area used by the time-dependent
+simulation (`DAISIE_sim_time_dep()`, R and C++): with a sinusoidal sea level
+the area has several local maxima and minima, but `get_global_max_area()` and
+`get_global_min_area()` used a local optimizer. The maximum could be too low
+(e.g. 563.7 instead of 653.4 for a triangular ontogeny with sea-level
+change), so that the simulation stopped with "Rate exceeds its upper bound".
+The extremes are now found on a grid with at least 100 points per sea-level
+cycle that includes the peak of the triangular ontogeny, refined around each
+local extreme; the area bounds of the time windows are refined in the same
+way.
+* Bug fix in `DAISIE_DE_loglik_CS()`: conditioning on at least `cond`
+colonists was only applied for `cond = 1`. It now uses the same conditioning
+as `DAISIE_loglik_CS()` for all values of `cond`, also for two types of
+species (at least one colonist of each type). With `cond = 0` and zero
+immigration the loglikelihood was `NaN`.
+* `DAISIE_loglik_CS()`, `DAISIE_DE_loglik_CS()` and `DAISIE_SR_loglik_CS()`:
+without immigration, the probability that a mainland lineage is not on the
+island is 1 (`DAISIE_loglik_CS()` gave -Inf for an empty island). The
+loglikelihood is -Inf when the data have fewer colonists than required by
+`cond`, or when the conditioning event is impossible (no immigration),
+instead of a finite or infinite value.
+* `DAISIE_DE_loglik_CS()`: a clade with a recorded branching event and
+cladogenesis rate 0 has loglikelihood -Inf; with missing species all
+n-sampling methods failed with an error.
+* `TRAISIE_loglik_CS()` accepts an island without colonists (loglikelihood
+-Inf with `cond = 1`), as simulated by `TRAISIE_sim_CS()` with `cond = 0`.
+* The simulations (`DAISIE_sim_cr()`, `DAISIE_sim_time_dep()`,
+`DAISIE_sim_cr_shift()`, `DAISIE_sim_relaxed_rate()`,
+`DAISIE_sim_trait_dep()`, `DAISIE_sim_trait_dep_2K()`, `TRAISIE_sim_CS()`)
+stop with an error when conditioning on `cond` colonists can never be met
+(fewer mainland species than `cond`, or no immigration and no species present
+at the start), instead of repeating the simulation forever.
+* The worker processes for parallel computation load DAISIE from the same
+library as the calling session, also when it was loaded with
+`library(DAISIE, lib.loc = ...)` from a library that is not in `.libPaths()`,
+and check that they did.
 * Faster likelihood computations for large data sets. The likelihoods of the
 colonist lineages (clades) are computed in parallel on worker processes that
 are started once and kept alive during the whole maximum likelihood

@@ -16,6 +16,13 @@ DAISIE_DE_loglik <- function(pars1,
   if (stac == 6 && length(brts) == 2) {
     stac <- 5
   }
+  # A clade with a recorded branching event is impossible without
+  # cladogenesis (the D variables are then exactly 0, which the n-sampling
+  # methods cannot take the logarithm of). For stac 8 and 9 the third time is
+  # a minimum colonization time, not a branching time.
+  if (pars1[1] == 0 && stac %in% c(2, 3, 6, 7) && length(brts) > 2) {
+    return(-Inf)
+  }
   if( stac == 0) {
     loglikelihood <- DAISIE_DE_logp0(island_age = brts[1],
                                      pars1 = pars1,
@@ -286,16 +293,40 @@ DAISIE_DE_loglik_CS_assemble <- function(plan, unit_logliks) {
     return(plan$result)
   }
   cond <- plan$cond
+  pars1 <- plan$pars1
+  # The conditioning is the same as in DAISIE_loglik_CS() (see
+  # logcondprob()): on at least cond colonists, and with two types of species
+  # on at least one colonist of each type.
   if (!plan$two_types) {
     logp0 <- unit_logliks[1]
+    if (pars1[4] == 0) {
+      # without immigration a mainland lineage is never on the island
+      logp0 <- 0
+    }
     loglik <- plan$not_present * logp0
-    logcond <- (cond == 1) * log(1 - exp(plan$numimm * logp0))
+    logcond <- logcondprob(numcolmin = cond, numimm = plan$numimm, logp0 = logp0)
+    impossible <- DAISIE_impossible_under_cond(
+      cond = cond,
+      n_type1 = plan$numimm - plan$not_present,
+      logcond = logcond)
   } else {
     logp0_type1 <- unit_logliks[1]
     logp0_type2 <- unit_logliks[2]
+    if (pars1[4] == 0) logp0_type1 <- 0
+    if (pars1[9] == 0) logp0_type2 <- 0
     loglik <- plan$not_present_type1 * logp0_type1 + plan$not_present_type2 * logp0_type2
-    logcond <- (cond == 1) * log(1 - exp((plan$not_present_type1 + plan$numimm_type1) * logp0_type1 +
-                                         (plan$not_present_type2 + plan$numimm_type2) * logp0_type2))
+    logcond <- logcondprob(numcolmin = cond,
+                           numimm = c(plan$not_present_type1 + plan$numimm_type1,
+                                      plan$not_present_type2 + plan$numimm_type2),
+                           logp0 = c(logp0_type1, logp0_type2))
+    impossible <- DAISIE_impossible_under_cond(
+      cond = cond,
+      n_type1 = plan$numimm_type1,
+      n_type2 = plan$numimm_type2,
+      logcond = logcond)
+  }
+  if (impossible) {
+    return(-Inf)
   }
 
   loglik <- loglik - logcond

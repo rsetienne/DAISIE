@@ -1478,33 +1478,46 @@ DAISIE_loglik_CS_assemble <- function(plan, unit_logliks) {
   cond <- plan$cond
   if (!plan$two_types) {
     logp0 <- unit_logliks[1]
-    if(logp0 >= 0 & pars1[2]/pars1[1] > 100)
-    {
-      logp0 <- approximate_logp0(gamma = pars1[4],
-                                 mu = pars1[2],
-                                 t = plan$units[[1]]$args$brts)
-    }
-    if(logp0 >= 0)
-    {
-      message('Positive values of loglik encountered without possibility for approximation. Setting loglik to -Inf.')
-      loglik <- -Inf
-      print_parameters_and_loglik(pars = pars1,
-                                  loglik = loglik,
-                                  verbose = plan$pars2[4],
-                                  type = 'island_loglik')
-      return(loglik)
+    if (pars1[4] == 0) {
+      # without immigration a mainland lineage is never on the island
+      logp0 <- 0
+    } else {
+      if(logp0 >= 0 & pars1[2]/pars1[1] > 100)
+      {
+        logp0 <- approximate_logp0(gamma = pars1[4],
+                                   mu = pars1[2],
+                                   t = plan$units[[1]]$args$brts)
+      }
+      if(logp0 >= 0)
+      {
+        message('Positive values of loglik encountered without possibility for approximation. Setting loglik to -Inf.')
+        loglik <- -Inf
+        print_parameters_and_loglik(pars = pars1,
+                                    loglik = loglik,
+                                    verbose = plan$pars2[4],
+                                    type = 'island_loglik')
+        return(loglik)
+      }
     }
     loglik <- plan$not_present * logp0
     logcond <- logcondprob(numcolmin = cond, numimm = plan$numimm, logp0 = logp0)
+    impossible <- DAISIE_impossible_under_cond(
+      cond = cond,
+      n_type1 = plan$numimm - plan$not_present,
+      logcond = logcond)
   } else {
     island_age <- plan$units[[1]]$args$brts
     logp0_type1 <- unit_logliks[1]
-    if(logp0_type1 >= 0 & pars1[2]/pars1[1] > 100)
+    if (pars1[4] == 0) {
+      logp0_type1 <- 0
+    } else if(logp0_type1 >= 0 & pars1[2]/pars1[1] > 100)
     {
       logp0_type1 <- approximate_logp0(gamma = pars1[4], mu = pars1[2], t = island_age)
     }
     logp0_type2 <- unit_logliks[2]
-    if(logp0_type2 >= 0 & pars1[7]/pars1[6] > 100)
+    if (pars1[9] == 0) {
+      logp0_type2 <- 0
+    } else if(logp0_type2 >= 0 & pars1[7]/pars1[6] > 100)
     {
       logp0_type2 <- approximate_logp0(gamma = pars1[9], mu = pars1[7], t = island_age)
     }
@@ -1514,6 +1527,14 @@ DAISIE_loglik_CS_assemble <- function(plan, unit_logliks) {
                            numimm = c(plan$not_present_type1 + plan$numimm_type1,
                                       plan$not_present_type2 + plan$numimm_type2),
                            logp0 = c(logp0_type1,logp0_type2) )
+    impossible <- DAISIE_impossible_under_cond(
+      cond = cond,
+      n_type1 = plan$numimm_type1,
+      n_type2 = plan$numimm_type2,
+      logcond = logcond)
+  }
+  if (impossible) {
+    return(-Inf)
   }
   loglik <- loglik - logcond
 
@@ -1884,6 +1905,24 @@ DAISIE_ode_FORTRAN <- function(
   return(probs)
 }
 
+# TRUE if the likelihood is zero because of the conditioning (cond, see
+# logcondprob()): the conditioning event is impossible (logcond = -Inf, e.g.
+# without immigration), or the data are impossible under it (fewer observed
+# colonists than cond, or, with two types of species, which is conditioned on
+# at least one colonist of each type, none of one of the types).
+DAISIE_impossible_under_cond <- function(cond, n_type1, n_type2 = NULL, logcond) {
+  if (identical(logcond, -Inf)) {
+    return(TRUE)
+  }
+  if (cond < 1) {
+    return(FALSE)
+  }
+  if (is.null(n_type2)) {
+    return(n_type1 < cond)
+  }
+  return(n_type1 == 0 || n_type2 == 0 || n_type1 + n_type2 < max(cond, 2))
+}
+
 logcondprob <- function(numcolmin, numimm, logp0, fac = 2) {
   if(numcolmin > sum(numimm)) {
     stop('The minimum number of colonizations cannot be smaller than the number of immigrants.')
@@ -1891,6 +1930,11 @@ logcondprob <- function(numcolmin, numimm, logp0, fac = 2) {
   maxi <- min(sum(numimm),fac * numcolmin)
   logcond <- 0
   if(numcolmin >= 1) {
+    # Without immigration (of one of the types) the conditioning event is
+    # impossible
+    if (any(logp0 == 0)) {
+      return(-Inf)
+    }
     if(numcolmin == 1 && length(logp0) == 2) {
       message('With two types, conditioning on at least one colonization
               implies at least two colonizations. Therefore, the minimum

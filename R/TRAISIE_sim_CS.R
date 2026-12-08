@@ -137,6 +137,10 @@ TRAISIE_sim_CS <- function(total_time,
                            files_to_write = 0,
                            num_observed_states,
                            num_hidden_states) {
+  check_cond_attainable(
+    cond = cond,
+    n_mainland = sum(unlist(mainland)),
+    immig_rates = trait_pars[grepl("^immig_rate", names(trait_pars))])
   island_replicates <- list()
   not_present_by_state_list <- list()
 

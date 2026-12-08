@@ -80,40 +80,19 @@ get_global_max_area <- function(total_time,
                                 peak,
                                 island_ontogeny,
                                 sea_level) {
-
-  max <- stats::optimize(
-    f = island_area,
-    interval = c(0, total_time),
-    total_time = total_time,
-    area_pars = area_pars,
-    peak = peak,
-    island_ontogeny = island_ontogeny,
-    sea_level = sea_level, # Fixed at no sea_level for the moment
-    maximum = TRUE,
-    tol = .Machine$double.eps
-  )
-
-  global_max_area_time <- max$maximum
-
-  # testit::assert(is.numeric((global_max_area_time)))
-  global_max_area_time <- DDD::roundn(global_max_area_time, 14)
-
-  Amax <- island_area(
-    timeval = global_max_area_time,
-    total_time = total_time,
-    area_pars = area_pars,
-    peak = peak,
-    island_ontogeny = island_ontogeny,
-    sea_level = sea_level
-  )
-  return(Amax)
+  grid <- area_grid(total_time = total_time,
+                    area_pars = area_pars,
+                    peak = peak,
+                    island_ontogeny = island_ontogeny,
+                    sea_level = sea_level)
+  return(area_range_on_grid(grid)[2])
 }
 
 #' Get the minimum area
 #'
 #' @inheritParams default_params_doc
 #'
-#' @return Numeric with time at which area is minimum during the simulation
+#' @return Numeric with the minimum area during the simulation
 #' @noRd
 #'
 #' @author Pedro Neves, Joshua Lambert, Shu Xie
@@ -122,34 +101,94 @@ get_global_min_area <- function(total_time,
                                 peak,
                                 island_ontogeny,
                                 sea_level) {
-  fx <- function(timeval) {
-    y <- island_area(
-      timeval,
-      total_time = total_time,
-      area_pars = area_pars,
-      peak = peak,
-      island_ontogeny = island_ontogeny,
-      sea_level = sea_level
-    )
-    if (is.nan(y)) {
-      return(Inf)
-    } else {
-      return(y)
+  grid <- area_grid(total_time = total_time,
+                    area_pars = area_pars,
+                    peak = peak,
+                    island_ontogeny = island_ontogeny,
+                    sea_level = sea_level)
+  return(area_range_on_grid(grid)[1])
+}
+
+# The island area on a grid of times in [0, total_time]. With a sinusoidal
+# sea level the area has several local maxima and minima (a local optimizer
+# such as optimize() finds only one of them), so the extremes are found on a
+# grid with at least 100 points per sea-level cycle, which contains the peak
+# of the triangular ontogeny (where the area has a kink), and are then
+# refined around every grid point that is a local extreme (see
+# area_range_on_grid()).
+area_grid <- function(total_time,
+                      area_pars,
+                      peak,
+                      island_ontogeny,
+                      sea_level,
+                      n_grid = 1000) {
+  freq <- area_pars$sea_level_frequency
+  if (is.null(freq) || !is.finite(freq)) freq <- 0
+  cycles <- freq * total_time / area_pars$total_island_age
+  if (!is.finite(cycles)) cycles <- 0
+  n_grid <- max(n_grid, ceiling(100 * cycles))
+  tt <- seq(0, total_time, length.out = n_grid + 1)
+  if (island_ontogeny == 2) {
+    t_peak <- area_pars$proportional_peak_t * area_pars$total_island_age
+    if (is.finite(t_peak) && t_peak > 0 && t_peak < total_time) {
+      tt <- sort(unique(c(tt, t_peak)))
     }
   }
-  global_min_area_time <- subplex::subplex(par = 0, fn = fx)$par
-  # testit::assert(is.numeric((global_min_area_time)))
-  global_min_area_time <- DDD::roundn(global_min_area_time, 14)
+  f <- function(timeval) {
+    y <- island_area(timeval,
+                     total_time = total_time,
+                     area_pars = area_pars,
+                     peak = peak,
+                     island_ontogeny = island_ontogeny,
+                     sea_level = sea_level)
+    if (is.finite(y)) y else NA_real_
+  }
+  a <- vapply(tt, f, numeric(1))
+  return(list(t = tt, area = a, f = f))
+}
 
-  Amin <- island_area(
-    timeval = global_min_area_time,
-    total_time = total_time,
-    area_pars = area_pars,
-    peak = peak,
-    island_ontogeny = island_ontogeny,
-    sea_level = sea_level
-  )
-  return(Amin)
+# Minimum and maximum of the island area between the grid points with
+# indices from and to (see area_grid()): the extreme values on the grid,
+# refined by optimize() between the neighbours of each grid point that is a
+# local minimum or maximum, as the area can be smaller or larger between grid
+# points.
+area_range_on_grid <- function(grid, from = 1, to = length(grid$t)) {
+  tt <- grid$t
+  a <- grid$area
+  idx <- from:to
+  if (all(is.na(a[idx]))) {
+    return(c(NA_real_, NA_real_))
+  }
+  lo <- min(a[idx], na.rm = TRUE)
+  hi <- max(a[idx], na.rm = TRUE)
+  f_max <- function(t) {
+    y <- grid$f(t)
+    if (is.na(y)) -Inf else y
+  }
+  f_min <- function(t) {
+    y <- grid$f(t)
+    if (is.na(y)) Inf else y
+  }
+  for (i in idx) {
+    left <- max(i - 1, from)
+    right <- min(i + 1, to)
+    if (left == right || is.na(a[i]) || is.na(a[left]) || is.na(a[right])) {
+      next
+    }
+    tol <- 1e-10 * (tt[right] - tt[left])
+    if (a[i] >= a[left] && a[i] >= a[right] &&
+        (a[i] > a[left] || a[i] > a[right])) {
+      opt <- stats::optimize(f_max, c(tt[left], tt[right]), maximum = TRUE,
+                             tol = tol)
+      hi <- max(hi, opt$objective)
+    }
+    if (a[i] <= a[left] && a[i] <= a[right] &&
+        (a[i] < a[left] || a[i] < a[right])) {
+      opt <- stats::optimize(f_min, c(tt[left], tt[right]), tol = tol)
+      lo <- min(lo, opt$objective)
+    }
+  }
+  return(c(lo, hi))
 }
 
 #' Piecewise area bounds for the thinning of the time-dependent simulation
@@ -188,16 +227,14 @@ get_area_windows <- function(total_time,
                              ratio = 1.5,
                              max_windows = 200,
                              margin = 0.02) {
-  freq <- area_pars$sea_level_frequency
-  if (is.null(freq) || !is.finite(freq)) freq <- 0
-  cycles <- freq * total_time / area_pars$total_island_age
-  n_grid <- max(n_grid, ceiling(50 * cycles))
-  tt <- seq(0, total_time, length.out = n_grid + 1)
-  a <- vapply(tt, island_area, numeric(1),
-              total_time = total_time, area_pars = area_pars,
-              peak = peak, island_ontogeny = island_ontogeny,
-              sea_level = sea_level)
-  a[!is.finite(a)] <- NA_real_
+  grid <- area_grid(total_time = total_time,
+                    area_pars = area_pars,
+                    peak = peak,
+                    island_ontogeny = island_ontogeny,
+                    sea_level = sea_level,
+                    n_grid = n_grid)
+  tt <- grid$t
+  a <- grid$area
   tiny <- 1e-3 * Amax
 
   build <- function(ratio) {
@@ -228,15 +265,15 @@ get_area_windows <- function(total_time,
   nw <- length(idx) - 1
   amin <- amax <- numeric(nw)
   for (w in seq_len(nw)) {
-    aw <- a[idx[w]:idx[w + 1]]
-    aw <- aw[!is.na(aw)]
-    if (length(aw) == 0) {
+    # the extremes in the window, also between grid points
+    range_w <- area_range_on_grid(grid, from = idx[w], to = idx[w + 1])
+    if (any(is.na(range_w))) {
       amin[w] <- Amin
       amax[w] <- Amax
     } else {
-      pad <- margin * (max(aw) - min(aw))
-      amin[w] <- max(Amin, min(aw) - pad)
-      amax[w] <- min(Amax, max(aw) + pad)
+      pad <- margin * (range_w[2] - range_w[1])
+      amin[w] <- max(Amin, range_w[1] - pad)
+      amax[w] <- min(Amax, range_w[2] + pad)
     }
   }
   list(end = tt[idx[-1]], Amin = amin, Amax = amax)

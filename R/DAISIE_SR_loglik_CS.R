@@ -469,6 +469,11 @@ DAISIE_SR_loglik_CS <- DAISIE_SR_loglik_all <- function(
   loglik <- not_present * logp0
   numimm <- not_present + length(datalist) - 1
   logcond <- logcondprob(numcolmin = cond,numimm = numimm,logp0 = logp0)
+  if (DAISIE_impossible_under_cond(cond = cond,
+                                   n_type1 = length(datalist) - 1,
+                                   logcond = logcond)) {
+    return(-Inf)
+  }
   loglik <- loglik - logcond
   for (i in seq_along(clade_unit)) {
     loglik <- loglik + unit_logliks[1 + clade_unit[i]]

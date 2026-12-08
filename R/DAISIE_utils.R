@@ -953,3 +953,28 @@ set_and_check_structure_func <- function(idparsfuncdefpar,
 
   return(structure_func)
 }
+
+# Conditioning a simulation on at least cond colonists (cond > 0) can never be
+# met when there are fewer than cond mainland species, or when no mainland
+# species can colonize (all immigration rates zero) and no species is on the
+# island at its start (initial_presence, non-oceanic islands). The simulation
+# would then be repeated forever, so this gives an error instead.
+check_cond_attainable <- function(cond,
+                                  n_mainland,
+                                  immig_rates,
+                                  initial_presence = FALSE) {
+  if (is.null(cond) || !isTRUE(cond > 0)) {
+    return(invisible(TRUE))
+  }
+  if (cond > n_mainland) {
+    stop("Conditioning on at least ", cond, " colonists is impossible with ",
+         n_mainland, " mainland species.")
+  }
+  immig_rates <- unlist(immig_rates)
+  if (length(immig_rates) > 0 && all(immig_rates == 0) && !initial_presence) {
+    stop("Conditioning on at least ", cond, " colonist(s) is impossible: ",
+         "the immigration rate is zero and no species is on the island at ",
+         "the start.")
+  }
+  invisible(TRUE)
+}

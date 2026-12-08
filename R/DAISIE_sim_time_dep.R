@@ -112,6 +112,10 @@ DAISIE_sim_time_dep <- function(
   use_rcpp = FALSE,
   dd_recolonization = FALSE,
   ...) {
+  check_cond_attainable(cond = cond,
+                        n_mainland = M,
+                        immig_rates = pars[4],
+                        initial_presence = isTRUE(nonoceanic_pars[1] > 0))
   check_dd_recolonization(dd_recolonization)
   testit::assert(
     "island_ontogeny is not valid input. Specify 'const',\n

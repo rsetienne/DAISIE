@@ -85,6 +85,10 @@ DAISIE_sim_cr_shift <- function(
   use_rcpp = FALSE,
   dd_recolonization = FALSE,
   ...) {
+  check_cond_attainable(cond = cond,
+                        n_mainland = M,
+                        immig_rates = pars[c(4, 9)],
+                        initial_presence = isTRUE(nonoceanic_pars[1] > 0))
   check_dd_recolonization(dd_recolonization)
   testit::assert(
     "length(pars) is not ten, set ten parameters",

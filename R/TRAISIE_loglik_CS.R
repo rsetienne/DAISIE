@@ -29,8 +29,14 @@ TRAISIE_loglik_CS <- function(
 
 
 
-  if (length(datalist) < 2) {
-    stop("datalist must contain data and at least one clade.")
+  if (length(datalist) < 1) {
+    stop("datalist must contain at least the island data.")
+  }
+  # An island without colonists (datalist with only the island data) is a
+  # valid outcome, but it has probability zero when the likelihood is
+  # conditioned on at least one colonist.
+  if (length(datalist) == 1 && cond %in% c(1, "proper_cond")) {
+    return(-Inf)
   }
 
   # ------------------------------------------------------------
@@ -115,6 +121,10 @@ TRAISIE_loglik_CS <- function(
 
     # Log probability that at least one mainland lineage is represented.
     logcond <- log(1 - exp(log_p0_all))
+    # Conditioning on an impossible event (e.g. no immigration)
+    if (!is.finite(logcond)) {
+      return(-Inf)
+    }
   }
 
   # Condition the likelihood on at least one represented mainland lineage.
@@ -135,7 +145,7 @@ TRAISIE_loglik_CS <- function(
   }, character(1))
   first_identical <- DAISIE_first_occurrence(clade_keys)
 
-  for (i in seq.int(2, length(datalist))) {
+  for (i in seq_len(length(datalist) - 1) + 1) {
 
     if (first_identical[i - 1] < i - 1) {
       vec_loglikelihood[i - 1] <- vec_loglikelihood[first_identical[i - 1]]
