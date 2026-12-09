@@ -30,9 +30,10 @@
 # run, add a row: layout (the name of the layout), version, ref, file, md5,
 # size.
 DAISIE_A_nn_models <- function() {
-  data.frame(layout = character(0), version = character(0),
-             ref = character(0), file = character(0), md5 = character(0),
-             size = numeric(0), stringsAsFactors = FALSE)
+  data.frame(layout = "n3_line_k2", version = "v1", ref = "develop",
+             file = "DAISIE_A_NN_n3_line_k2_v1.rds",
+             md5 = "6023dcb056b08884c5443ac5855af102",
+             size = 5328448, stringsAsFactors = FALSE)
 }
 DA_nn_models_fallback_refs <- c("develop", "DAISIE_A")
 DAISIE_A_nn_models_base_url <- function(ref) {

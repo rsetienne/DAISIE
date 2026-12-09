@@ -215,9 +215,13 @@ DAISIE_A_nn_build_model <- function(dir, layout, prior, ref, species,
 
 #' @export
 print.DAISIE_A_nn_model <- function(x, ...) {
+  # x$ref$n is the size of the reference sample for the range warnings (at
+  # most 500,000), not the number of training archipelagos
+  n_train <- if (!is.null(x$info$n_train)) x$info$n_train else x$ref$n
   cat("DAISIE_A_NN model for the layout '", x$layout$name, "' (",
       length(x$members), " member", if (length(x$members) > 1) "s",
-      ", trained on ", x$ref$n, " archipelagos with ", x$species[1], " to ",
+      ", trained on ", format(n_train, big.mark = ",", scientific = FALSE),
+      " archipelagos with ", x$species[1], " to ",
       x$species[2], " species",
       if (!is.null(x$max_clades) && is.finite(x$max_clades)) {
         paste0(" and at most ", x$max_clades, " clades")
@@ -650,35 +654,157 @@ summary.DAISIE_A_nn <- function(object, ...) object$summary
 #' Plot the posterior of DAISIE_A_NN
 #'
 #' @param x A \code{DAISIE_A_nn} object.
-#' @param which \code{"marginal"} (default): the posterior of each parameter
-#'   on the log10 scale against the prior (dashed line); \code{"pairs"}:
-#'   pairs plot of the posterior draws on the log10 scale.
+#' @param which \code{"marginal"} (default): the posterior density of each
+#'   parameter on a logarithmic axis, with the credible interval of
+#'   \code{x$level} shaded, the median (solid line) and the prior (dashed
+#'   line), in a window around the posterior, and a legend below the panels;
+#'   \code{"pairs"}: pairs plot of the posterior draws on logarithmic axes.
+#'   The axes are labelled with the values of the parameters (e.g. 0.1, 1,
+#'   10), not with their logarithms.
+#' @param per_time If \code{TRUE}, the rates are given per unit of your own
+#'   time (divided by the archipelago age, \code{K} is not changed), as in
+#'   the columns \code{*_per_time} of the summary; default: per archipelago
+#'   age, as in \code{x$draws}.
+#' @param marks Optional named list of named numeric vectors with values to
+#'   mark in each panel of the marginal plot (e.g. the true values of a
+#'   simulation or other estimates), on the same scale as the plot (see
+#'   \code{per_time}), e.g. \code{list(true = c(lac = 1, mu = 0.3))}.
+#'   Parameters missing from a vector are not marked.
+#' @param col Colors of the marks.
+#' @param labels Optional named list (or character vector) of axis labels for
+#'   some or all of the parameters, as character strings or plotmath
+#'   expressions, e.g. \code{list(lac = "lac")}. Default: the symbols
+#'   \eqn{\lambda^c}{lambda^c} (\code{lac}), \eqn{\mu}{mu} (\code{mu}),
+#'   \eqn{K} (\code{K}), \eqn{\gamma}{gamma} (\code{gam}),
+#'   \eqn{\alpha}{alpha} (\code{alpha}) and \eqn{\delta}{delta}
+#'   (\code{disp}).
 #' @param ... Further arguments for plotting.
 #' @return \code{x}, invisibly.
 #' @family DAISIE_A_NN
 #' @export
-plot.DAISIE_A_nn <- function(x, which = c("marginal", "pairs"), ...) {
+plot.DAISIE_A_nn <- function(x, which = c("marginal", "pairs"),
+                             per_time = FALSE, marks = NULL,
+                             col = c("#C0392B", "#2E86C1", "#27AE60",
+                                     "#8E44AD"),
+                             labels = NULL, ...) {
   which <- match.arg(which)
-  d <- log10(x$draws)
+  draws <- x$draws
+  shift <- rep(0, ncol(draws))
+  names(shift) <- colnames(draws)
+  if (isTRUE(per_time)) {
+    rates <- colnames(draws) != "K"
+    shift[rates] <- log10(x$island_age)
+    draws[, rates] <- draws[, rates] / x$island_age
+  }
+  lab <- list(lac = quote(lambda^italic(c)), mu = quote(mu),
+              K = quote(italic(K)), gam = quote(gamma), alpha = quote(alpha),
+              disp = quote(delta))
+  for (nm in names(labels)) lab[[nm]] <- labels[[nm]]
+  axis_label <- function(pname) {
+    l <- lab[[pname]]
+    if (is.null(l)) pname else if (is.language(l)) as.expression(l) else l
+  }
+  if (!is.null(marks)) {
+    if (!is.list(marks)) marks <- list(marks)
+    if (is.null(names(marks))) names(marks) <- paste("mark", seq_along(marks))
+    col <- rep_len(col, length(marks))
+  }
+  log_axis <- function(side, nint = 4, ...) {
+    usr <- graphics::par("usr")[if (side %% 2 == 1) 1:2 else 3:4]
+    ticks <- grDevices::axisTicks(usr, log = TRUE, nint = nint)
+    tick_labels <- vapply(ticks, function(v) {
+      format(signif(v, 6), scientific = FALSE, drop0trailing = TRUE,
+             trim = TRUE)
+    }, character(1))
+    graphics::axis(side, at = log10(ticks), labels = tick_labels, ...)
+  }
+  d <- log10(draws)
   if (which == "pairs") {
-    graphics::pairs(d, pch = ".", ...)
+    n <- ncol(d)
+    op <- graphics::par(mfrow = c(n, n), mar = rep(0.15, 4),
+                        oma = c(3, 3.5, 3, 3.5))
+    on.exit(graphics::par(op))
+    lims <- apply(d, 2, range)
+    for (i in seq_len(n)) {
+      for (j in seq_len(n)) {
+        graphics::plot.new()
+        graphics::plot.window(xlim = lims[, j], ylim = lims[, i])
+        graphics::box(col = "grey40")
+        if (i == j) {
+          graphics::text(mean(lims[, j]), mean(lims[, i]),
+                         axis_label(colnames(d)[i]), cex = 1.8)
+        } else {
+          graphics::points(d[, j], d[, i], pch = 16, cex = 0.3,
+                           col = grDevices::adjustcolor("grey30", 0.15), ...)
+        }
+        if (i == 1 && j %% 2 == 0) log_axis(3, nint = 3, xpd = NA,
+                                            cex.axis = 0.8)
+        if (i == n && j %% 2 == 1) log_axis(1, nint = 3, xpd = NA,
+                                            cex.axis = 0.8)
+        if (j == 1 && i %% 2 == 0) log_axis(2, nint = 3, xpd = NA,
+                                            cex.axis = 0.8)
+        if (j == n && i %% 2 == 1) log_axis(4, nint = 3, xpd = NA,
+                                            cex.axis = 0.8)
+      }
+    }
     return(invisible(x))
   }
-  op <- graphics::par(mfrow = c(2, 3), mar = c(4, 3, 2, 1))
+  mark_value <- function(m, par) {
+    v <- marks[[m]][par]
+    if (length(v) == 1 && !is.na(v) && v > 0) log10(unname(v)) else NA
+  }
+  op <- graphics::par(mfrow = c(2, 3), mar = c(4.2, 3, 1, 1),
+                      oma = c(2.5, 0, 0, 0))
   on.exit(graphics::par(op))
   pr <- x$prior
+  lev <- if (is.null(x$level)) 0.95 else x$level
   for (j in seq_len(ncol(d))) {
-    m <- pr$meanlog[j] / log(10)
+    pname <- colnames(d)[j]
+    m <- pr$meanlog[j] / log(10) - shift[j]
     s <- pr$sdlog[j] / log(10)
     xj <- d[, j]
-    rng <- range(m + c(-3.5, 3.5) * s, stats::quantile(xj, c(0.001, 0.999)))
-    xj <- xj[xj >= rng[1] & xj <= rng[2]]
-    graphics::hist(xj, breaks = seq(rng[1], rng[2], length.out = 41),
-                   freq = FALSE, xlim = rng, main = colnames(d)[j],
-                   xlab = paste0("log10(", colnames(d)[j], ")"), ylab = "",
-                   col = "grey80", border = "white", ...)
-    xx <- seq(rng[1], rng[2], length.out = 200)
-    graphics::lines(xx, stats::dnorm(xx, m, s), lty = 2)
+    q <- stats::quantile(xj, c(0.005, 0.995, (1 - lev) / 2, (1 + lev) / 2,
+                               0.5), names = FALSE)
+    marked <- if (is.null(marks)) numeric(0) else
+      vapply(seq_along(marks), mark_value, numeric(1), par = pname)
+    rng <- range(q[1:2], marked, na.rm = TRUE)
+    rng <- rng + c(-1, 1) * max(0.25 * diff(rng), 0.1)
+    dens <- stats::density(xj, n = 512, from = rng[1], to = rng[2])
+    prior_y <- stats::dnorm(dens$x, m, s)
+    graphics::plot(dens$x, dens$y, type = "n", xlim = rng,
+                   ylim = c(0, max(dens$y, prior_y) * 1.08),
+                   main = "", xlab = "", ylab = "", xaxt = "n", yaxs = "i",
+                   ...)
+    log_axis(1)
+    graphics::title(xlab = axis_label(pname), line = 2.6, cex.lab = 1.4)
+    inside <- dens$x >= q[3] & dens$x <= q[4]
+    graphics::polygon(c(dens$x, rev(dens$x)), c(dens$y, rep(0, length(dens$y))),
+                      col = "grey88", border = NA)
+    graphics::polygon(c(dens$x[inside], rev(dens$x[inside])),
+                      c(dens$y[inside], rep(0, sum(inside))),
+                      col = "grey70", border = NA)
+    graphics::lines(dens$x, dens$y, col = "grey25")
+    graphics::segments(q[5], 0, q[5],
+                       stats::approx(dens$x, dens$y, q[5])$y, col = "grey15",
+                       lwd = 1.5)
+    graphics::lines(dens$x, prior_y, lty = 2, col = "grey40")
+    for (k in seq_along(marked)) {
+      if (!is.na(marked[k])) graphics::abline(v = marked[k], col = col[k],
+                                              lwd = 2)
+    }
   }
+  n_marks <- if (is.null(marks)) 0 else length(marks)
+  graphics::par(fig = c(0, 1, 0, 1), oma = c(0, 0, 0, 0), mar = c(0, 0, 0, 0),
+                new = TRUE)
+  graphics::plot.new()
+  graphics::legend("bottom", horiz = TRUE, bty = "n", xpd = NA, cex = 0.9,
+                   legend = c(paste0(100 * lev, "% credible interval"),
+                              "median", "prior", names(marks)),
+                   fill = c("grey70", rep(NA, 2 + n_marks)),
+                   border = c("grey70", rep(NA, 2 + n_marks)),
+                   lty = c(NA, 1, 2, rep(1, n_marks)),
+                   lwd = c(NA, 1.5, 1, rep(2, n_marks)),
+                   col = c(NA, "grey15", "grey40", col[seq_len(n_marks)]),
+                   x.intersp = 0.6, seg.len = 1.6)
   invisible(x)
 }

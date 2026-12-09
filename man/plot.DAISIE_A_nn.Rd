@@ -4,14 +4,47 @@
 \alias{plot.DAISIE_A_nn}
 \title{Plot the posterior of DAISIE_A_NN}
 \usage{
-\method{plot}{DAISIE_A_nn}(x, which = c("marginal", "pairs"), ...)
+\method{plot}{DAISIE_A_nn}(
+  x,
+  which = c("marginal", "pairs"),
+  per_time = FALSE,
+  marks = NULL,
+  col = c("#C0392B", "#2E86C1", "#27AE60", "#8E44AD"),
+  labels = NULL,
+  ...
+)
 }
 \arguments{
 \item{x}{A \code{DAISIE_A_nn} object.}
 
-\item{which}{\code{"marginal"} (default): the posterior of each parameter
-on the log10 scale against the prior (dashed line); \code{"pairs"}:
-pairs plot of the posterior draws on the log10 scale.}
+\item{which}{\code{"marginal"} (default): the posterior density of each
+parameter on a logarithmic axis, with the credible interval of
+\code{x$level} shaded, the median (solid line) and the prior (dashed
+line), in a window around the posterior, and a legend below the panels;
+\code{"pairs"}: pairs plot of the posterior draws on logarithmic axes.
+The axes are labelled with the values of the parameters (e.g. 0.1, 1,
+10), not with their logarithms.}
+
+\item{per_time}{If \code{TRUE}, the rates are given per unit of your own
+time (divided by the archipelago age, \code{K} is not changed), as in
+the columns \code{*_per_time} of the summary; default: per archipelago
+age, as in \code{x$draws}.}
+
+\item{marks}{Optional named list of named numeric vectors with values to
+mark in each panel of the marginal plot (e.g. the true values of a
+simulation or other estimates), on the same scale as the plot (see
+\code{per_time}), e.g. \code{list(true = c(lac = 1, mu = 0.3))}.
+Parameters missing from a vector are not marked.}
+
+\item{col}{Colors of the marks.}
+
+\item{labels}{Optional named list (or character vector) of axis labels for
+some or all of the parameters, as character strings or plotmath
+expressions, e.g. \code{list(lac = "lac")}. Default: the symbols
+\eqn{\lambda^c}{lambda^c} (\code{lac}), \eqn{\mu}{mu} (\code{mu}),
+\eqn{K} (\code{K}), \eqn{\gamma}{gamma} (\code{gam}),
+\eqn{\alpha}{alpha} (\code{alpha}) and \eqn{\delta}{delta}
+(\code{disp}).}
 
 \item{...}{Further arguments for plotting.}
 }
