@@ -411,6 +411,12 @@ test_that("DAISIE_A_NN runs end to end with the toy model", {
   grDevices::pdf(NULL)
   expect_silent(plot(r))
   expect_silent(plot(r, which = "pairs"))
+  expect_silent(plot(r, per_time = TRUE,
+                     marks = list(true = c(lac = 1, mu = 0.5, K = 20),
+                                  other = c(gam = 0.01))))
+  expect_silent(plot(r, which = "pairs", per_time = TRUE,
+                     labels = c(lac = "lac", disp = "disp")))
+  expect_silent(plot(r, labels = list(mu = quote(mu[0]))))
   grDevices::dev.off()
   # a model file works too
   f <- tempfile(fileext = ".rds")

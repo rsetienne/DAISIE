@@ -1,0 +1,445 @@
+---
+title: "DAISIE_A: simulating archipelagos and estimating their rates"
+author: "Rampal S. Etienne"
+date: "`r trimws(format(Sys.Date(), '%e %B %Y'))`"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{DAISIE_A: simulating archipelagos and estimating their rates}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+# This vignette is precomputed: DAISIE_A.Rmd is made from DAISIE_A.Rmd.orig
+# (in the folder vignettes) with
+#   Sys.setenv(DAISIE_MODELS_SRC = "<folder with the model files>")  # optional
+#   knitr::knit("DAISIE_A.Rmd.orig", output = "DAISIE_A.Rmd")
+# because it needs a trained model that is not part of the package and a
+# maximum likelihood fit that takes more than an hour. The figures are saved
+# as DAISIE_A-*.png in the same folder.
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  fig.path = "DAISIE_A-",
+  fig.width = 7,
+  fig.height = 4.5,
+  dpi = 96,
+  fig.align = "center"
+)
+if (Sys.info()[["sysname"]] == "Linux" && capabilities("cairo")) {
+  # Greek letters in the figures in a serif font (the default symbol font of
+  # the cairo devices on Linux is often a sans font, where gamma looks like y)
+  knitr::opts_chunk$set(dev.args = list(
+    symbolfamily = grDevices::cairoSymbolFont("DejaVu Serif", usePUA = FALSE)
+  ))
+}
+```
+
+DAISIE_A extends DAISIE from one island to an archipelago. This vignette shows
+how to
+
+* describe an archipelago and simulate its assembly,
+* look at the simulated archipelagos,
+* turn a simulation (or real data) into a dataset,
+* estimate the rates of the model from one dataset with the neural network
+  estimator `DAISIE_A_NN()`, and
+* compare these estimates with maximum likelihood (`DAISIE_A_ML()`), which is
+  available when there is no diversity dependence.
+
+```{r packages}
+library(DAISIE)
+```
+
+## The model
+
+In the text and the figures we use symbols for the parameters of the model;
+in R code and output they keep their names:
+
+| Symbol       | In R    | Parameter                                   |
+|:------------:|:--------|:--------------------------------------------|
+| $\lambda^c$  | `lac`   | cladogenesis rate                           |
+| $\mu$        | `mu`    | local extinction rate                       |
+| $K$          | `K`     | carrying capacity per island and clade      |
+| $\gamma$     | `gam`   | colonization rate                           |
+| $\alpha$     | `alpha` | rate of a divergence step                   |
+| $k$          | `k`     | number of divergence steps to a new species |
+| $\delta$     | `disp`  | dispersal rate                              |
+
+In DAISIE_A each lineage of the archipelago has a *range*: the set of islands
+on which it occurs. A lineage
+
+* arrives on an island from the mainland: colonization at rate $\gamma$ per
+  mainland species and per island,
+* spreads to a neighbouring island: dispersal at rate $\delta$ per island
+  population (times the relative weight of that pair of islands),
+* disappears from an island: local extinction at rate $\mu$ per island
+  population (when the last island is lost, the lineage is extinct),
+* speciates within an island: cladogenesis at rate $\lambda^c$ per island
+  population; a new species buds off on that island,
+* diverges between islands, and from the mainland: every pair of
+  neighbouring islands in the range has a divergence state from 0 to $k$,
+  which advances at rate $\alpha$ and is reset to 0 by gene flow (dispersal
+  between the two islands). When the pairs that have not yet reached $k$
+  no longer connect the range, the lineage splits into one species per part
+  (speciation between islands). The same holds between the mainland and an
+  island, where reaching $k$ is anagenesis: the island population becomes an
+  endemic species.
+
+Diversity dependence acts per island and per mainland species (clade): events
+that add a species of a clade to an island are multiplied by
+$1 - n/K$, where $n$ is the number of species of that clade on the island.
+
+## An archipelago of three islands
+
+We take three islands on a line, all within reach of the mainland, and two
+divergence steps ($k = 2$). Time is in millions of years and the archipelago
+is 4 million years old.
+
+```{r layout-figure, echo = FALSE, fig.height = 3.2, fig.cap = "The layout n3_line_k2: three islands on a line, each reached from the mainland."}
+par(mar = c(0, 0, 0, 0))
+plot(NA, xlim = c(0, 10), ylim = c(0, 5.2), asp = 1, axes = FALSE,
+     xlab = "", ylab = "")
+rect(0.5, 4.2, 9.5, 5.1, col = "#E8DCC4", border = NA)
+text(5, 4.65, "mainland: M species", cex = 1.1)
+xs <- c(2, 5, 8)
+for (i in 1:3) {
+  symbols(xs[i], 1.4, circles = 0.95, inches = FALSE, add = TRUE,
+          bg = "#B9D9A6", fg = "#5B8C4A", lwd = 2)
+  text(xs[i], 1.62, paste("island", i), font = 2)
+  text(xs[i], 1.1, expression(lambda^italic(c) ~~ mu ~~ italic(K)), cex = 1)
+  arrows(xs[i], 4.15, xs[i], 2.42, length = 0.1, lwd = 1.5, col = "#8A6D3B")
+  text(xs[i] + 0.3, 3.3, expression(gamma), col = "#8A6D3B", cex = 1.2)
+}
+for (i in 1:2) {
+  arrows(xs[i] + 1.0, 1.55, xs[i + 1] - 1.0, 1.55, code = 3, length = 0.08,
+         lwd = 1.5, col = "#2E86C1")
+  text((xs[i] + xs[i + 1]) / 2, 1.85, expression(delta), col = "#2E86C1",
+       cex = 1.2)
+  text((xs[i] + xs[i + 1]) / 2, 1.2, expression(alpha * "," ~ italic(k)),
+       col = "#2E86C1", cex = 1)
+}
+```
+
+The rates are those of `DAISIE_A_create_pars()`. We use no diversity
+dependence (`K = Inf`) here, so that the estimates of the neural network can be
+compared with maximum likelihood below.
+
+```{r pars}
+pars <- DAISIE_A_create_pars(
+  n_islands = 3,
+  lac = 1,         # cladogenesis per island population
+  mu = 0.3,        # local extinction per island population
+  K = Inf,         # carrying capacity per island and clade
+  gam = 0.002,     # colonization per mainland species and island
+  alpha = 0.5,     # divergence steps
+  k = 2,           # number of divergence steps to a new species
+  disp = 0.3,      # dispersal between neighbouring islands
+  connectivity = "line"
+)
+true_rates <- c(lac = 1, mu = 0.3, gam = 0.002, alpha = 0.5, disp = 0.3)
+```
+
+## Simulating
+
+`DAISIE_A_sim()` simulates replicate archipelagos. With 2,000 mainland species
+this takes a fraction of a second per replicate.
+
+```{r simulate}
+set.seed(42)
+sims <- DAISIE_A_sim(time = 4, M = 2000, pars = pars, replicates = 20,
+                     verbose = FALSE)
+```
+
+`DAISIE_A_plot_stt_islands()` shows the number of species through time on each
+island: the median over the replicates and the 50% and 95% ranges.
+
+```{r stt, fig.height = 5, fig.cap = "Species through time on each island in 20 simulated archipelagos: median (line), 50% and 95% ranges (shaded)."}
+DAISIE_A_plot_stt_islands(sims)
+```
+
+Each replicate also has a table of the extant species, with their type
+(`"I"` non-endemic, `"A"` and `"C"` endemic) and their range (`"101"`: on
+islands 1 and 3). We pick one replicate as our dataset and count, for every
+island, the non-endemic species, the endemics found only on that island and
+the endemics shared with other islands. The middle island, which receives
+dispersers from both other islands, has the most species.
+
+```{r composition, fig.height = 3.8, fig.cap = "The species on each island of the first simulated archipelago."}
+archipelago <- sims[[1]]
+species <- do.call(rbind, lapply(archipelago[-1], function(x) x$species))
+nrow(species)
+composition <- sapply(1:3, function(i) {
+  on_i <- substr(species$range, i, i) == "1"
+  c(`non-endemic` = sum(on_i & species$type == "I"),
+    `endemic, this island only` = sum(on_i & species$type != "I" &
+                                        species$n_islands == 1),
+    `endemic, shared` = sum(on_i & species$type != "I" &
+                              species$n_islands > 1))
+})
+colnames(composition) <- paste("island", 1:3)
+composition
+par(mar = c(3, 4, 1, 12), xpd = TRUE)
+barplot(composition, col = c("#8A6D3B", "#5B8C4A", "#B9D9A6"),
+        border = NA, ylab = "species")
+legend(3.8, max(colSums(composition)), rownames(composition),
+       fill = c("#8A6D3B", "#5B8C4A", "#B9D9A6"), border = NA, bty = "n")
+```
+
+The phylogeny of each colonization event is in `clades`, with the range of
+every tip. This is the largest clade of the dataset, with the islands of each
+species to the right of the tips:
+
+```{r phylogeny, fig.height = 6, fig.cap = "The largest clade of the first simulated archipelago; the squares show on which of the islands 1, 2 and 3 each species occurs."}
+sizes <- sapply(archipelago[-1], function(x) nrow(x$species))
+clade <- archipelago[[which.max(sizes) + 1]]$clades[[1]]
+phy <- ape::read.tree(text = clade$newick)
+tips <- clade$tips[match(phy$tip.label, clade$tips$species), ]
+par(mar = c(3, 1, 1, 1))
+ape::plot.phylo(phy, show.tip.label = FALSE, x.lim = c(0, 1.25 * clade$crown_age),
+                root.edge = TRUE, edge.color = "grey30")
+ape::axisPhylo()
+island_col <- c("#E67E22", "#16A085", "#2E86C1")
+x0 <- 1.04 * max(ape::node.depth.edgelength(phy)) + phy$root.edge
+step <- 0.05 * clade$crown_age
+for (i in 1:3) {
+  present <- substr(tips$range, i, i) == "1"
+  points(rep(x0 + (i - 1) * step, length(present)), seq_along(present),
+         pch = 15, cex = 0.8, col = ifelse(present, island_col[i], "grey92"))
+}
+text(x0 + (0:2) * step, length(phy$tip.label) + 2.5, 1:3, cex = 0.8)
+```
+
+## From a simulation to a dataset
+
+`DAISIE_A_sim_to_datalist()` turns one replicate into an archipelago datalist,
+the input of the likelihood and of the neural network. It can also make the
+data incomplete: endemic species missing from the phylogenies
+(`prop_missing`) and unknown colonization times of non-endemic singletons
+(`prop_unknown_colonisation`).
+
+```{r datalist}
+datalist <- DAISIE_A_sim_to_datalist(archipelago)
+datalist[[1]]
+length(datalist) - 1   # mainland species with species on the archipelago
+```
+
+For real data, each clade is made from a dated phylogeny with
+`DAISIE_A_phylo_to_clade()`, or with `DAISIE_A_singleton_clade()` for a clade
+of one species. The datalist has one element per mainland species with
+species on the archipelago; endemic species that are not in a phylogeny are
+listed with their ranges in `missing`:
+
+```{r real-data}
+phy <- ape::read.tree(text = "((sp1:1.2,sp2:1.2):0.8,sp3:2);")
+clade_a <- DAISIE_A_phylo_to_clade(
+  phy, tip_ranges = c(sp1 = "100", sp2 = "110", sp3 = "011"),
+  colonisation_time = 2.5)
+clade_b <- DAISIE_A_singleton_clade("010", type = "I",
+                                    colonisation_time = NA)
+my_datalist <- list(
+  list(island_age = 4, not_present = 1998, n_islands = 3),
+  list(clades = list(clade_a), nonendemic_range = NA, missing = "100"),
+  list(clades = list(clade_b), nonendemic_range = NA, missing = character(0))
+)
+```
+
+## Estimating the rates with the neural network
+
+`DAISIE_A_NN()` gives the posterior distribution of the six parameters
+$\lambda^c$, $\mu$, $K$, $\gamma$, $\alpha$ and $\delta$ (shared by all
+islands) from one dataset. It
+uses a network trained on simulated archipelagos of one *layout*: the number
+of islands and how they are connected, which islands the mainland reaches,
+$k$ and the size of the mainland pool. The trained networks are not part of
+the package; they are downloaded once. The network for our layout (three
+islands on a line, $k = 2$, 1,000 to 10,000 mainland species) is called
+`"n3_line_k2"`:
+
+```{r layout}
+layout <- DAISIE_A_nn_layout(n_islands = 3, connectivity = "line", k = 2,
+                             M = c(1000, 10000))
+layout$name
+```
+
+```{r download, eval = FALSE}
+options(DAISIE.model_dir = file.path(tempdir(), "DAISIE_models"))
+DAISIE_A_nn_download_model("n3_line_k2")
+```
+
+```{r download-precompute, include = FALSE}
+options(DAISIE.model_dir = file.path(tempdir(), "DAISIE_models"))
+src <- Sys.getenv("DAISIE_MODELS_SRC")
+DAISIE_A_nn_download_model("n3_line_k2", quiet = TRUE,
+                           base_url = if (nzchar(src)) src else NULL)
+```
+
+Without `options(DAISIE.model_dir = ...)` the model is saved in the user data
+folder of R, after you have agreed. `DAISIE_A_NN()` finds it by the name of
+the layout:
+
+```{r nn}
+system.time(fit <- DAISIE_A_NN(datalist, layout = layout, seed = 1))
+fit
+```
+
+The network works with an archipelago age of 1, so its rates are per
+archipelago age; the columns `/T` are per million years (divided by
+`island_age`). All five true rates are inside the 95% credible intervals,
+$\lambda^c$ only just (the true value 1 is near the lower end of its interval).
+$K$ is not limiting in this simulation (`K = Inf`): its posterior only says
+that $K$ is well above the largest number of species of one clade on one
+island.
+
+`plot()` shows the posterior density of each parameter on a logarithmic
+axis: the 95% credible interval is shaded, the vertical black line is the
+median and the dashed line is the prior, as the legend below the panels
+says. With `per_time = TRUE` the rates are per million
+years, and `marks` adds reference values, here the true rates:
+
+```{r nn-plot, fig.height = 5, fig.cap = "Posterior of the rates estimated by the neural network, per million years (K per clade and island), with the true values (red)."}
+plot(fit, per_time = TRUE, marks = list(true = true_rates))
+```
+
+The posterior draws are in `fit$draws`; `plot(fit, which = "pairs")` shows how
+the parameters are correlated in the posterior. $\lambda^c$ and $\mu$, which
+together determine the growth of the clades, are positively correlated;
+$\lambda^c$ and $K$ are negatively correlated, because faster speciation with
+a lower carrying capacity gives clades of similar sizes:
+
+```{r nn-pairs, fig.height = 7, fig.cap = "Posterior draws of the neural network (logarithmic axes, rates per million years)."}
+plot(fit, which = "pairs", per_time = TRUE)
+```
+
+## Comparison with maximum likelihood
+
+Without diversity dependence the likelihood of DAISIE_A can be computed
+exactly for any number of islands (`DAISIE_A_loglik()`, D-E equations). For
+our layout this needs 479 equations
+(`DAISIE_A_loglik_size()`), and one evaluation of the likelihood of this
+dataset takes a few seconds. We estimate the five rates (`K = Inf` is fixed),
+starting from the medians of the neural network:
+
+```{r ml}
+nn_median <- setNames(fit$summary$median_per_time, fit$summary$parameter)
+start <- nn_median[c("lac", "mu", "gam", "alpha", "disp")]
+ml_time <- system.time(
+  ml <- DAISIE_A_ML(datalist, pars = pars,
+                    estimate = c("lac", "mu", "gam", "alpha", "disp"),
+                    init = start)
+)
+ml_time
+ml
+```
+
+```{r compare-table}
+nn_lower <- setNames(fit$summary$lower_per_time, fit$summary$parameter)
+nn_upper <- setNames(fit$summary$upper_per_time, fit$summary$parameter)
+rates <- names(true_rates)
+comparison <- data.frame(
+  true = true_rates,
+  NN_median = nn_median[rates],
+  NN_lower = nn_lower[rates],
+  NN_upper = nn_upper[rates],
+  ML = unlist(ml[rates])
+)
+signif(comparison, 3)
+```
+
+```{r compare-plot, fig.height = 5, fig.cap = "Posterior of the neural network with the true values (red) and the maximum likelihood estimates (blue)."}
+plot(fit, per_time = TRUE,
+     marks = list(true = true_rates, ML = unlist(ml[rates])))
+```
+
+All maximum likelihood estimates are inside the 95% credible intervals of the
+network, and for $\gamma$ and $\delta$ the two estimators nearly coincide. In
+this dataset maximum likelihood is closer to the true values of $\lambda^c$,
+$\mu$ and $\alpha$. The data say little about $\alpha$ (its credible interval
+spans almost two orders of magnitude), so its posterior median (0.18) can lie
+far from the maximum of the likelihood (0.51). The log likelihood at
+the medians of the network minus the maximum:
+
+```{r loglik-nn}
+pars_nn <- DAISIE_A_create_pars(n_islands = 3, lac = nn_median[["lac"]],
+                                mu = nn_median[["mu"]], K = Inf,
+                                gam = nn_median[["gam"]],
+                                alpha = nn_median[["alpha"]], k = 2,
+                                disp = nn_median[["disp"]],
+                                connectivity = "line")
+as.numeric(DAISIE_A_loglik(pars_nn, datalist)) - ml$loglik
+```
+
+The medians of the network are 3.8 log likelihood units below the maximum,
+inside the 95% confidence region of maximum likelihood (at most
+`qchisq(0.95, 5) / 2` = 5.5 units below the maximum).
+
+The neural network gave the whole posterior in less than a second; the
+maximum likelihood fit took `r round(ml_time[["elapsed"]] / 60)` minutes and
+gives point estimates only. More
+importantly, the network also works where there is no exact likelihood:
+several islands *with* diversity dependence, which the likelihood can only
+handle for one island.
+
+## Diversity dependence
+
+With a carrying capacity of 15 species per clade and island, the large clades
+level off. Maximum likelihood is not available for this archipelago, but the
+neural network estimates $K$ as well:
+
+```{r dd}
+pars_dd <- DAISIE_A_create_pars(n_islands = 3, lac = 1, mu = 0.3, K = 15,
+                                gam = 0.002, alpha = 0.5, k = 2, disp = 0.3,
+                                connectivity = "line")
+set.seed(3)
+sim_dd <- DAISIE_A_sim(time = 4, M = 2000, pars = pars_dd, replicates = 1,
+                       verbose = FALSE)
+datalist_dd <- DAISIE_A_sim_to_datalist(sim_dd[[1]])
+fit_dd <- DAISIE_A_NN(datalist_dd, layout = layout, seed = 1)
+fit_dd
+```
+
+```{r dd-plot, fig.height = 5, fig.cap = "Posterior for the archipelago with diversity dependence (K = 15), with the true values (red)."}
+plot(fit_dd, per_time = TRUE, marks = list(true = c(true_rates, K = 15)))
+```
+
+With diversity dependence $K$ is estimated well (median 14.7, true value 15):
+it limits the number of species of the large clades, and the data show it.
+The true values of the other rates are again inside the 95% credible
+intervals.
+
+## Incomplete data
+
+Often not all endemic species are in the phylogenies, and the colonization
+times of some non-endemic species are unknown. The network was trained with
+such incomplete data. Here 30% of the endemic species are left out of the
+phylogenies (their islands are known) and half of the colonization times of
+the non-endemic singletons are unknown:
+
+```{r incomplete}
+set.seed(7)
+datalist_inc <- DAISIE_A_sim_to_datalist(archipelago, prop_missing = 0.3,
+                                         prop_unknown_colonisation = 0.5)
+fit_inc <- DAISIE_A_NN(datalist_inc, layout = layout, seed = 1)
+width <- function(f) {
+  log10(f$summary$upper_per_time / f$summary$lower_per_time)
+}
+data.frame(parameter = fit$summary$parameter,
+           complete = round(width(fit), 2),
+           incomplete = round(width(fit_inc), 2))
+```
+
+The table gives the widths of the 95% credible intervals (log10 units). The
+missing information makes them wider, mostly for $\mu$: extinction is mostly
+estimated from the recent branching times, and missing species remove mostly
+recent branching events.
+
+## How good is the network?
+
+The network `n3_line_k2` (version 1) was validated on 100,000 simulated
+archipelagos that were not used for training: its 90% credible intervals
+contain the true rate in 90% of the cases for every parameter, also for small
+archipelagos and for incomplete data. The errors of the medians fall with the
+number of species; $K$ is only estimated well where it limits diversity. See
+`models/README.md` in the
+[DAISIE repository](https://github.com/rsetienne/DAISIE/tree/develop/models)
+for the numbers, and `models/training/README.md` for training a network for
+another layout.
