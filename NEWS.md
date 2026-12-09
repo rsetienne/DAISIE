@@ -1,4 +1,102 @@
-# DAISIE 5.2.0
+# DAISIE 5.3.0
+
+* New archipelago model DAISIE_A (functions with prefix `DAISIE_A_`; model
+version 10, divergence states). Each lineage has a range (a set of islands);
+lineages colonize single islands from the mainland, disperse between islands
+(along a line, a ring, all pairs or a general connectivity matrix), go extinct
+locally and speciate within islands (budding; `clado_single = "split"` gives
+DAISIE's cladogenesis for single-island lineages), with clade-specific
+diversity dependence per island for the events that add a species. Every pair
+of adjacent islands in a range, and every pair of the mainland and an island
+of a non-endemic, has a divergence state 0..`k` that advances at rate `alpha`
+and is reset to 0 by gene flow (dispersal, colonization); when the network of
+pairs below `k` falls apart the lineage splits at once (speciation between
+islands; anagenesis when the mainland separates from all islands of a
+non-endemic). Ranges that lose a connecting island keep gap pairs. Islands can
+emerge (`island_ages`) and submerge (`submergence_ages`). `DAISIE_A_sim()`
+simulates the model in C++ (`use_cpp = FALSE` runs the R reference
+implementation, which gives identical output for the same seed);
+`protracted = TRUE` adds protracted within-island speciation and dates nodes
+at the start of divergence. With one island and `k = 1` the model is DAISIE
+with anagenesis rate `alpha`. `sampler = "tree"` selects the events with sum
+trees instead of a list of all events, which is faster for large clades. `DAISIE_A_plot_stt_islands()` plots
+per-island species-through-time curves. The likelihood is to follow.
+* `DAISIE_A_NN()`: neural posterior estimation of the six rates of DAISIE_A
+(`lac`, `mu`, `K`, `gam`, `alpha`, `disp`, shared by all islands) from one
+archipelago dataset, ported from `BDR_NN()` of package BDR: an ensemble of
+mixture density networks (mixtures of 8 full-covariance normal distributions on
+the logarithms of the rates) is trained on archipelagos simulated from a
+lognormal prior and evaluated in base R from a model file. One network is
+trained per archipelago layout (`DAISIE_A_nn_layout()`: islands, connectivity,
+mainland reach, relative island ages, `k`, number of mainland species or a
+range of it), with the training chain for Slurm (or one computer) in
+`models/training` of the repository (by default 20 million archipelagos with 5
+to 5,000 species and up to 1,000 colonizations); trained models are not part
+of the package (`DAISIE_A_nn_download_model()` downloads published ones with an
+md5 check). The data can be incomplete: endemic species missing from the
+phylogenies (with the islands on which they occur) and non-endemic species with
+an unknown colonization time (`stac = 1` in DAISIE), for a model trained with
+incomplete sampling. `DAISIE_A_nn_features()` computes the summary statistics
+(117 for three islands), `DAISIE_A_nn_simulate()` simulates an archipelago for
+the training (all mainland species in one call of the C++ core; the same
+datalist as `DAISIE_A_sim()` followed by `DAISIE_A_sim_to_datalist()`), and
+`DAISIE_A_nn_prior()` defines the prior. The C++ core has new limits on the
+number of lineages and events (internal).
+* `DAISIE_A_sim_to_datalist()`: new argument `prop_unknown_colonisation`, the
+probability that the colonization time of a clade of one non-endemic species is
+unknown (`NA`). New function `DAISIE_A_singleton_clade()` for clades of one
+species in real data.
+* `DAISIE_A_loglik()` and `DAISIE_A_ML()`: the exact likelihood of DAISIE_A
+(version 10) where the lineages of a mainland species evolve independently given
+their configurations, and its maximization. Method `"DE"` handles any number of
+islands without diversity dependence (`K = Inf`): D-E equations over the lineage
+configurations (range and divergence states of the tracked pairs), integrated
+backward along the phylogenies with the mainland species followed across its
+successive colonizations (recolonization of a single-island non-endemic starts a
+new clade), island emergence and submergence, missing species by sampling
+fractions per range, and a non-endemic species with an unknown colonization
+time. Method `"Q"` handles one island with a finite carrying capacity, any `k`,
+budding or split, by the Q-approach of DAISIE (missing species exactly as in
+DAISIE). With one island, `k = 1` and `clado_single = "split"` both equal
+DAISIE (`DAISIE_DE_loglik()`, and `DAISIE_loglik_CS()` with ddmodel 11 and
+`dd_recolonization = FALSE`); method `"DE"` also agrees with the master
+equation of the model for two islands, with emergence and submergence. Several
+islands with a finite carrying capacity have no exact likelihood (use
+`DAISIE_A_NN()`). `DAISIE_A_loglik_size()` gives the number of equations,
+which grows quickly with the number of islands and `k`; `DAISIE_A_loglik()`
+warns above `warn_equations` (2,000) and refuses above `max_equations`
+(20,000). A generic C++ integrator of the equations (odeint) is internal.
+
+* The first trained model of `DAISIE_A_NN()` is published:
+`DAISIE_A_NN_n3_line_k2_v1.rds` (5.3 MB) for the example layout `n3_line_k2`
+(three islands on a line, all reached from the mainland, `k = 2`, 1,000 to
+10,000 mainland species), trained on 20 million simulated archipelagos with
+incomplete sampling. `DAISIE_A_nn_download_model("n3_line_k2")` downloads it.
+On 100,000 held-out archipelagos the 90% credible intervals contain the true
+rate in 90.1% to 90.5% of the cases, and the mean absolute errors of the
+posterior medians (log10) are 0.17 (`lac`), 0.16 (`mu`), 0.35 (`K`), 0.10
+(`gam`), 0.24 (`alpha`) and 0.20 (`disp`). Printing a model gave the size of
+the reference sample for the range warnings (at most 500,000) as the number of
+training archipelagos.
+* New vignette "DAISIE_A: simulating archipelagos and estimating their rates"
+(`vignette("DAISIE_A", package = "DAISIE")`): describing an archipelago,
+simulating it with `DAISIE_A_sim()`, plotting the species through time, the
+composition of the islands and a clade with the ranges of its species, making
+a datalist from a simulation or from phylogenies, estimating the rates with
+`DAISIE_A_NN()` (also with diversity dependence and incomplete data), and
+comparing with maximum likelihood (`DAISIE_A_ML()`). The vignette is
+precomputed from `vignettes/DAISIE_A.Rmd.orig`, because it needs the trained
+model and a maximum likelihood fit that takes more than an hour.
+* `plot.DAISIE_A_nn()`: the marginal plots show the posterior density with the
+credible interval shaded, the median and the prior, in a window around the
+posterior (the posterior was often a single bar of the histogram over the
+prior range), with a legend below the panels. The axes of the marginal and
+pairs plots are logarithmic but labelled with the values of the parameters
+(e.g. 0.1, 1, 10) instead of their log10, and the parameters are labelled
+with their symbols (lambda^c, mu, K, gamma, alpha and delta for `lac`, `mu`,
+`K`, `gam`, `alpha` and `disp`). New arguments `per_time` (rates per unit of
+your own time), `marks` (reference values, such as true values or other
+estimates, drawn as vertical lines) and `labels` (other axis labels).
 
 * Bug fix in the bounds on the island area used by the time-dependent
 simulation (`DAISIE_sim_time_dep()`, R and C++): with a sinusoidal sea level
@@ -89,6 +187,9 @@ likelihood (`DAISIE_loglik_CS()` and `DAISIE_loglik_all()` with `pars2[5] =
 2`, R and C++ solvers) and in `DAISIE_ML_time()`, also together with sea-level
 change. The peak must lie after the island's birth and before the present, and
 `current_area` cannot be larger than `max_area`.
+
+# DAISIE 5.2.0
+
 * Bug fix in the trait-dependent simulation with two carrying capacities
 (`DAISIE_sim_trait_dep_2K()`, `K2` in `trait_pars`): the transition rate from
 state 2 to state 1 was limited by `K2` instead of the carrying capacity of
@@ -232,73 +333,6 @@ unchanged (e.g. `all_colonisations`, the column `"Colonisation time (BP)"` and
 `sigmoidal_par = 'colonisation'`).
 * Assignments use `<-` instead of `=` throughout the R code, the tests and the
 examples.
-
-* New archipelago model DAISIE_A (functions with prefix `DAISIE_A_`; model
-version 10, divergence states). Each lineage has a range (a set of islands);
-lineages colonize single islands from the mainland, disperse between islands
-(along a line, a ring, all pairs or a general connectivity matrix), go extinct
-locally and speciate within islands (budding; `clado_single = "split"` gives
-DAISIE's cladogenesis for single-island lineages), with clade-specific
-diversity dependence per island for the events that add a species. Every pair
-of adjacent islands in a range, and every pair of the mainland and an island
-of a non-endemic, has a divergence state 0..`k` that advances at rate `alpha`
-and is reset to 0 by gene flow (dispersal, colonization); when the network of
-pairs below `k` falls apart the lineage splits at once (speciation between
-islands; anagenesis when the mainland separates from all islands of a
-non-endemic). Ranges that lose a connecting island keep gap pairs. Islands can
-emerge (`island_ages`) and submerge (`submergence_ages`). `DAISIE_A_sim()`
-simulates the model in C++ (`use_cpp = FALSE` runs the R reference
-implementation, which gives identical output for the same seed);
-`protracted = TRUE` adds protracted within-island speciation and dates nodes
-at the start of divergence. With one island and `k = 1` the model is DAISIE
-with anagenesis rate `alpha`. `sampler = "tree"` selects the events with sum
-trees instead of a list of all events, which is faster for large clades. `DAISIE_A_plot_stt_islands()` plots
-per-island species-through-time curves. The likelihood is to follow.
-* `DAISIE_A_NN()`: neural posterior estimation of the six rates of DAISIE_A
-(`lac`, `mu`, `K`, `gam`, `alpha`, `disp`, shared by all islands) from one
-archipelago dataset, ported from `BDR_NN()` of package BDR: an ensemble of
-mixture density networks (mixtures of 8 full-covariance normal distributions on
-the logarithms of the rates) is trained on archipelagos simulated from a
-lognormal prior and evaluated in base R from a model file. One network is
-trained per archipelago layout (`DAISIE_A_nn_layout()`: islands, connectivity,
-mainland reach, relative island ages, `k`, number of mainland species or a
-range of it), with the training chain for Slurm (or one computer) in
-`models/training` of the repository (by default 20 million archipelagos with 5
-to 5,000 species and up to 1,000 colonizations); trained models are not part
-of the package (`DAISIE_A_nn_download_model()` downloads published ones with an
-md5 check). The data can be incomplete: endemic species missing from the
-phylogenies (with the islands on which they occur) and non-endemic species with
-an unknown colonization time (`stac = 1` in DAISIE), for a model trained with
-incomplete sampling. `DAISIE_A_nn_features()` computes the summary statistics
-(117 for three islands), `DAISIE_A_nn_simulate()` simulates an archipelago for
-the training (all mainland species in one call of the C++ core; the same
-datalist as `DAISIE_A_sim()` followed by `DAISIE_A_sim_to_datalist()`), and
-`DAISIE_A_nn_prior()` defines the prior. The C++ core has new limits on the
-number of lineages and events (internal).
-* `DAISIE_A_sim_to_datalist()`: new argument `prop_unknown_colonisation`, the
-probability that the colonization time of a clade of one non-endemic species is
-unknown (`NA`). New function `DAISIE_A_singleton_clade()` for clades of one
-species in real data.
-* `DAISIE_A_loglik()` and `DAISIE_A_ML()`: the exact likelihood of DAISIE_A
-(version 10) where the lineages of a mainland species evolve independently given
-their configurations, and its maximization. Method `"DE"` handles any number of
-islands without diversity dependence (`K = Inf`): D-E equations over the lineage
-configurations (range and divergence states of the tracked pairs), integrated
-backward along the phylogenies with the mainland species followed across its
-successive colonizations (recolonization of a single-island non-endemic starts a
-new clade), island emergence and submergence, missing species by sampling
-fractions per range, and a non-endemic species with an unknown colonization
-time. Method `"Q"` handles one island with a finite carrying capacity, any `k`,
-budding or split, by the Q-approach of DAISIE (missing species exactly as in
-DAISIE). With one island, `k = 1` and `clado_single = "split"` both equal
-DAISIE (`DAISIE_DE_loglik()`, and `DAISIE_loglik_CS()` with ddmodel 11 and
-`dd_recolonization = FALSE`); method `"DE"` also agrees with the master
-equation of the model for two islands, with emergence and submergence. Several
-islands with a finite carrying capacity have no exact likelihood (use
-`DAISIE_A_NN()`). `DAISIE_A_loglik_size()` gives the number of equations,
-which grows quickly with the number of islands and `k`; `DAISIE_A_loglik()`
-warns above `warn_equations` (2,000) and refuses above `max_equations`
-(20,000). A generic C++ integrator of the equations (odeint) is internal.
 
 * DAISIE_loglik_IW() and DAISIE_ML_IW(): new argument `rhs` to save memory in
 large island-wide (IW) problems. The default, `rhs = "tables"`, is the existing

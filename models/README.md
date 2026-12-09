@@ -14,7 +14,24 @@ The file is checked against the md5 checksum stored in the package before it is 
 
 ## The files
 
-No production model has been published yet. `MD5SUMS` lists the checksums of the published files.
+`MD5SUMS` lists the checksums of the published files.
+
+| file | layout | version | md5 | size (bytes) |
+|---|---|---|---|---|
+| `DAISIE_A_NN_n3_line_k2_v1.rds` | `n3_line_k2` | v1 | `6023dcb056b08884c5443ac5855af102` | 5328448 |
+
+`DAISIE_A_NN_n3_line_k2_v1.rds`: the example layout of `training/layout_def.R` (three islands on a line, all reached from the mainland, `k = 2`, 1,000 to 10,000 mainland species) and the default prior of `training/prior_def.R`; 5 networks trained on 20 million archipelagos with 5 to 5,000 species, at most 1,000 clades and incomplete sampling (DAISIE 5.3.0, December 2026). Validation on 100,000 held-out archipelagos (1,000 posterior draws each):
+
+| parameter | MAE (log10) | 90% interval / prior 95% interval | coverage 50% | 80% | 90% | 95% |
+|---|---|---|---|---|---|---|
+| lac | 0.17 | 0.23 | 0.502 | 0.804 | 0.902 | 0.950 |
+| mu | 0.16 | 0.22 | 0.498 | 0.802 | 0.903 | 0.952 |
+| K | 0.35 | 0.47 | 0.497 | 0.798 | 0.901 | 0.952 |
+| gam | 0.10 | 0.10 | 0.501 | 0.802 | 0.901 | 0.949 |
+| alpha | 0.24 | 0.34 | 0.497 | 0.803 | 0.905 | 0.955 |
+| disp | 0.20 | 0.21 | 0.502 | 0.803 | 0.905 | 0.953 |
+
+The coverage of the 90% intervals is 0.895 to 0.909 for every parameter in every class of size (5 to 10 up to 1,000 to 5,000 species) and of sampling. The errors fall with the number of species (MAE of `lac` 0.38 for 5 to 10 species, 0.03 for 1,000 to 5,000). `K` is only estimated well where it limits diversity; elsewhere its posterior stays close to the prior. R and PyTorch agree to 5.8e-5; held-out loss 0.878 (ensemble; members 0.926 to 0.931).
 
 ## Adding a model
 
