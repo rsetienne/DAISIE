@@ -88,6 +88,7 @@ bash status_nn.sh production
 * The model file is `DAISIE_A_NN_<layout>_production.rds`. Use it with `DAISIE_A_NN(datalist, model = "<file>")`.
 * To publish it for `DAISIE_A_nn_download_model()`: copy it to `models/` as `DAISIE_A_NN_<layout>_v<n>.rds` (a new number; never replace a published file), add its md5 to `models/MD5SUMS`, and add a row (layout, version, ref, file, md5, size) to `DAISIE_A_nn_models()` in `R/DAISIE_A_nn_download.R`.
 * The simulated archipelagos can be regenerated from their seeds (`meta_*.rds`): `set.seed(seed)`, the draws of `sim_task.R`, and `DAISIE_A_nn_simulate()`.
+* Which summary statistics matter: `Rscript importance.R DAISIE_A_NN_<layout>_production.rds $RUN/val_val.rds $RUN/importance 20000 2` (in this folder; needs only R). The script regenerates the check archipelagos from their seeds, gives the gradient sensitivity of the trained network per statistic and per group, and retrains a smaller network with all statistics, without each group and with each group alone, to measure how much information each group carries. It writes tables (`_importance_groups.csv`, `_importance_statistics.csv`) and heat maps (`_importance.pdf`). With 2 cores it takes about 40 minutes for the simulations (once) and 45 minutes for the rest.
 
 ## 7. Limitations of this version
 
@@ -109,3 +110,4 @@ bash status_nn.sh production
 | `nn_merge.sh`, `merge_stream.R` | step 2: merge into `X.bin`, `Z.bin` |
 | `nn_train.sh`, `train_mdn.py` | step 3: training of one member |
 | `nn_validate.sh`, `check_r_vs_torch.R`, `validate.R` | step 4: R against PyTorch, model file, validation |
+| `importance.R` | after the run: which summary statistics the trained network uses and how much information each group carries |
