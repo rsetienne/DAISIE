@@ -1,3 +1,73 @@
+# DAISIE 5.4.0
+
+* The first trained model of `DAISIE_A_NN()` is published:
+`DAISIE_A_NN_n3_line_k2_v1.rds` (5.3 MB) for the example layout `n3_line_k2`
+(three islands on a line, all reached from the mainland, `k = 2`, 1,000 to
+10,000 mainland species), trained on 20 million simulated archipelagos with
+incomplete sampling. `DAISIE_A_nn_download_model("n3_line_k2")` downloads it.
+On 100,000 held-out archipelagos the 90% credible intervals contain the true
+rate in 90.1% to 90.5% of the cases, and the mean absolute errors of the
+posterior medians (log10) are 0.17 (`lac`), 0.16 (`mu`), 0.35 (`K`), 0.10
+(`gam`), 0.24 (`alpha`) and 0.20 (`disp`). Printing a model gave the size of
+the reference sample for the range warnings (at most 500,000) as the number of
+training archipelagos.
+* New vignette "DAISIE_A: simulating archipelagos and estimating their rates"
+(`vignette("DAISIE_A", package = "DAISIE")`): describing an archipelago,
+simulating it with `DAISIE_A_sim()`, plotting the species through time, the
+composition of the islands and a clade with the ranges of its species, making
+a datalist from a simulation or from phylogenies, estimating the rates with
+`DAISIE_A_NN()` (also with diversity dependence and incomplete data), and
+comparing with maximum likelihood (`DAISIE_A_ML()`). The vignette is
+precomputed from `vignettes/DAISIE_A.Rmd.orig`, because it needs the trained
+model and a maximum likelihood fit that takes more than an hour.
+* `plot.DAISIE_A_nn()`: the marginal plots show the posterior density with the
+credible interval shaded, the median and the prior, in a window around the
+posterior (the posterior was often a single bar of the histogram over the
+prior range), with a legend below the panels. The axes of the marginal and
+pairs plots are logarithmic but labelled with the values of the parameters
+(e.g. 0.1, 1, 10) instead of their log10, and the parameters are labelled
+with their symbols (lambda^c, mu, K, gamma, alpha and delta for `lac`, `mu`,
+`K`, `gam`, `alpha` and `disp`). New arguments `per_time` (rates per unit of
+your own time), `marks` (reference values, such as true values or other
+estimates, drawn as vertical lines) and `labels` (other axis labels).
+
+* Bug fix in the bounds on the island area used by the time-dependent
+simulation (`DAISIE_sim_time_dep()`, R and C++): with a sinusoidal sea level
+the area has several local maxima and minima, but `get_global_max_area()` and
+`get_global_min_area()` used a local optimizer. The maximum could be too low
+(e.g. 563.7 instead of 653.4 for a triangular ontogeny with sea-level
+change), so that the simulation stopped with "Rate exceeds its upper bound".
+The extremes are now found on a grid with at least 100 points per sea-level
+cycle that includes the peak of the triangular ontogeny, refined around each
+local extreme; the area bounds of the time windows are refined in the same
+way.
+* Bug fix in `DAISIE_DE_loglik_CS()`: conditioning on at least `cond`
+colonists was only applied for `cond = 1`. It now uses the same conditioning
+as `DAISIE_loglik_CS()` for all values of `cond`, also for two types of
+species (at least one colonist of each type). With `cond = 0` and zero
+immigration the loglikelihood was `NaN`.
+* `DAISIE_loglik_CS()`, `DAISIE_DE_loglik_CS()` and `DAISIE_SR_loglik_CS()`:
+without immigration, the probability that a mainland lineage is not on the
+island is 1 (`DAISIE_loglik_CS()` gave -Inf for an empty island). The
+loglikelihood is -Inf when the data have fewer colonists than required by
+`cond`, or when the conditioning event is impossible (no immigration),
+instead of a finite or infinite value.
+* `DAISIE_DE_loglik_CS()`: a clade with a recorded branching event and
+cladogenesis rate 0 has loglikelihood -Inf; with missing species all
+n-sampling methods failed with an error.
+* `TRAISIE_loglik_CS()` accepts an island without colonists (loglikelihood
+-Inf with `cond = 1`), as simulated by `TRAISIE_sim_CS()` with `cond = 0`.
+* The simulations (`DAISIE_sim_cr()`, `DAISIE_sim_time_dep()`,
+`DAISIE_sim_cr_shift()`, `DAISIE_sim_relaxed_rate()`,
+`DAISIE_sim_trait_dep()`, `DAISIE_sim_trait_dep_2K()`, `TRAISIE_sim_CS()`)
+stop with an error when conditioning on `cond` colonists can never be met
+(fewer mainland species than `cond`, or no immigration and no species present
+at the start), instead of repeating the simulation forever.
+* The worker processes for parallel computation load DAISIE from the same
+library as the calling session, also when it was loaded with
+`library(DAISIE, lib.loc = ...)` from a library that is not in `.libPaths()`,
+and check that they did.
+
 # DAISIE 5.3.0
 
 * New archipelago model DAISIE_A (functions with prefix `DAISIE_A_`; model
@@ -67,73 +137,6 @@ which grows quickly with the number of islands and `k`; `DAISIE_A_loglik()`
 warns above `warn_equations` (2,000) and refuses above `max_equations`
 (20,000). A generic C++ integrator of the equations (odeint) is internal.
 
-* The first trained model of `DAISIE_A_NN()` is published:
-`DAISIE_A_NN_n3_line_k2_v1.rds` (5.3 MB) for the example layout `n3_line_k2`
-(three islands on a line, all reached from the mainland, `k = 2`, 1,000 to
-10,000 mainland species), trained on 20 million simulated archipelagos with
-incomplete sampling. `DAISIE_A_nn_download_model("n3_line_k2")` downloads it.
-On 100,000 held-out archipelagos the 90% credible intervals contain the true
-rate in 90.1% to 90.5% of the cases, and the mean absolute errors of the
-posterior medians (log10) are 0.17 (`lac`), 0.16 (`mu`), 0.35 (`K`), 0.10
-(`gam`), 0.24 (`alpha`) and 0.20 (`disp`). Printing a model gave the size of
-the reference sample for the range warnings (at most 500,000) as the number of
-training archipelagos.
-* New vignette "DAISIE_A: simulating archipelagos and estimating their rates"
-(`vignette("DAISIE_A", package = "DAISIE")`): describing an archipelago,
-simulating it with `DAISIE_A_sim()`, plotting the species through time, the
-composition of the islands and a clade with the ranges of its species, making
-a datalist from a simulation or from phylogenies, estimating the rates with
-`DAISIE_A_NN()` (also with diversity dependence and incomplete data), and
-comparing with maximum likelihood (`DAISIE_A_ML()`). The vignette is
-precomputed from `vignettes/DAISIE_A.Rmd.orig`, because it needs the trained
-model and a maximum likelihood fit that takes more than an hour.
-* `plot.DAISIE_A_nn()`: the marginal plots show the posterior density with the
-credible interval shaded, the median and the prior, in a window around the
-posterior (the posterior was often a single bar of the histogram over the
-prior range), with a legend below the panels. The axes of the marginal and
-pairs plots are logarithmic but labelled with the values of the parameters
-(e.g. 0.1, 1, 10) instead of their log10, and the parameters are labelled
-with their symbols (lambda^c, mu, K, gamma, alpha and delta for `lac`, `mu`,
-`K`, `gam`, `alpha` and `disp`). New arguments `per_time` (rates per unit of
-your own time), `marks` (reference values, such as true values or other
-estimates, drawn as vertical lines) and `labels` (other axis labels).
-
-* Bug fix in the bounds on the island area used by the time-dependent
-simulation (`DAISIE_sim_time_dep()`, R and C++): with a sinusoidal sea level
-the area has several local maxima and minima, but `get_global_max_area()` and
-`get_global_min_area()` used a local optimizer. The maximum could be too low
-(e.g. 563.7 instead of 653.4 for a triangular ontogeny with sea-level
-change), so that the simulation stopped with "Rate exceeds its upper bound".
-The extremes are now found on a grid with at least 100 points per sea-level
-cycle that includes the peak of the triangular ontogeny, refined around each
-local extreme; the area bounds of the time windows are refined in the same
-way.
-* Bug fix in `DAISIE_DE_loglik_CS()`: conditioning on at least `cond`
-colonists was only applied for `cond = 1`. It now uses the same conditioning
-as `DAISIE_loglik_CS()` for all values of `cond`, also for two types of
-species (at least one colonist of each type). With `cond = 0` and zero
-immigration the loglikelihood was `NaN`.
-* `DAISIE_loglik_CS()`, `DAISIE_DE_loglik_CS()` and `DAISIE_SR_loglik_CS()`:
-without immigration, the probability that a mainland lineage is not on the
-island is 1 (`DAISIE_loglik_CS()` gave -Inf for an empty island). The
-loglikelihood is -Inf when the data have fewer colonists than required by
-`cond`, or when the conditioning event is impossible (no immigration),
-instead of a finite or infinite value.
-* `DAISIE_DE_loglik_CS()`: a clade with a recorded branching event and
-cladogenesis rate 0 has loglikelihood -Inf; with missing species all
-n-sampling methods failed with an error.
-* `TRAISIE_loglik_CS()` accepts an island without colonists (loglikelihood
--Inf with `cond = 1`), as simulated by `TRAISIE_sim_CS()` with `cond = 0`.
-* The simulations (`DAISIE_sim_cr()`, `DAISIE_sim_time_dep()`,
-`DAISIE_sim_cr_shift()`, `DAISIE_sim_relaxed_rate()`,
-`DAISIE_sim_trait_dep()`, `DAISIE_sim_trait_dep_2K()`, `TRAISIE_sim_CS()`)
-stop with an error when conditioning on `cond` colonists can never be met
-(fewer mainland species than `cond`, or no immigration and no species present
-at the start), instead of repeating the simulation forever.
-* The worker processes for parallel computation load DAISIE from the same
-library as the calling session, also when it was loaded with
-`library(DAISIE, lib.loc = ...)` from a library that is not in `.libPaths()`,
-and check that they did.
 * Faster likelihood computations for large data sets. The likelihoods of the
 colonist lineages (clades) are computed in parallel on worker processes that
 are started once and kept alive during the whole maximum likelihood
