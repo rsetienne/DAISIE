@@ -354,7 +354,10 @@ DAISIE_SR_loglik_CS_M1 <- DAISIE_SR_loglik <- function(
 #' cond = 1 : conditioning on island age and non-extinction of the
 #' island biota \cr
 #' cond > 1 : conditioning on island age and having at least cond colonizations on the island \cr \cr
-#' \code{pars2[4]} sets whether parameters and likelihood should be printed (1) or not (0)
+#' \code{pars2[4]} sets the level of output, as \code{verbose} in
+#' \code{\link{DAISIE_ML}()}: with 3 or higher the loglikelihood of each
+#' clade and of the island and notes on numerical problems are printed;
+#' otherwise nothing is printed.
 #' @param datalist Data object containing information on colonization and
 #' branching times. This object can be generated using the DAISIE_dataprep
 #' function, which converts a user-specified data table into a data object, but
@@ -468,7 +471,19 @@ DAISIE_SR_loglik_CS <- DAISIE_SR_loglik_all <- function(
   }
   loglik <- not_present * logp0
   numimm <- not_present + length(datalist) - 1
-  logcond <- logcondprob(numcolmin = cond,numimm = numimm,logp0 = logp0)
+  logcond <- logcondprob(numcolmin = cond,numimm = numimm,logp0 = logp0,
+                         verbose = verbose)
+  # the loglikelihood of each clade (verbose >= 3), printed here, in the main
+  # process, also when the clades are computed in parallel
+  if (isTRUE(verbose >= 3)) {
+    for (i in seq_along(clade_unit)) {
+      print_parameters_and_loglik(
+        pars = c(datalist[[i + 1]]$stac, pars1),
+        loglik = unit_logliks[1 + clade_unit[i]],
+        verbose = verbose,
+        type = 'clade_loglik')
+    }
+  }
   if (DAISIE_impossible_under_cond(cond = cond,
                                    n_type1 = length(datalist) - 1,
                                    logcond = logcond)) {

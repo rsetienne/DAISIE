@@ -97,9 +97,7 @@ DAISIE_IW_check_probs <- function(probs, loglik, verbose) {
     loglik <- loglik + log(res$sum)
   } else {
     loglik <- -Inf
-    if (verbose) {
-      message("Numerical issues encountered.")
-    }
+    DAISIE_verbose_message(verbose, 3, "Numerical issues encountered.")
   }
   return(list(loglik, res$probs))
 }
@@ -149,9 +147,7 @@ DAISIE_loglik_IW_direct <- function(pars1,
   loglik <- 0
   expandvec <- NULL
   for (k in 0:(nbrts - 2)) {
-    if (isTRUE(identical(pars2[4], 3))) {
-      message(paste('k = ', k, ', sysdim = ', 2 ^ s, sep = ''))
-    }
+    DAISIE_verbose_message(verbose, 3, 'k = ', k, ', sysdim = ', 2 ^ s)
     tri <- DAISIE_IW_tri(Kprime, k, compact)
     P <- DAISIE_IW_layout(lxm, lxe, tri)$P
     iw_parms <- DAISIE_IW_direct_pars(pars1, Kprime, k, lxm, lxe, s, tri, dd_recolonization)
@@ -207,7 +203,7 @@ DAISIE_loglik_IW_direct <- function(pars1,
     probs <- .Call("daisie_odeint_iw_direct", probs, c(min(brts), 0), iw_parms, methode, abstolint, reltolint)
     logcond <- log1p(-probs[1])
     if (logcond == -Inf) {
-      message('Parameters lead to probability of extinction of 1. Loglik is set to -Inf')
+      DAISIE_verbose_message(verbose, 3, 'Parameters lead to probability of extinction of 1. Loglik is set to -Inf')
       loglik <- -Inf
     } else {
       loglik <- loglik - logcond
@@ -216,6 +212,8 @@ DAISIE_loglik_IW_direct <- function(pars1,
   print_parameters_and_loglik(pars = pars1,
                               loglik = loglik,
                               verbose = pars2[4],
+                              parnames = c("lambda^c", "mu", "K'", "gamma",
+                                           "lambda^a", "M"),
                               type = 'island_loglik')
   return(as.numeric(loglik))
 }

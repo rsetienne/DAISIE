@@ -30,20 +30,20 @@ DAISIE_solver_failure_pattern <- paste(
 #' Evaluate a loglikelihood inside a maximum likelihood optimization
 #'
 #' @param expr The call that computes the loglikelihood.
-#' @return The loglikelihood; -Inf with a message if the ODE solver failed
-#'   (see \code{DAISIE_solver_failure_pattern}). Any other error is passed on.
+#' @param verbose Level of output of the ML function (see
+#'   DAISIE_ml_output.R): a failure is reported at level 2 and higher, and
+#'   counted for the summary at the end of the optimization (level 0).
+#' @return The loglikelihood; -Inf if the ODE solver failed (see
+#'   \code{DAISIE_solver_failure_pattern}). Any other error is passed on.
 #' @noRd
-DAISIE_loglik_for_optimizer <- function(expr) {
+DAISIE_loglik_for_optimizer <- function(expr, verbose = 0) {
   tryCatch(
     expr,
     error = function(e) {
       msg <- conditionMessage(e)
       if (grepl(DAISIE_solver_failure_pattern, msg)) {
-        message(
-          "The ODE solver failed for this parameter set (",
-          sub("\n.*", "", msg),
-          "); its loglikelihood is set to -Inf."
-        )
+        DAISIE_ml_problem("solver", verbose = verbose,
+                          detail = sub("\n.*", "", msg))
         return(-Inf)
       }
       stop(e)

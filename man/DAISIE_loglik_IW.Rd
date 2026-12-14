@@ -40,10 +40,11 @@ Only ddmodel = 11 is currently implemented \cr \cr
 \code{pars2[3]} corresponds to cond = setting of conditioning\cr \cr
 cond = 0 : conditioning on island age \cr
 cond = 1 : conditioning on island age and non-extinction of the island biota \cr \cr
-\code{pars2[4]} Specifies whether intermediate output should be provided,
-because computation may take long. Default is 0, no output. A value of 1
-means the parameters and loglikelihood are printed. A value of 2 means also
-intermediate progress during loglikelihood computation is shown.}
+\code{pars2[4]} sets the level of output, as \code{verbose} in
+\code{\link{DAISIE_ML_IW}()}: with 3 or higher the parameters and the
+loglikelihood, the progress of the computation (the number of the
+branching time and the size of the system of equations) and notes on
+numerical problems are printed; otherwise nothing is printed. Default is 0.}
 
 \item{datalist}{Data object containing information on colonization and
 branching times. This object can be generated using the DAISIE_dataprep
@@ -90,7 +91,9 @@ assumed.}
 
 \item{reltolint}{Relative tolerance of the integration}
 
-\item{verbose}{Logical controling if progress is printed to console.}
+\item{verbose}{Logical; \code{TRUE} prints the details of the computation
+(the same as \code{pars2[4] = 3}). With the default \code{FALSE} the
+output is set by \code{pars2[4]}.}
 
 \item{rhs}{How the right-hand side of the differential equations and the
 step at the nodes (colonizations and speciations) are evaluated.

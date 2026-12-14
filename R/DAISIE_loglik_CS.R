@@ -1,12 +1,22 @@
 #' CS iteration control
 #'
-#' Sets or retrieves the max. number of iterations used by the odeint solver.
+#' Sets or retrieves the maximum number of steps (evaluations of the
+#' right-hand side of the differential equations) of the C++ ODE solvers of
+#' the clade-specific likelihood (\code{methode = "odeint::..."}) for one
+#' integration. An integration that needs more steps stops with the error
+#' "too many steps"; in the maximum likelihood functions the loglikelihood of
+#' that parameter set is then \code{-Inf}. The limit also applies to the
+#' worker processes of parallel computation. The maximum likelihood functions
+#' have an argument \code{max_steps} that sets the limit during the
+#' optimization.
 #'
-#' @param max_steps \code{max_steps}: sets max. iterations to \code{max_steps}. \cr
-#' @return current max. iterations
+#' @param max_steps The new maximum number of steps; a value of 0 or less
+#'   restores the default (1e6). With \code{NULL} (default) the limit is not
+#'   changed.
+#' @return The current maximum number of steps.
 #'
 #' @export DAISIE_CS_max_steps
-DAISIE_CS_max_steps <- function(max_steps) {
+DAISIE_CS_max_steps <- function(max_steps = NULL) {
   return(.Call("daisie_odeint_cs_max_steps", max_steps))
 }
 
@@ -478,14 +488,13 @@ checkprobs <- function(lv, loglik, probs, verbose) {
   probs <- probs * (probs > 0)
   if (is.na(sum(probs[1:lv])) || is.nan(sum(probs))) {
     loglik <- -Inf
+    DAISIE_verbose_message(verbose, 3, "Numerical issues encountered.")
   } else if (sum(probs[1:lv]) <= 0) {
     loglik <- -Inf
+    DAISIE_verbose_message(verbose, 3, "Numerical issues encountered.")
   } else {
     loglik <- loglik + log(sum(probs[1:lv]))
     probs[1:lv] <- probs[1:lv] / sum(probs[1:lv])
-  }
-  if (verbose) {
-    message("Numerical issues encountered.")
   }
   return(list(loglik, probs))
 }
@@ -494,14 +503,10 @@ checkprobs2 <- function(lv, loglik, probs, verbose) {
   probs <- probs * (probs > 0)
   if (is.na(sum(probs)) || is.nan(sum(probs))) {
     loglik <- -Inf
-    if (verbose) {
-      message("Numerical issues encountered.")
-    }
+    DAISIE_verbose_message(verbose, 3, "Numerical issues encountered.")
   } else if (sum(probs) <= 0) {
     loglik <- -Inf
-    if (verbose) {
-      message("Numerical issues encountered.")
-    }
+    DAISIE_verbose_message(verbose, 3, "Numerical issues encountered.")
   } else {
     sp <- sum(sort(probs))
     loglik <- loglik + log(sp)
@@ -613,9 +618,7 @@ DAISIE_loglik_CS_M1 <- DAISIE_loglik <- function(pars1,
   #  . stac == 9 : like 5, but with min colonization time
   # warn if laa becomes Inf
   if (any(is.infinite(pars1[c(1,2,4,5)])) ) {
-    if (verbose) {
-      message('One of the parameters is infinite.')
-    }
+    DAISIE_verbose_message(verbose, 3, 'One of the parameters is infinite.')
   }
   if(is.na(pars2[4]))
   {
@@ -694,7 +697,7 @@ DAISIE_loglik_CS_M1 <- DAISIE_loglik <- function(pars1,
   lac <- pars1[1]
   mu <- pars1[2]
   if(lac > 10^3 & missnumspec == 0 & length(pars1) == 5) {
-    if(verbose) message('High lambda detected; approximation used.')
+    DAISIE_verbose_message(verbose, 3, 'High lambda detected; approximation used.')
     loglik <- DAISIE_loglik_high_lambda(pars1, -brts, stac)
   } else {
     # Only with ddmodel 11 do cladogenesis and colonization both stop at K, so
@@ -954,22 +957,16 @@ DAISIE_loglik_CS_M1 <- DAISIE_loglik <- function(pars1,
       }
     }
   }
-  if (length(pars1) == 11) {
-    print_parameters_and_loglik(pars = c(stac, pars1[1:10]), # should this be 6:10, or 6:11?
-                                loglik = loglik,
-                                verbose = pars2[4],
-                                type = 'clade_loglik')
-  } else {
-    print_parameters_and_loglik(pars = c(stac, pars1[1:5]),
-                                loglik = loglik,
-                                verbose = pars2[4],
-                                type = 'clade_loglik')
-  }
+  # The loglikelihood of each clade is printed (verbose >= 3) by
+  # DAISIE_loglik_CS_assemble(), in the main process, also when the clades
+  # are computed in parallel
   if (is.na(loglik)) {
-    wrn1 <- paste("NA in loglik encountered for a clade with stac = ",stac, sep = '')
-    wrn2 <- paste(" and branching times are:\n", paste(brts, collapse = ", "))
-    wrn3 <- paste("\nChanging loglik to -Inf.\n")
-    cat(paste(wrn1, wrn2, wrn3, sep = ""))
+    DAISIE_verbose_message(
+      pars2[4], 3,
+      "NA in loglik encountered for a clade with stac = ", stac,
+      " and branching times ", paste(brts, collapse = ", "),
+      ". Changing loglik to -Inf."
+    )
     loglik <- -Inf
   }
   loglik <- as.numeric(loglik)
@@ -1114,8 +1111,10 @@ check_branching_times_vs_island_age <- function(datalist) {
 #' cond = 0 : conditioning on island age \cr
 #' cond = 1 : conditioning on island age and non-extinction of the island biota \cr \cr
 #' cond > 1 : conditioning on island age and having at least cond colonizations on the island \cr \cr
-#' \code{pars2[4]} sets the level of verbosity. When equal to 0, no output is generated. At higher values
-#' (1 or 2) more output will be generated. \cr \cr
+#' \code{pars2[4]} sets the level of output, as \code{verbose} in
+#' \code{\link{DAISIE_ML}()}: with 3 or higher the loglikelihood of each
+#' clade and of the island and notes on numerical problems are printed;
+#' otherwise nothing is printed. \cr \cr
 #' \code{pars2[5]} and \code{pars2[6]} are only used for the time-dependent
 #' model and may be omitted (or \code{NA}) otherwise. \code{pars2[5]} is the
 #' island ontogeny: 0 for constant area, 1 for beta-function ontogeny and 2 for triangular ontogeny (see
@@ -1231,10 +1230,18 @@ DAISIE_loglik_CS_islands <- function(
   # other islands) uncomputed
   stops <- vapply(units, function(unit) isTRUE(unit$stop_if_minus_inf),
                   logical(1))
+  last <- cumsum(n_units)
   if (any(unit_logliks[stops] == -Inf, na.rm = TRUE)) {
+    for (i in seq_along(plans)) {
+      if (is.null(plans[[i]]$result) && !is.null(plans[[i]]$n_p0) &&
+          !identical(plans[[i]]$model, "DAISIE_DE")) {
+        idx <- seq_len(n_units[i]) + last[i] - n_units[i]
+        DAISIE_print_clade_logliks(
+          plans[[i]], unit_logliks[idx][-seq_len(plans[[i]]$n_p0)])
+      }
+    }
     return(-Inf)
   }
-  last <- cumsum(n_units)
   loglik <- 0
   for (i in seq_along(plans)) {
     idx <- seq_len(n_units[i]) + last[i] - n_units[i]
@@ -1490,17 +1497,18 @@ DAISIE_loglik_CS_assemble <- function(plan, unit_logliks) {
       }
       if(logp0 >= 0)
       {
-        message('Positive values of loglik encountered without possibility for approximation. Setting loglik to -Inf.')
+        DAISIE_verbose_message(
+          plan$pars2[4], 3,
+          'Positive values of loglik encountered without possibility for ',
+          'approximation. Setting loglik to -Inf.')
         loglik <- -Inf
-        print_parameters_and_loglik(pars = pars1,
-                                    loglik = loglik,
-                                    verbose = plan$pars2[4],
-                                    type = 'island_loglik')
+        DAISIE_print_island_loglik(plan, loglik)
         return(loglik)
       }
     }
     loglik <- plan$not_present * logp0
-    logcond <- logcondprob(numcolmin = cond, numimm = plan$numimm, logp0 = logp0)
+    logcond <- logcondprob(numcolmin = cond, numimm = plan$numimm, logp0 = logp0,
+                           verbose = plan$pars2[4])
     impossible <- DAISIE_impossible_under_cond(
       cond = cond,
       n_type1 = plan$numimm - plan$not_present,
@@ -1526,7 +1534,8 @@ DAISIE_loglik_CS_assemble <- function(plan, unit_logliks) {
     logcond <- logcondprob(numcolmin = cond,
                            numimm = c(plan$not_present_type1 + plan$numimm_type1,
                                       plan$not_present_type2 + plan$numimm_type2),
-                           logp0 = c(logp0_type1,logp0_type2) )
+                           logp0 = c(logp0_type1,logp0_type2),
+                           verbose = plan$pars2[4])
     impossible <- DAISIE_impossible_under_cond(
       cond = cond,
       n_type1 = plan$numimm_type1,
@@ -1539,19 +1548,68 @@ DAISIE_loglik_CS_assemble <- function(plan, unit_logliks) {
   loglik <- loglik - logcond
 
   clade_logliks <- unit_logliks[-seq_len(plan$n_p0)]
+  DAISIE_print_clade_logliks(plan, clade_logliks)
   if (any(clade_logliks == -Inf, na.rm = TRUE)) {
-    return(-Inf)
+    loglik <- -Inf
+  } else {
+    for (i in seq_along(plan$clade_unit)) {
+      loglik <- loglik + clade_logliks[plan$clade_unit[i]]
+    }
   }
+  DAISIE_print_island_loglik(plan, loglik)
+  return(loglik)
+}
+
+# The loglikelihood of each clade of an island (verbose >= 3), from the
+# values of the units of its plan (see DAISIE_loglik_CS_plan()); clades that
+# were not computed (the serial computation stops at the first clade with
+# loglikelihood -Inf) are not printed
+DAISIE_print_clade_logliks <- function(plan, clade_logliks) {
+  if (!isTRUE(plan$pars2[4] >= 3)) {
+    return(invisible(NULL))
+  }
+  clade_units <- plan$units[-seq_len(plan$n_p0)]
   for (i in seq_along(plan$clade_unit)) {
-    loglik <- loglik + clade_logliks[plan$clade_unit[i]]
+    j <- plan$clade_unit[i]
+    if (is.na(clade_logliks[j])) next
+    args <- clade_units[[j]]$args
+    pars <- args$pars1
+    if (length(pars) > 11) {
+      # time-dependent model: the 7 model parameters
+      pars <- pars[1:7]
+    }
+    print_parameters_and_loglik(pars = c(args$stac, pars),
+                                loglik = clade_logliks[j],
+                                verbose = plan$pars2[4],
+                                type = 'clade_loglik')
   }
-  if(length(pars1) == 5) pars1[6] <- 0
+  invisible(NULL)
+}
+
+# The loglikelihood of an island with its parameters (verbose >= 3)
+DAISIE_print_island_loglik <- function(plan, loglik) {
+  if (!isTRUE(plan$pars2[4] >= 3)) {
+    return(invisible(NULL))
+  }
+  pars1 <- plan$pars1
+  if (length(pars1) %in% c(5, 6)) {
+    parnames <- c("lambda^c", "mu", "K", "gamma", "lambda^a",
+                  "prob_init_pres")[seq_along(pars1)]
+  } else if (length(pars1) == 11) {
+    parnames <- c("lambda^c", "mu", "K", "gamma", "lambda^a", "lambda^c2",
+                  "mu2", "K2", "gamma2", "lambda^a2", "prop_type2")
+  } else {
+    # time-dependent model: the 7 model parameters (the area parameters
+    # follow in pars1)
+    pars1 <- pars1[1:7]
+    parnames <- c("lambda^c", "mu", "K", "gamma", "lambda^a", "d", "x")
+  }
   print_parameters_and_loglik(pars = pars1,
                               loglik = loglik,
                               verbose = plan$pars2[4],
-                              parnames = c("lambda^c", "mu", "K", "gamma", "lambda^a", "prob_init_pres"),
+                              parnames = parnames,
                               type = 'island_loglik')
-  return(loglik)
+  invisible(NULL)
 }
 
 print_parameters_and_loglik <- function(pars,
@@ -1561,7 +1619,8 @@ print_parameters_and_loglik <- function(pars,
                                         type = 'island_loglik',
                                         distance_dep = NULL)
 {
-  if (isTRUE(verbose >= 2)) {
+  min_level <- if (type %in% c('clade_loglik', 'island_loglik')) 3 else 0
+  if (isTRUE(verbose >= min_level)) {
     if(type == 'clade_loglik') {
       s1a <- sprintf("Status of colonist: %d", pars[1])
       s1b <- sprintf("Parameters:")
@@ -1583,31 +1642,28 @@ print_parameters_and_loglik <- function(pars,
         }
         if(lpars != length(parnames))
         {
-          warning('The vectors of parameters and parameter names have different lengths.')
-          parnames <- NULL
-        } else {
-          parnames <- paste(parnames, collapse = ', ')
+          # the parameters are printed without names (this does not happen
+          # in DAISIE itself)
+          parnames <- paste0("par", seq_len(lpars))
         }
         if(type == 'island_ML') {
-          s1 <- sprintf("Maximum likelihood parameters: ")
-          s2 <- paste(sprintf("%f", pars), collapse = ', ')
-          s3 <- sprintf("Maximum Loglikelihood: %f", loglik)
-          message(paste(s1, parnames, s2, s3, sep = '\n'))
+          DAISIE_ml_print_estimates(parnames = parnames, pars = pars,
+                                    loglik = loglik, verbose = verbose)
         } else {
           if(type == 'multiple_island_ML') {
-            s1 <- sprintf("Maximum likelihood parameters: ")
-            s2 <- parnames
-            for(i in 1:nrow(pars)) {
-              s2 <- paste(s2,paste(sprintf("%f", pars[i,]), collapse = ', '), sep = '\n')
-            }
-            s3 <- sprintf("Maximum Loglikelihood: %f", loglik)
-            message(paste(s1, s2, s3, sep = '\n'))
+            pars <- as.matrix(pars)
+            s2 <- vapply(seq_len(nrow(pars)), function(i) {
+              paste0("Island ", i, ": ",
+                     DAISIE_format_pars(parnames, pars[i, ]))
+            }, character(1))
+            message(paste(c("Maximum likelihood parameter estimates:", s2,
+                            paste0("Maximum loglikelihood: ",
+                                   format(loglik, digits = 10))),
+                          collapse = '\n'))
           } else {
             if(type == 'island_loglik') {
-              s1 <- sprintf("Parameters: ")
-              s2 <- paste(sprintf("%f", pars), collapse = ', ')
-              s3 <- sprintf("Loglikelihood: %f", loglik)
-              message(paste(s1, parnames, s2, s3, sep = '\n'))
+              message("Island: ", DAISIE_format_pars(parnames, pars),
+                      ", Loglikelihood: ", format(loglik, digits = 10))
             } else {
               stop('Type of printing output unknown')
             }
@@ -1923,7 +1979,7 @@ DAISIE_impossible_under_cond <- function(cond, n_type1, n_type2 = NULL, logcond)
   return(n_type1 == 0 || n_type2 == 0 || n_type1 + n_type2 < max(cond, 2))
 }
 
-logcondprob <- function(numcolmin, numimm, logp0, fac = 2) {
+logcondprob <- function(numcolmin, numimm, logp0, fac = 2, verbose = 0) {
   if(numcolmin > sum(numimm)) {
     stop('The minimum number of colonizations cannot be smaller than the number of immigrants.')
   }
@@ -1936,9 +1992,11 @@ logcondprob <- function(numcolmin, numimm, logp0, fac = 2) {
       return(-Inf)
     }
     if(numcolmin == 1 && length(logp0) == 2) {
-      message('With two types, conditioning on at least one colonization
-              implies at least two colonizations. Therefore, the minimum
-              number of colonizations is changed to 2.\n')
+      DAISIE_verbose_message(
+        verbose, 3,
+        'With two types, conditioning on at least one colonization ',
+        'implies at least two colonizations. Therefore, the minimum ',
+        'number of colonizations is changed to 2.')
       numcolmin <- 2
     }
     lognotp0 <- rep(NA,length(logp0))
@@ -1967,14 +2025,14 @@ logcondprob <- function(numcolmin, numimm, logp0, fac = 2) {
       }
       if(condprob >= 1) {
         logcond <- log(sum(pc[2:numcolmin,1] * pc[numcolmin:2,2]))
-        message('A simple approximation of logcond must be made. Results may be unreliable.')
+        DAISIE_verbose_message(verbose, 3, 'A simple approximation of logcond must be made. Results may be unreliable.')
       } else {
         logcond <- log1p(-condprob)
       }
     } else {
       if(sum(pc) >= 1) {
         logcond <- log(sum(pc[(numcolmin + 1):(maxi + 1)]))
-        message('An approximation of logcond must be made. Results may be unreliable.')
+        DAISIE_verbose_message(verbose, 3, 'An approximation of logcond must be made. Results may be unreliable.')
       } else {
         logcond <- log1p(-sum(pc[-((numcolmin + 1):(maxi + 1))]))
       }

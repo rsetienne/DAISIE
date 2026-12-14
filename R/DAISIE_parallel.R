@@ -237,8 +237,13 @@ DAISIE_eval_unit <- function(unit) {
   return(do.call(fun, unit$args))
 }
 
-# Function that the workers run on a chunk of units
-DAISIE_parallel_worker <- function(units) {
+# Function that the workers run on a chunk of units; max_steps is the limit
+# on the number of steps of the C++ solvers in the main process (see
+# DAISIE_CS_max_steps()), which the workers use as well
+DAISIE_parallel_worker <- function(units, max_steps = NULL) {
+  if (!is.null(max_steps)) {
+    DAISIE_CS_max_steps(max_steps)
+  }
   n <- length(units)
   loglik <- numeric(n)
   time <- numeric(n)
@@ -356,7 +361,8 @@ DAISIE_eval_units <- function(units, progress = FALSE) {
   res <- tryCatch(
     parallel::clusterApplyLB(ctx$cl,
                              lapply(chunks, function(idx) units[idx]),
-                             DAISIE_parallel_worker),
+                             DAISIE_parallel_worker,
+                             max_steps = DAISIE_CS_max_steps()),
     error = function(e) {
       DAISIE_parallel_failed(e)
       NULL

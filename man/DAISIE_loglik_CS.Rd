@@ -67,8 +67,10 @@ ddmodel = 21: exponential dependence in speciation rate and in immigration rate\
 cond = 0 : conditioning on island age \cr
 cond = 1 : conditioning on island age and non-extinction of the island biota \cr \cr
 cond > 1 : conditioning on island age and having at least cond colonizations on the island \cr \cr
-\code{pars2[4]} sets the level of verbosity. When equal to 0, no output is generated. At higher values
-(1 or 2) more output will be generated. \cr \cr
+\code{pars2[4]} sets the level of output, as \code{verbose} in
+\code{\link{DAISIE_ML}()}: with 3 or higher the loglikelihood of each
+clade and of the island and notes on numerical problems are printed;
+otherwise nothing is printed. \cr \cr
 \code{pars2[5]} and \code{pars2[6]} are only used for the time-dependent
 model and may be omitted (or \code{NA}) otherwise. \code{pars2[5]} is the
 island ontogeny: 0 for constant area, 1 for beta-function ontogeny and 2 for triangular ontogeny (see

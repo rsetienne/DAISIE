@@ -23,9 +23,7 @@ DAISIE_loglik_CS_shift <- function(pars1,
   #  . stac == 9 : like 5, but with min colonization time
   # warn if laa becomes Inf
   if (any(is.infinite(pars1)) ) {
-    if (verbose) {
-      message('One of the parameters is infinite.')
-    }
+    DAISIE_verbose_message(verbose, 3, 'One of the parameters is infinite.')
   }
 
   if(is.na(pars2[4]))
@@ -278,19 +276,11 @@ DAISIE_loglik_CS_shift <- function(pars1,
   }
   #}
 
-  if (length(pars1) == 11) { # CHANGE
-    print_parameters_and_loglik(pars = c(stac, pars1[5:10]), # should this be 6:10, or 6:11?
-                                loglik = loglik,
-                                verbose = pars2[4],
-                                type = 'clade_loglik')
-  } else {
-    print_parameters_and_loglik(pars = c(stac, pars1[1:5]),
-                                loglik = loglik,
-                                verbose = pars2[4],
-                                type = 'clade_loglik')
-  }
+  # The loglikelihood of each clade is printed (verbose >= 3) by
+  # DAISIE_SR_loglik_CS(), in the main process
   if (is.na(loglik)) {
-    message("NA in loglik encountered. Changing to -Inf.")
+    DAISIE_verbose_message(pars2[4], 3,
+                           "NA in loglik encountered. Changing to -Inf.")
     loglik <- -Inf
   }
   loglik <- as.numeric(loglik)

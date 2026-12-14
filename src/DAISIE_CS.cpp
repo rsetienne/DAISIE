@@ -886,7 +886,10 @@ END_RCPP
 
 RcppExport SEXP daisie_odeint_cs_max_steps(SEXP rmax_steps) {
   BEGIN_RCPP
-  max_cs_steps = (0 < as<int>(rmax_steps)) ? as<int>(rmax_steps) : default_max_cs_steps;
+  // NULL: only return the current value
+  if (!Rf_isNull(rmax_steps)) {
+    max_cs_steps = (0 < as<int>(rmax_steps)) ? as<int>(rmax_steps) : default_max_cs_steps;
+  }
   return wrap(max_cs_steps);
   END_RCPP
 }

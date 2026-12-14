@@ -69,13 +69,15 @@ library as the calling session, also when it was loaded with
 and check that they did.
 * Maximum likelihood: when the ODE solver fails for a parameter set (too many
 steps, no new step size found, step size underflow, singular matrix), the
-loglikelihood of that parameter set is -Inf, with a message, so that the
-optimizer moves on, in all ML functions (`DAISIE_ML()` with all
+loglikelihood of that parameter set is -Inf, so that the optimizer moves
+on, in all ML functions (`DAISIE_ML()` with all
 `function_to_optimize` and `datatype` options, `DAISIE_ML_IW()`,
 `DAISIE_SR_ML()`, `DAISIE_MW_ML()`, `TRAISIE_ml()` and `DAISIE_A_ML()`).
 Before, only `DAISIE_ML()` with island ontogeny did this; the other functions
 stopped with an error such as "cpp_daisie_cs_runmod: too many steps" and
-returned nothing. Other errors still stop the optimization.
+returned nothing. Other errors still stop the optimization. The number of
+such parameter sets is reported at the end of the optimization (`verbose`
+0 or higher), each parameter set with the error at `verbose` 2 or higher.
 * Bug fix: when a deSolve solver (`methode = "lsodes"`, `"lsoda"`, `"ode45"`
 etc.) stopped before the end of the integration interval, it only gave a
 warning, and the likelihood functions used the state at the time where it
@@ -86,6 +88,65 @@ loglikelihood. Such failures are now detected and treated as solver failures
 a worker process is passed on as an error (or as -Inf when it is a solver
 failure during maximum likelihood) and no longer switches off parallel
 computation for the rest of the R session.
+* The output of the maximum likelihood functions (`DAISIE_ML()`,
+`DAISIE_ML_IW()`, `DAISIE_SR_ML()`, `DAISIE_MW_ML()`, `TRAISIE_ml()` and
+`DAISIE_A_ML()`) is set by `verbose` in the same way for all of them; each
+level includes the output of the lower levels:
+  * `-1`: nothing (only warnings, e.g. when the optimization has not
+  converged).
+  * `0` (default): which parameters are optimized and which are fixed, the
+  loglikelihood at the initial values, the maximum likelihood estimates and
+  the maximum loglikelihood, and the number of parameter sets whose
+  loglikelihood could not be computed and was set to -Inf.
+  * `1`: the iterations of the optimizer (with `optimmethod = "subplex"`,
+  which reports nothing itself, a line each time a higher loglikelihood is
+  found).
+  * `2`: one line per likelihood evaluation with the optimized parameters
+  and the loglikelihood.
+  * `3`: the loglikelihood of each clade and island, notes on numerical
+  problems, and the progress of the computation.
+
+  Changes from before: the default `0` now prints a summary (use `-1` for no
+  output); `DAISIE_ML()` printed nothing at `0`, while `DAISIE_ML_IW()`,
+  `DAISIE_SR_ML()` and `DAISIE_MW_ML()` printed the initial loglikelihood at
+  every level. The iterations of the optimizer were printed at `1`; the
+  estimates were printed at `2` (`DAISIE_SR_ML()`: always), and the
+  loglikelihood of each clade and island (now level 3) at `2`, without a
+  line with the parameters of the model (now level 2). `TRUE` and `FALSE`
+  mean `1` and `-1`; `TRAISIE_ml()` and `DAISIE_A_ML()` had a logical
+  `verbose` with default `FALSE` and now have default `0`. The progress bar
+  of `DAISIE_MW_ML()` with the undocumented `verbose = 0.5` is now part of
+  level 3. The parameter names are those of the model (e.g. `mu_E` and
+  `mu_NE` for `DAISIE_DE`, `gamma[2]` for a parameter of the second island
+  with `datatype = "multiple"`). The documentation of `verbose` is the same
+  for all ML functions.
+* Bug fixes in the output of the maximum likelihood functions: the
+loglikelihoods of the clades were not shown when they were computed in
+parallel (they are now printed by the main process); the line with the
+parameters of an island gave the warning "The vectors of parameters and
+parameter names have different lengths" for the time-dependent model, the
+IW model and two types of species; the rate-shift likelihood printed
+"Numerical issues encountered." for every clade when `verbose` was not 0,
+also without numerical problems; the relaxed-rate model printed "NA in
+loglik encountered" at `verbose = 0` (with `cat()`); `datatype = "multiple"`
+and the time-dependent model did not show which parameters are optimized and
+fixed; parameter values that cause numerical problems gave a message in some
+functions and a warning (not shown during the optimization with subplex) in
+others; the note that conditioning on one colonist with two types of species
+means two colonists was printed for every likelihood evaluation, and is now
+printed once; `DAISIE_SR_ML()` with an initial loglikelihood of -Inf gave a
+message instead of a warning. When `function_to_optimize = "DAISIE_DE"` is
+asked to optimize the extinction rate of non-endemics while
+`equal_extinction = TRUE`, this is now a warning instead of a message.
+* New argument `max_steps` of `DAISIE_ML()`, `DAISIE_SR_ML()` and
+`DAISIE_MW_ML()`: the maximum number of steps of the C++ ODE solvers of the
+clade-specific likelihood (`methode = "odeint::..."`) for one integration
+during the optimization. A lower limit than the default 1e6, e.g. 1e5, avoids
+spending a long time on parameter sets with very large rates (see the
+documentation); such parameter sets get loglikelihood -Inf. The limit set by
+`DAISIE_CS_max_steps()` is restored at the end. `DAISIE_CS_max_steps()`
+without argument returns the current limit (it had no default), and the
+limit now also applies to the worker processes of parallel computation.
 
 # DAISIE 5.3.0
 
