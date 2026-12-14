@@ -93,7 +93,7 @@ calcThruNodes_hidden <- function(
     timeInte <- forTime[which(forTime[, 2] == desNodes[desIndex]), 3]
     ##  To do the calculation in both lineages
 
-    nodeMN <- deSolve::ode(y = y,
+    nodeMN <- DAISIE_ode(y = y,
                            func = rhs_func,
                            times = c(0, timeInte),
                            parms = parameter,

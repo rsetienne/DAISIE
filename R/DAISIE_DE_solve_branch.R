@@ -20,7 +20,7 @@ DAISIE_DE_solve_branch <- function(interval_func,
                                  atol,
                                  rtol)
   } else {
-    solution <- deSolve::ode(
+    solution <- DAISIE_ode(
       y = initial_conditions,
       times = time,
       func = interval_func,

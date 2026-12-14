@@ -15,6 +15,7 @@
 #' If this parameter is not specified, then the information in the data is
 #' used, otherwise the information in the data is overruled.
 #'
+#' @inheritParams DAISIE_ML_output_doc
 #' @inheritParams default_params_doc
 #' @param area_pars Only used when \code{island_ontogeny} is not \code{NA}
 #' (time-dependent model). Numeric vector of length 7 or the list created by
@@ -210,8 +211,14 @@ DAISIE_ML_CS <- DAISIE_ML <- function(
     area_pars = NULL,
     sea_level = 0,
     parallel = "auto",
-    cpus = NULL) {
+    cpus = NULL,
+    max_steps = NULL) {
 
+  verbose <- DAISIE_verbose_level(verbose)
+  old_max_steps <- DAISIE_ml_set_max_steps(max_steps)
+  if (!is.null(old_max_steps)) {
+    on.exit(DAISIE_CS_max_steps(old_max_steps), add = TRUE)
+  }
   # Worker processes for parallel computation are started (at most) once and
   # kept alive during the whole optimization
   if (is.list(CS_version) && isTRUE(CS_version$parallel) &&

@@ -27,11 +27,21 @@ test_that("a parameter set for which the ODE solver needs too many steps gets lo
   expect_message(
     ll <- DAISIE_loglik_all_choosepar_time(
       trparsopt = trpars, trparsfix = numeric(0), idparsopt = 1:7,
-      idparsfix = numeric(0), pars2 = c(40, 11, 0, 0, 1, 0),
+      idparsfix = numeric(0), pars2 = c(40, 11, 0, 2, 1, 0),
       area_pars = ap_vec(ap_low), datalist = dl,
       methode = "odeint::runge_kutta_dopri5"
     ),
     "too many steps"
+  )
+  expect_equal(ll, -Inf)
+  # the message (one per parameter set) is output of verbose = 2 (pars2[4])
+  expect_silent(
+    ll <- DAISIE_loglik_all_choosepar_time(
+      trparsopt = trpars, trparsfix = numeric(0), idparsopt = 1:7,
+      idparsfix = numeric(0), pars2 = c(40, 11, 0, 1, 1, 0),
+      area_pars = ap_vec(ap_low), datalist = dl,
+      methode = "odeint::runge_kutta_dopri5"
+    )
   )
   expect_equal(ll, -Inf)
 })

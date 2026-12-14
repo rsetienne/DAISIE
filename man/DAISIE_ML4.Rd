@@ -187,15 +187,42 @@ contain more elements:
   of colonization, as in DAISIE up to version 5.0.3. See
   \code{\link{create_CS_version}}.}}}
 
-\item{verbose}{A numeric vector of length 1, which in simulations and
-`DAISIEdataprep()` can be `1` or `0`, where `1` gives intermediate output
-should be printed.
-For ML functions a numeric determining if intermediate output should be
-printed. The default: `0` does not print, `1` prints the initial
-likelihood and the settings that were selected (which parameters are
-to be optimized, fixed or shifted), `2` prints the same as `1 and also the
-intermediate output of the parameters and loglikelihood, while `3` the
-same as `2` and prints intermediate progress during likelihood computation.}
+\item{verbose}{Level of output during the optimization, the same for all
+maximum likelihood functions. Each level includes the output of the
+lower levels:
+\describe{
+  \item{\code{-1}}{No output, apart from warnings (e.g. when the
+    optimization has not converged).}
+  \item{\code{0} (default)}{The settings (which parameters are optimized
+    and which are fixed), the loglikelihood at the initial parameter
+    values, the maximum likelihood estimates with the maximum
+    loglikelihood, and the number of parameter sets for which the
+    likelihood could not be computed (because the ODE solver failed, or
+    because of other numerical problems) and was set to \code{-Inf}.}
+  \item{\code{1}}{The iterations of the optimizer. With
+    \code{optimmethod = "simplex"} one line per iteration with the
+    number of the iteration, the parameters, the loglikelihood and the
+    step of the simplex (initial, reflect, expand, contract or shrink).
+    With \code{"subplex"} (and \code{"DEoptim"}), which report nothing
+    during the optimization, one line each time a higher loglikelihood
+    is found. At the end the optimizer prints its result.}
+  \item{\code{2}}{One line per likelihood evaluation with the values of
+    the optimized parameters and the loglikelihood (marked "best so far"
+    when it is higher than all previous ones), and the reason when the
+    loglikelihood is set to \code{-Inf}.}
+  \item{\code{3}}{Details of each likelihood evaluation: the
+    loglikelihood of each clade and each island (also when the clades are
+    computed in parallel), notes on numerical problems, and the progress
+    of the computation (in \code{\link{DAISIE_ML_IW}()} the number of the
+    branching time and the size of the system of equations, in
+    \code{\link{DAISIE_MW_ML}()} a progress bar for the clades of all
+    archipelagos). Some numerical notes are not shown when they occur in
+    a parallel worker process.}
+}
+The output of levels 0, 2 and 3 is given as messages (see
+\code{\link{suppressMessages}()}), the iterations of the optimizer are
+printed to the console. \code{TRUE} and \code{FALSE} are accepted and mean
+\code{1} and \code{-1}.}
 
 \item{tolint}{Vector of two elements containing the absolute and relative
 tolerance of the integration.}

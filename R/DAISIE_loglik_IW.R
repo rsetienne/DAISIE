@@ -230,10 +230,11 @@ DAISIE_loglik_rhs_IW <- function(t,x,cp)
 #' \code{pars2[3]} corresponds to cond = setting of conditioning\cr \cr
 #' cond = 0 : conditioning on island age \cr
 #' cond = 1 : conditioning on island age and non-extinction of the island biota \cr \cr
-#' \code{pars2[4]} Specifies whether intermediate output should be provided,
-#' because computation may take long. Default is 0, no output. A value of 1
-#' means the parameters and loglikelihood are printed. A value of 2 means also
-#' intermediate progress during loglikelihood computation is shown.
+#' \code{pars2[4]} sets the level of output, as \code{verbose} in
+#' \code{\link{DAISIE_ML_IW}()}: with 3 or higher the parameters and the
+#' loglikelihood, the progress of the computation (the number of the
+#' branching time and the size of the system of equations) and notes on
+#' numerical problems are printed; otherwise nothing is printed. Default is 0.
 #' @param datalist Data object containing information on colonization and
 #' branching times. This object can be generated using the DAISIE_dataprep
 #' function, which converts a user-specified data table into a data object, but
@@ -275,7 +276,9 @@ DAISIE_loglik_rhs_IW <- function(t,x,cp)
 #'   assumed.
 #' @param abstolint Absolute tolerance of the integration
 #' @param reltolint Relative tolerance of the integration
-#' @param verbose Logical controling if progress is printed to console.
+#' @param verbose Logical; \code{TRUE} prints the details of the computation
+#'   (the same as \code{pars2[4] = 3}). With the default \code{FALSE} the
+#'   output is set by \code{pars2[4]}.
 #' @param rhs How the right-hand side of the differential equations and the
 #'   step at the nodes (colonizations and speciations) are evaluated.
 #'   \code{"tables"} (the default) builds, for every segment, coefficient
@@ -336,6 +339,10 @@ DAISIE_loglik_IW <- function(
   {
     pars2[4] <- 0
   }
+  if (isTRUE(verbose)) {
+    pars2[4] <- max(pars2[4], 3)
+  }
+  verbose <- pars2[4]
   if (is.null(datalist[[1]]$brts_table)) {
     datalist <- add_brt_table(datalist)
   }
@@ -401,8 +408,10 @@ DAISIE_loglik_IW <- function(
 
   if((ddep == 1 | ddep == 11) & (ceiling(Kprime) < length(brts) - 2))
   {
-    message('The proposed value of K is incompatible with the number of species
-          in the clade. Likelihood for this parameter set will be set to -Inf. \n')
+    DAISIE_verbose_message(
+      verbose, 3,
+      'The proposed value of K is incompatible with the number of species ',
+      'in the clade. Likelihood for this parameter set will be set to -Inf.')
     loglik <- -Inf
     return(loglik)
   }
@@ -419,7 +428,7 @@ DAISIE_loglik_IW <- function(
   est_num_potential_colonizers <- min(1 + ceiling(Kprime), M * (1 - exp((min(brts) * gam))))
 
   if(est_num_potential_colonizers > lxm) {
-    message('With this colonization rate and system size setting, results may not be accurate.')
+    DAISIE_verbose_message(verbose, 3, 'With this colonization rate and system size setting, results may not be accurate.')
   }
 
   if (rhs != "tables") {
@@ -453,10 +462,7 @@ DAISIE_loglik_IW <- function(
   expandvec <- NULL
   for (k in 0:(length(brts) - 2))
   {
-    if (isTRUE(identical(pars2[4], 3)))
-    {
-      message(paste('k = ',k ,', sysdim = ', sysdim, sep = ''))
-    }
+    DAISIE_verbose_message(verbose, 3, 'k = ', k, ', sysdim = ', sysdim)
     dime <- list(lxm = lxm, lxe = lxe, sysdim = sysdim)
     if (sysdimchange == 1) {
       if (sysdim > 1) {
@@ -474,7 +480,7 @@ DAISIE_loglik_IW <- function(
     if (startsWith(methode, "odeint::")) {
       probs <- .Call("daisie_odeint_iw", probs, brts[(k + 1):(k + 2)], iw_parms, methode, abstolint, reltolint)
     } else {
-      y <- deSolve::ode(y = probs,
+      y <- DAISIE_ode(y = probs,
                         times = brts[(k + 1):(k + 2)],
                         func = DAISIE_loglik_rhs_IW,
                         parms = iw_parms,
@@ -586,7 +592,7 @@ DAISIE_loglik_IW <- function(
     if (startsWith(methode, "odeint::")) {
       probs <- .Call("daisie_odeint_iw", probs, c(min(brts),0), iw_parms, methode, abstolint, reltolint)
     } else {
-      y <- deSolve::ode(y = probs,
+      y <- DAISIE_ode(y = probs,
                         times = c(min(brts), 0),
                         func = DAISIE_loglik_rhs_IW,
                         parms = iw_parms,
@@ -599,7 +605,7 @@ DAISIE_loglik_IW <- function(
     logcond <- log1p(-probs[1,1,1])
     if(logcond == -Inf)
     {
-        message('Parameters lead to probability of extinction of 1. Loglik is set to -Inf')
+        DAISIE_verbose_message(verbose, 3, 'Parameters lead to probability of extinction of 1. Loglik is set to -Inf')
         loglik <- -Inf
     } else
     {
@@ -609,6 +615,8 @@ DAISIE_loglik_IW <- function(
   print_parameters_and_loglik(pars = pars1,
                               loglik = loglik,
                               verbose = pars2[4],
+                              parnames = c("lambda^c", "mu", "K'", "gamma",
+                                           "lambda^a", "M"),
                               type = 'island_loglik')
   return(as.numeric(loglik))
 }

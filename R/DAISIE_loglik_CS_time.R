@@ -530,7 +530,7 @@ DAISIE_integrate_time <- function(initprobs,
   do_fun_2 <- grepl(pattern = "rhs <- 2",x = function_as_text)
   do_fun_3 <- grepl(pattern = "rhs <- 3",x = function_as_text)
   if (do_fun) {
-    y <- deSolve::ode(
+    y <- DAISIE_ode(
       initprobs,
       tvec,
       func = DAISIE_loglik_rhs_time,
@@ -540,7 +540,7 @@ DAISIE_integrate_time <- function(initprobs,
       method = method
     )
   } else if (do_fun_1) {
-    y <- deSolve::ode(
+    y <- DAISIE_ode(
       initprobs,
       tvec,
       func = DAISIE_loglik_rhs_time1,
@@ -550,7 +550,7 @@ DAISIE_integrate_time <- function(initprobs,
       method = method
     )
   } else if (do_fun_2) {
-    y <- deSolve::ode(
+    y <- DAISIE_ode(
       initprobs,
       tvec,
       func = DAISIE_loglik_rhs_time2,
@@ -560,7 +560,7 @@ DAISIE_integrate_time <- function(initprobs,
       method = method
     )
   } else if (do_fun_3) {
-    y <- deSolve::ode(
+    y <- DAISIE_ode(
       initprobs,
       tvec,
       func = DAISIE_loglik_rhs_time3,

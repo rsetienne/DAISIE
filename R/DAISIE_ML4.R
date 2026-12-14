@@ -28,7 +28,7 @@ DAISIE_loglik_all_choosepar4 <- function(trparsopt,
     if (min(pars1) < 0 | pars1[pick] > CS_version$par_upper_bound) {
       loglik <- -Inf
     } else {
-      loglik <- DAISIE::DAISIE_loglik_all(
+      loglik <- DAISIE_loglik_for_optimizer(DAISIE::DAISIE_loglik_all(
         pars1 = pars1,
         pars2 = pars2,
         datalist = datalist,
@@ -36,10 +36,10 @@ DAISIE_loglik_all_choosepar4 <- function(trparsopt,
         CS_version = CS_version,
         abstolint = abstolint,
         reltolint = reltolint
-      )
+      ), verbose = pars2[4])
     }
     if (is.nan(loglik) || is.na(loglik)) {
-      message("There are parameter values used which cause numerical problems.")
+      DAISIE_ml_problem("nan", verbose = pars2[4])
       loglik <- -Inf
     }
   }
@@ -49,6 +49,7 @@ DAISIE_loglik_all_choosepar4 <- function(trparsopt,
 #' Computes MLE for single type species under a clade specific scenario where
 #' one parameter may vary over the clades governed by a specific distribution
 #'
+#' @inheritParams DAISIE_ML_output_doc
 #' @inheritParams default_params_doc
 #'
 #' @return The output is a dataframe containing estimated parameters and
@@ -95,6 +96,7 @@ DAISIE_ML4 <- function(
   jitter = 0,
   num_cycles = 1) {
 
+  verbose <- DAISIE_verbose_level(verbose)
   out2err <- data.frame(
     lambda_c = NA,
     mu = NA,
@@ -116,11 +118,6 @@ DAISIE_ML4 <- function(
     "sd"
   )
 
-  if (length(namepars[idparsopt]) == 0) {
-    optstr <- "nothing"
-  } else {
-    optstr <- namepars[idparsopt]
-  }
   print_ml_par_settings(
     namepars = namepars,
     idparsopt = idparsopt,
@@ -158,7 +155,8 @@ DAISIE_ML4 <- function(
     island_ontogeny
   )
 
-  optimpars <- c(tol, maxiter, verbose)
+  optimpars <- c(tol, maxiter, DAISIE_ddd_verbose(verbose))
+  DAISIE_ml_problems_reset()
   initloglik <- DAISIE_loglik_all_choosepar4(
     trparsopt = trparsopt,
     trparsfix = trparsfix,
@@ -184,7 +182,10 @@ DAISIE_ML4 <- function(
   out <- DDD::optimizer(
     optimmethod = optimmethod,
     optimpars = optimpars,
-    fun = DAISIE_loglik_all_choosepar4,
+    fun = DAISIE_ml_trace(DAISIE_loglik_all_choosepar4,
+                          parnames = namepars[idparsopt],
+                          verbose = verbose,
+                          optimmethod = optimmethod),
     trparsopt = trparsopt,
     idparsopt = idparsopt,
     trparsfix = trparsfix,
@@ -198,9 +199,10 @@ DAISIE_ML4 <- function(
     jitter = jitter,
     num_cycles = num_cycles
   )
+  DAISIE_ml_problems_report(verbose)
   if (out$conv != 0) {
     warning(
-      "Optimization has not converged`
+      "Optimization has not converged.
       Try again with different initial values.")
     out2 <- out2err
     out2$conv <- out$conv
@@ -232,7 +234,7 @@ DAISIE_ML4 <- function(
   print_parameters_and_loglik(pars = MLpars1[1:6],
                               loglik = ML,
                               verbose = verbose,
-                              parnames = c('lambda^c','mu','K','gamma','lambda^a','sd'),
+                              parnames = namepars,
                               type = 'island_ML')
   return(invisible(out2))
 }

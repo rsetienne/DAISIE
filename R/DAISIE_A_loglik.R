@@ -258,6 +258,7 @@ DA_lik_structure_cached <- function(pars, warn_equations, max_equations) {
 #'   \code{\link[DDD]{optimizer}()}: method (\code{"subplex"} (default) or
 #'   \code{"simplex"}), tolerances and maximum number of iterations, and
 #'   number of cycles.
+#' @inheritParams DAISIE_ML_output_doc
 #' @inheritParams DAISIE_A_loglik
 #' @return A data frame with the estimates, the maximum log-likelihood
 #'   (\code{loglik}), the number of estimated rates (\code{df}) and the
@@ -277,7 +278,8 @@ DAISIE_A_ML <- function(datalist,
                         max_equations = 20000,
                         control = list(),
                         cores = 1,
-                        verbose = FALSE) {
+                        verbose = 0) {
+  verbose <- DAISIE_verbose_level(verbose)
   if (!DAISIE_A_are_pars(pars)) {
     stop("'pars' must be created with DAISIE_A_create_pars().")
   }
@@ -310,36 +312,45 @@ DAISIE_A_ML <- function(datalist,
     if (any(trparsopt < 0 | trparsopt >= 1)) return(-Inf)
     x <- trparsopt / (1 - trparsopt)
     p <- DA_lik_update_pars(pars, x, estimate)
-    l <- suppressWarnings(DAISIE_A_loglik(
+    l <- DAISIE_loglik_for_optimizer(suppressWarnings(DAISIE_A_loglik(
       p, datalist, method = method, cond = cond,
       warn_equations = Inf, max_equations = max_equations,
-      control = control, cores = cores))
+      control = control, cores = cores)), verbose = verbose)
     l <- as.numeric(l)
-    if (verbose) {
-      message(paste(sprintf("%s = %.6g", estimate, x), collapse = ", "),
-              ": loglik = ", format(l, digits = 10))
+    if (is.na(l)) {
+      DAISIE_ml_problem("nan", verbose = verbose)
+      l <- -Inf
     }
-    if (is.na(l)) -Inf else l
+    l
   }
+  DAISIE_verbose_message(
+    verbose, 0,
+    "You are optimizing: ", paste(estimate, collapse = " "), "\n",
+    "You are fixing: the other rates and settings of pars"
+  )
+  DAISIE_ml_problems_reset()
   tr <- init / (1 + init)
   l0 <- fun(tr)
+  print_init_ll(initloglik = l0, verbose = verbose)
   if (!is.finite(l0)) {
     stop("The log-likelihood at the initial values is not finite.")
   }
-  run <- function() {
-    DDD::optimizer(optimmethod = optimmethod, optimpars = optimpars,
-                   fun = fun, trparsopt = tr, num_cycles = num_cycles)
-  }
-  if (verbose) {
-    out <- run()
-  } else {
-    utils::capture.output(out <- suppressMessages(run()))
-  }
+  # the iterations of the optimizer are printed at verbose >= 1 (the fifth
+  # element of optimpars of DDD::optimizer())
+  optimpars <- c(optimpars[1:4], DAISIE_ddd_verbose(verbose))
+  out <- DDD::optimizer(optimmethod = optimmethod, optimpars = optimpars,
+                        fun = DAISIE_ml_trace(fun, parnames = estimate,
+                                              verbose = verbose,
+                                              optimmethod = optimmethod),
+                        trparsopt = tr, num_cycles = num_cycles)
+  DAISIE_ml_problems_report(verbose)
   est <- out$par / (1 - out$par)
   res <- as.data.frame(as.list(stats::setNames(as.numeric(est), estimate)))
   res$loglik <- as.numeric(out$fvalues)
   res$df <- length(estimate)
   res$conv <- as.numeric(out$conv)
+  DAISIE_ml_print_estimates(parnames = estimate, pars = as.numeric(est),
+                            loglik = res$loglik, verbose = verbose)
   res
 }
 

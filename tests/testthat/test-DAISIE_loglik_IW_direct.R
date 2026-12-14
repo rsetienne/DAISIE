@@ -337,7 +337,10 @@ test_that("(b) the normalization after an event is checkprobs2()", {
     expect_identical(DAISIE_IW_check_probs(y, 1.5, FALSE)[[1]], checkprobs2(NA, 1.5, y, FALSE)[[1]])
     expect_identical(DAISIE_IW_check_probs(y, 1.5, FALSE)[[1]], -Inf)
   }
-  expect_message(DAISIE_IW_check_probs(c(0, 0), 0, TRUE), "Numerical issues")
+  # notes on numerical problems are output of level 3 (see verbose of the ML
+  # functions)
+  expect_message(DAISIE_IW_check_probs(c(0, 0), 0, 3), "Numerical issues")
+  expect_silent(DAISIE_IW_check_probs(c(0, 0), 0, 2))
   expect_silent(DAISIE_IW_check_probs(c(0, 0), 0, FALSE))
 })
 
@@ -448,8 +451,12 @@ test_that("(c) rhs = direct with a likelihood that is 0: -Inf as in the tables v
   # K' smaller than the number of species: the likelihood is -Inf before any ODE is solved
   datalist <- iw_test_D2()
   pars1 <- c(0.3, 0.2, 2, 0.02, 0.3)
-  expect_message(tables <- DAISIE_loglik_IW(pars1, c(12, 11, 0, 0), datalist, methode = iw_test_fehlberg))
-  expect_message(direct <- DAISIE_loglik_IW(pars1, c(12, 11, 0, 0), datalist, methode = iw_test_fehlberg, rhs = "direct"))
+  # with a message at pars2[4] = 3
+  expect_message(tables <- DAISIE_loglik_IW(pars1, c(12, 11, 0, 3), datalist, methode = iw_test_fehlberg),
+                 "incompatible")
+  expect_message(direct <- DAISIE_loglik_IW(pars1, c(12, 11, 0, 3), datalist, methode = iw_test_fehlberg, rhs = "direct"),
+                 "incompatible")
+  expect_silent(DAISIE_loglik_IW(pars1, c(12, 11, 0, 2), datalist, methode = iw_test_fehlberg))
   expect_identical(direct, tables)
   # negative parameter
   expect_warning(direct <- DAISIE_loglik_IW(c(0.3, -0.2, 12, 0.02, 0.3), c(12, 11, 0, 0), datalist, methode = iw_test_fehlberg,
@@ -822,8 +829,10 @@ test_that("compact: loglik compact = loglik tables for other M, other parameters
   }
   # K' smaller than the number of events: -Inf with the same message as with the tables
   pars1 <- c(0.3, 0.2, 8, 0.02, 0.3)
-  expect_message(tables <- DAISIE_loglik_IW(pars1, c(12, 11, 0, 0), datalist, methode = iw_test_fehlberg))
-  expect_message(compact <- DAISIE_loglik_IW(pars1, c(12, 11, 0, 0), datalist, methode = iw_test_fehlberg, rhs = "compact"))
+  expect_message(tables <- DAISIE_loglik_IW(pars1, c(12, 11, 0, 3), datalist, methode = iw_test_fehlberg),
+                 "incompatible")
+  expect_message(compact <- DAISIE_loglik_IW(pars1, c(12, 11, 0, 3), datalist, methode = iw_test_fehlberg, rhs = "compact"),
+                 "incompatible")
   expect_identical(compact, tables)
   expect_identical(compact, -Inf)
 })

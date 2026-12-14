@@ -1,5 +1,6 @@
 #' Maximum Likelihood Estimation for the DAISIE Trait Model
 #'
+#' @inheritParams DAISIE_ML_output_doc
 #' @inheritParams default_params_doc
 #' @description
 #' This function estimates the maximum likelihood (ML) for a given dataset
@@ -82,9 +83,6 @@
 #'  Parameters are written `par_` followed by their id, factors `factor_`
 #'  followed by their id. A function can use a parameter defined by an
 #'  earlier function in the list, not by a later one.
-#' @param verbose sets verbose output; default is TRUE when optimmethod is
-#' "simplex". If optimmethod is set to "simplex", then even if set to FALSE,
-#' optimizer output will be shown.
 #'
 #' @details
 #' This function runs the maximum likelihood estimation for a dataset based on
@@ -177,7 +175,7 @@ TRAISIE_ml <- function(datalist,
                             optimmethod = "simplex",
                             methode = "odeint::runge_kutta_cash_karp54",
                             num_cycles = 1,
-                            verbose = FALSE,
+                            verbose = 0,
                             num_threads = 1,
                              atol = 1e-15,
                              rtol = 1e-15,
@@ -190,6 +188,7 @@ TRAISIE_ml <- function(datalist,
 ) {
 
   sampling <- match.arg(sampling, c("rho", "n"))
+  verbose <- DAISIE_verbose_level(verbose)
 
   structure_func <- NULL
   if (!is.null(functions_defining_params)) {
@@ -219,7 +218,27 @@ TRAISIE_ml <- function(datalist,
   trparsfix <- parsfix / (1 + parsfix)
   trparsfix[which(parsfix == Inf)] <- 1
 
-  optimpars <- c(tol, maxiter, verbose)
+  # names of the parameters, e.g. lambda_c[1] for the cladogenesis rate of
+  # the first trait state, and factor_1 for a factor
+  namepars <- TRAISIE_par_names(idparslist)
+  namepars_opt <- namepars[as.character(idparsopt)]
+  if (!is.null(structure_func) && length(initfactors) > 0) {
+    factor_ids <- if (is.null(idfactorsopt)) seq_along(initfactors) else
+      idfactorsopt
+    namepars_opt <- c(namepars_opt, paste0("factor_", factor_ids))
+  }
+  DAISIE_verbose_message(
+    verbose, 0,
+    "You are optimizing: ",
+    if (length(namepars_opt) == 0) "nothing" else
+      paste(namepars_opt, collapse = " "), "\n",
+    "You are fixing: ",
+    if (length(idparsfix) == 0) "nothing" else
+      paste(namepars[as.character(idparsfix)], collapse = " ")
+  )
+
+  optimpars <- c(tol, maxiter, DAISIE_ddd_verbose(verbose))
+  DAISIE_ml_problems_reset()
 
   initloglik <- TRAISIE_loglik_choosepar(trparsopt = trparsopt,
                                          trparsfix = trparsfix,
@@ -248,7 +267,10 @@ TRAISIE_ml <- function(datalist,
   } else {
     out <- DDD::optimizer(optimmethod = optimmethod,
                           optimpars = optimpars,
-                          fun = TRAISIE_loglik_choosepar,
+                          fun = DAISIE_ml_trace(TRAISIE_loglik_choosepar,
+                                                parnames = namepars_opt,
+                                                verbose = verbose,
+                                                optimmethod = optimmethod),
                           trparsopt = trparsopt,
                           num_cycles = num_cycles,
                           idparsopt = idparsopt,
@@ -267,6 +289,7 @@ TRAISIE_ml <- function(datalist,
                           num_threads = num_threads,
                           sampling = sampling,
                           n_integration = n_integration)
+    DAISIE_ml_problems_report(verbose)
     if (out$conv != 0) {
       stop("Optimization has not converged.
                  Try again with different initial values.")
@@ -295,9 +318,48 @@ TRAISIE_ml <- function(datalist,
         out2$MLfactors <- trfactors / (1 - trfactors)
         names(out2$MLfactors) <- paste0("factor_", idfactorsopt)
       }
+      mltrpars <- as.numeric(unlist(out$par))
+      DAISIE_ml_print_estimates(parnames = namepars_opt,
+                                pars = mltrpars / (1 - mltrpars),
+                                loglik = out2$ML,
+                                verbose = verbose)
     }
   }
   return(out2)
+}
+
+# Names of the parameter ids in idparslist of TRAISIE_ml(): the name of the
+# element (lambda_c, mu, gamma, lambda_a, q, p), followed by the trait
+# states (or, for a matrix, the transitions) in square brackets if the id is
+# not used for all of them
+TRAISIE_par_names <- function(idparslist) {
+  element_names <- c("lambda_c", "mu", "gamma", "lambda_a", "q", "p")
+  ids <- sort(unique(unlist(idparslist)))
+  namepars <- stats::setNames(character(length(ids)), as.character(ids))
+  for (k in ids) {
+    parts <- character(0)
+    for (i in seq_along(idparslist)) {
+      x <- idparslist[[i]]
+      where <- which(x == k)
+      if (length(where) == 0) next
+      name <- if (i <= length(element_names)) element_names[i] else
+        paste0("element", i)
+      if (length(where) < length(x)) {
+        if (is.matrix(x)) {
+          rc <- arrayInd(where, dim(x))
+          rn <- if (is.null(rownames(x))) rc[, 1] else rownames(x)[rc[, 1]]
+          cn <- if (is.null(colnames(x))) rc[, 2] else colnames(x)[rc[, 2]]
+          name <- paste0(name, "[", paste(paste0(rn, "->", cn),
+                                          collapse = ","), "]")
+        } else {
+          name <- paste0(name, "[", paste(where, collapse = ","), "]")
+        }
+      }
+      parts <- c(parts, name)
+    }
+    namepars[as.character(k)] <- paste(parts, collapse = "/")
+  }
+  return(namepars)
 }
 
 #' @keywords internal
@@ -329,7 +391,7 @@ TRAISIE_loglik_choosepar <- function(trparsopt,
                                   idparsopt, idparsfix,
                                   idparslist, structure_func)
 
-    loglik <- TRAISIE_loglik_CS(parameter = pars1,
+    loglik <- DAISIE_loglik_for_optimizer(TRAISIE_loglik_CS(parameter = pars1,
                                 datalist = datalist,
                                 methode = methode,
                                 atol = atol,
@@ -341,11 +403,11 @@ TRAISIE_loglik_choosepar <- function(trparsopt,
                                 verbose = verbose,
                                 num_threads = num_threads,
                                 sampling = sampling,
-                                n_integration = n_integration)
+                                n_integration = n_integration),
+                                verbose = verbose)
 
     if (is.nan(loglik) || is.na(loglik)) {
-      warning("There are parameter values used which cause
-                numerical problems.")
+      DAISIE_ml_problem("nan", verbose = verbose)
       loglik <- -Inf
     }
   }

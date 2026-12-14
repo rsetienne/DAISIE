@@ -55,7 +55,10 @@ cond = 0 : conditioning on island age \cr
 cond = 1 : conditioning on island age and non-extinction of the
 island biota \cr
 cond > 1 : conditioning on island age and having at least cond colonizations on the island \cr \cr
-\code{pars2[4]} sets whether parameters and likelihood should be printed (1) or not (0)}
+\code{pars2[4]} sets the level of output, as \code{verbose} in
+\code{\link{DAISIE_ML}()}: with 3 or higher the loglikelihood of each
+clade and of the island and notes on numerical problems are printed;
+otherwise nothing is printed.}
 
 \item{datalist}{Data object containing information on colonization and
 branching times. This object can be generated using the DAISIE_dataprep

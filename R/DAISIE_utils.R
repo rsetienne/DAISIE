@@ -474,7 +474,7 @@ add_column_to_dataframe <- function(df, position, column_to_insert) {
 #' if not needed to prevent shift message being generated.
 #'
 #' @return Invisible `NULL`. Prints a `message()` to the console with the parameters
-#'   that are to be optimized, fixed, and shifted if `verbose >= 1`.
+#'   that are to be optimized, fixed, and shifted if `verbose >= 0`.
 #' @noRd
 print_ml_par_settings <- function(namepars,
                                   idparsopt,
@@ -482,7 +482,7 @@ print_ml_par_settings <- function(namepars,
                                   idparsnoshift,
                                   all_no_shift,
                                   verbose) {
-  if (isTRUE(verbose >= 1)) {
+  if (isTRUE(verbose >= 0)) {
 
     if (length(namepars[idparsopt]) == 0) {
       optstr <- "nothing"
@@ -522,16 +522,20 @@ print_ml_par_settings <- function(namepars,
 #'   optimization. Only used internally.
 #'
 #' @return Invisible `NULL`. Prints a `message()` to the console with the
-#'   initial loglikelihood if `verbose >= 1`
+#'   initial loglikelihood if `verbose >= 0`, and, if it is finite, that the
+#'   optimization starts.
 #' @noRd
 print_init_ll <- function(initloglik,
                           verbose) {
-  if (isTRUE(verbose >= 1)) {
-    init_ll_msg1 <- "Calculating the likelihood for the initial parameters."
-    init_ll_msg2 <- paste0("The loglikelihood for the initial parameter values is ", initloglik)
-    init_ll_msg3 <- c("Optimizing the likelihood - this may take a while.")
-    message(paste(init_ll_msg1, init_ll_msg2, init_ll_msg3, sep = "\n"))
-
+  if (isTRUE(verbose >= 0)) {
+    init_ll_msg <- paste0("The loglikelihood for the initial parameter values is ",
+                          format(initloglik, digits = 10), ".")
+    if (is.finite(initloglik)) {
+      init_ll_msg <- paste(init_ll_msg,
+                           "Optimizing the likelihood - this may take a while.",
+                           sep = "\n")
+    }
+    message(init_ll_msg)
   }
 
   invisible(NULL)

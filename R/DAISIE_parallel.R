@@ -237,14 +237,27 @@ DAISIE_eval_unit <- function(unit) {
   return(do.call(fun, unit$args))
 }
 
-# Function that the workers run on a chunk of units
-DAISIE_parallel_worker <- function(units) {
+# Function that the workers run on a chunk of units; max_steps is the limit
+# on the number of steps of the C++ solvers in the main process (see
+# DAISIE_CS_max_steps()), which the workers use as well
+DAISIE_parallel_worker <- function(units, max_steps = NULL) {
+  if (!is.null(max_steps)) {
+    DAISIE_CS_max_steps(max_steps)
+  }
   n <- length(units)
   loglik <- numeric(n)
   time <- numeric(n)
   for (j in seq_len(n)) {
     t0 <- proc.time()[["elapsed"]]
-    loglik[j] <- DAISIE_eval_unit(units[[j]])
+    # An error in the likelihood of a unit (e.g. a failed integration) is
+    # returned to the main process, which raises it there; the workers
+    # themselves are fine and stay in use
+    lj <- tryCatch(DAISIE_eval_unit(units[[j]]), error = function(e) e)
+    if (inherits(lj, "error")) {
+      return(list(loglik = loglik, time = time,
+                  error = conditionMessage(lj)))
+    }
+    loglik[j] <- lj
     time[j] <- proc.time()[["elapsed"]] - t0
   }
   return(list(loglik = loglik, time = time))
@@ -348,7 +361,8 @@ DAISIE_eval_units <- function(units, progress = FALSE) {
   res <- tryCatch(
     parallel::clusterApplyLB(ctx$cl,
                              lapply(chunks, function(idx) units[idx]),
-                             DAISIE_parallel_worker),
+                             DAISIE_parallel_worker,
+                             max_steps = DAISIE_CS_max_steps()),
     error = function(e) {
       DAISIE_parallel_failed(e)
       NULL
@@ -357,6 +371,10 @@ DAISIE_eval_units <- function(units, progress = FALSE) {
     # this also reproduces genuine errors in the likelihood computation
     res <- DAISIE_eval_units_serial(units, progress = progress)
     return(res$loglik)
+  }
+  unit_error <- unlist(lapply(res, function(r) r$error))
+  if (length(unit_error) > 0) {
+    stop(unit_error[1], call. = FALSE)
   }
   out <- numeric(n)
   time <- numeric(n)

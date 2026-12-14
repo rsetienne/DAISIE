@@ -162,7 +162,7 @@ DAISIE_MW_loglik_choosepar <- function(
           old <- DAISIE_parallel_begin(parallel = parallel, cpus = cpus)
           on.exit(DAISIE_parallel_end(old), add = TRUE)
         }
-        loglik <- DAISIE_loglik_CS_islands(
+        loglik <- DAISIE_loglik_for_optimizer(DAISIE_loglik_CS_islands(
           pars1_list = lapply(datalist, function(island) island[[1]]$pars1new),
           pars2 = pars2,
           datalist_list = datalist,
@@ -170,11 +170,11 @@ DAISIE_MW_loglik_choosepar <- function(
           CS_version = CS_version,
           abstolint = abstolint,
           reltolint = reltolint,
-          progress = isTRUE(pars2[4] == 0.5))
+          progress = isTRUE(pars2[4] >= 3)), verbose = pars2[4])
       }
       if(is.nan(loglik) || is.na(loglik))
       {
-        warning("There are parameter values used which cause numerical problems.")
+        DAISIE_ml_problem("nan", verbose = pars2[4])
         loglik <- -Inf
       }
     }
@@ -201,6 +201,7 @@ DAISIE_MW_loglik_choosepar <- function(
 #' the 11th parameter is the d0 for colonization and the 12th is the d0 for
 #' anagenesis.
 #'
+#' @inheritParams DAISIE_ML_output_doc
 #' @inheritParams default_params_doc
 #' @param datalist Data object containing information on colonization and
 #' branching times of species for several islands or archipelagos, as well as the area,
@@ -249,8 +250,6 @@ DAISIE_MW_loglik_choosepar <- function(
 #' @param optimmethod Method used in likelihood optimization. Default is
 #' "subplex" (see subplex package). Alternative is 'simplex' which was the
 #' method in previous versions.
-#' @param verbose sets whether parameters and likelihood should be printed (1)
-#' or not (0)
 #' @param tolint Vector of two elements containing the absolute and relative
 #' tolerance of the integration
 #' @param distance_type Use 'continent' if the distance to the continent should
@@ -376,9 +375,11 @@ DAISIE_MW_ML <- function(
   distance_dep = 'power',
   parallel = 'local',
   cpus = 3,
-  num_cycles = 1
+  num_cycles = 1,
+  max_steps = NULL
 )
 {
+  verbose <- DAISIE_verbose_level(verbose)
   distance_dep_options1 <- distance_dep_options1_fun()
   numpars <- 10 + is.element(distance_dep,distance_dep_options1) + 2 * (distance_dep == 'sigmoidal_col_ana')
   if(numpars == 11)
@@ -427,22 +428,29 @@ DAISIE_MW_ML <- function(
   trparsfix <- parsfix/(1 + parsfix)
   trparsfix[which(parsfix == Inf)] <- 1
   pars2 <- c(res,ddmodel,cond,verbose,island_ontogeny)
-  optimpars <- c(tol, maxiter, verbose)
+  optimpars <- c(tol, maxiter, DAISIE_ddd_verbose(verbose))
+  old_max_steps <- DAISIE_ml_set_max_steps(max_steps)
+  if (!is.null(old_max_steps)) {
+    on.exit(DAISIE_CS_max_steps(old_max_steps), add = TRUE)
+  }
   # The worker processes for parallel computation are started once and kept
   # alive during the optimization
   old_parallel <- DAISIE_parallel_begin(parallel = parallel, cpus = cpus)
   on.exit(DAISIE_parallel_end(old_parallel), add = TRUE)
+  DAISIE_ml_problems_reset()
   initloglik <- DAISIE_MW_loglik_choosepar(trparsopt = trparsopt,trparsfix = trparsfix,idparsopt = idparsopt,idparsfix = idparsfix,pars2 = pars2,datalist = datalist,methode = methode,CS_version = CS_version,abstolint = tolint[1],reltolint = tolint[2],distance_type = distance_type,parallel = parallel,cpus = cpus,distance_dep = distance_dep)
-  message("The loglikelihood for the initial parameter values is ", initloglik)
+  print_init_ll(initloglik = initloglik, verbose = verbose)
   if(initloglik == -Inf)
   {
     warning("The initial parameter values have a likelihood that is equal to 0 or below machine precision. Try again with different initial values.\n")
     return(out2err)
   }
-  message("Optimizing the likelihood - this may take a while.")
   out <- DDD::optimizer(optimmethod = optimmethod,
                        optimpars = optimpars,
-                       fun = DAISIE_MW_loglik_choosepar,
+                       fun = DAISIE_ml_trace(DAISIE_MW_loglik_choosepar,
+                                             parnames = namepars[idparsopt],
+                                             verbose = verbose,
+                                             optimmethod = optimmethod),
                        trparsopt = trparsopt,
                        idparsopt = idparsopt,
                        trparsfix = trparsfix,
@@ -458,6 +466,7 @@ DAISIE_MW_ML <- function(
                        cpus = cpus,
                        distance_dep = distance_dep,
                        num_cycles = num_cycles)
+  DAISIE_ml_problems_report(verbose)
   if(out$conv != 0)
   {
     warning("Optimization has not converged. Try again with different initial values.\n")

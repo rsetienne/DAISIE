@@ -26,16 +26,16 @@ DAISIE_loglik_all_choosepar2 <- function(
       pars1 <- trpars1 / (1 - trpars1)
       # the clades of all islands are computed together, so that they can be
       # distributed over parallel workers with the slowest clades first
-      loglik <- DAISIE_loglik_CS_islands(
+      loglik <- DAISIE_loglik_for_optimizer(DAISIE_loglik_CS_islands(
         pars1_list = lapply(seq_along(datalist), function(i) pars1[i, ]),
         pars2 = pars2,
         datalist_list = datalist,
         methode = methode,
         abstolint = abstolint,
-        reltolint = reltolint)
+        reltolint = reltolint), verbose = pars2[4])
    }
    if (is.nan(loglik) || is.na(loglik)) {
-      warning("There are parameter values used which cause numerical problems.")
+      DAISIE_ml_problem("nan", verbose = pars2[4])
       loglik <- -Inf
    }
    return(loglik)
@@ -43,6 +43,7 @@ DAISIE_loglik_all_choosepar2 <- function(
 
 #' Computes MLE for multiple islands under a clade specific scenario
 #'
+#' @inheritParams DAISIE_ML_output_doc
 #' @inheritParams default_params_doc
 #'
 #' @return The output is a dataframe containing estimated parameters and
@@ -125,6 +126,7 @@ DAISIE_ML2 <- function(
 # - cond = conditioning; currently only cond = 0 is possible
 #  . cond == 0 : no conditioning
 #  . cond == 1 : conditioning on presence on the island
+  verbose <- DAISIE_verbose_level(verbose)
   out2err <- data.frame(lambda_c = NA, mu = NA, K = NA, gamma = NA, lambda_a = NA, loglik = NA, df = NA, conv = NA)
   out2err <- invisible(out2err)
   numisl <- length(datalist)
@@ -144,12 +146,25 @@ DAISIE_ML2 <- function(
     return(out2err)
   }
 
+  # names of the parameters: the name of the column of idparsmat, followed
+  # by the islands (rows) if the parameter is not the same on all islands
+  namepars <- DAISIE_idparsmat_names(idparsmat)
+  print_ml_par_settings(
+    namepars = namepars,
+    idparsopt = idparsopt,
+    idparsfix = idparsfix,
+    idparsnoshift = NA,
+    all_no_shift = NA,
+    verbose = verbose
+  )
+
   trparsopt <- initparsopt / (1 + initparsopt)
   trparsopt[which(initparsopt == Inf)] <- 1
   trparsfix <- parsfix / (1 + parsfix)
   trparsfix[which(parsfix == Inf)] <- 1
-  pars2 <- c(res, ddmodel, cond, 0, island_ontogeny)
-  optimpars <- c(tol, maxiter, verbose)
+  pars2 <- c(res, ddmodel, cond, verbose, island_ontogeny)
+  optimpars <- c(tol, maxiter, DAISIE_ddd_verbose(verbose))
+  DAISIE_ml_problems_reset()
   initloglik <- DAISIE_loglik_all_choosepar2(trparsopt = trparsopt, trparsfix = trparsfix, idparsopt = idparsopt, idparsfix = idparsfix, idparsmat = idparsmat, pars2 = pars2, datalist = datalist, methode, abstolint = tolint[1], reltolint = tolint[2])
 
   print_init_ll(initloglik = initloglik, verbose = verbose)
@@ -161,7 +176,10 @@ DAISIE_ML2 <- function(
   out <- DDD::optimizer(
     optimmethod = optimmethod,
     optimpars = optimpars,
-    fun = DAISIE_loglik_all_choosepar2,
+    fun = DAISIE_ml_trace(DAISIE_loglik_all_choosepar2,
+                          parnames = namepars[idparsopt],
+                          verbose = verbose,
+                          optimmethod = optimmethod),
     trparsopt = trparsopt,
     idparsopt = idparsopt,
     trparsfix = trparsfix,
@@ -175,6 +193,7 @@ DAISIE_ML2 <- function(
     jitter = jitter,
     num_cycles = num_cycles
   )
+  DAISIE_ml_problems_report(verbose)
   if (out$conv != 0) {
     warning("Optimization has not converged. Try again with different initial values.")
     out2 <- out2err
@@ -209,6 +228,29 @@ DAISIE_ML2 <- function(
   print_parameters_and_loglik(pars = MLpars1,
                               loglik = ML,
                               verbose = verbose,
+                              parnames = c("lambda_c", "mu", "K", "gamma",
+                                           "lambda_a"),
                               type = 'multiple_island_ML')
   return(invisible(out2))
+}
+
+# Names of the parameters of DAISIE_ML2(): the id k in idparsmat (islands in
+# rows, lambda_c, mu, K, gamma, lambda_a in columns) is named after its
+# column(s), followed by the islands in square brackets if it is not used on
+# all islands, e.g. "gamma[2]".
+DAISIE_idparsmat_names <- function(idparsmat) {
+  idparsmat <- as.matrix(idparsmat)
+  colnames <- c("lambda_c", "mu", "K", "gamma", "lambda_a")
+  ids <- sort(unique(as.vector(idparsmat)))
+  namepars <- character(max(ids, 0))
+  for (k in ids) {
+    where <- which(idparsmat == k, arr.ind = TRUE)
+    name <- paste(unique(colnames[where[, "col"]]), collapse = "/")
+    rows <- sort(unique(where[, "row"]))
+    if (length(rows) < nrow(idparsmat)) {
+      name <- paste0(name, "[", paste(rows, collapse = ","), "]")
+    }
+    namepars[k] <- name
+  }
+  return(namepars)
 }

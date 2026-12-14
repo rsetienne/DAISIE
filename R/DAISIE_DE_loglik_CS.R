@@ -101,8 +101,10 @@ DAISIE_DE_loglik <- function(pars1,
 #' cond = 0 : conditioning on island age \cr
 #' cond = 1 : conditioning on island age and non-extinction of the island biota \cr \cr
 #' cond > 1 : conditioning on island age and having at least cond colonizations on the island \cr \cr
-#' \code{pars2[4]} sets the level of verbosity. When equal to 0, no output is generated. At higher values
-#' (1 or 2) more output will be generated.
+#' \code{pars2[4]} sets the level of output, as \code{verbose} in
+#' \code{\link{DAISIE_ML}()}: with 3 or higher the loglikelihood of each
+#' clade and of the island and notes on numerical problems are printed;
+#' otherwise nothing is printed.
 #' @param datalist Data object containing information on colonization and
 #' branching times. This object can be generated using the DAISIE_dataprep
 #' function, which converts a user-specified data table into a data object, but
@@ -304,7 +306,8 @@ DAISIE_DE_loglik_CS_assemble <- function(plan, unit_logliks) {
       logp0 <- 0
     }
     loglik <- plan$not_present * logp0
-    logcond <- logcondprob(numcolmin = cond, numimm = plan$numimm, logp0 = logp0)
+    logcond <- logcondprob(numcolmin = cond, numimm = plan$numimm, logp0 = logp0,
+                           verbose = plan$pars2[4])
     impossible <- DAISIE_impossible_under_cond(
       cond = cond,
       n_type1 = plan$numimm - plan$not_present,
@@ -318,7 +321,8 @@ DAISIE_DE_loglik_CS_assemble <- function(plan, unit_logliks) {
     logcond <- logcondprob(numcolmin = cond,
                            numimm = c(plan$not_present_type1 + plan$numimm_type1,
                                       plan$not_present_type2 + plan$numimm_type2),
-                           logp0 = c(logp0_type1, logp0_type2))
+                           logp0 = c(logp0_type1, logp0_type2),
+                           verbose = plan$pars2[4])
     impossible <- DAISIE_impossible_under_cond(
       cond = cond,
       n_type1 = plan$numimm_type1,
@@ -342,5 +346,17 @@ DAISIE_DE_loglik_CS_assemble <- function(plan, unit_logliks) {
     )
   }
   loglik <- sum(vec_loglikelihood) + loglik
+  if (isTRUE(plan$pars2[4] >= 3)) {
+    parnames <- c("lambda^c", "mu_E", "mu_NE", "gamma", "lambda^a",
+                  "prob_init_pres")
+    if (length(pars1) > length(parnames)) {
+      parnames <- paste0("par", seq_along(pars1))
+    }
+    print_parameters_and_loglik(pars = pars1,
+                                loglik = loglik,
+                                verbose = plan$pars2[4],
+                                parnames = parnames[seq_along(pars1)],
+                                type = 'island_loglik')
+  }
   return(loglik)
 }

@@ -21,35 +21,21 @@ DAISIE_loglik_all_choosepar_time <- function(trparsopt,
     return(-Inf)
   }
   pars1 <- trpars1 / (1 - trpars1)
-  loglik <- tryCatch(
-    DAISIE_loglik_all(
-      pars1 = c(pars1, area_pars),
-      pars2 = pars2,
-      datalist = datalist,
-      methode = methode,
-      CS_version = CS_version,
-      abstolint = abstolint,
-      reltolint = reltolint
-    ),
-    error = function(e) {
-      # The C++ ODE solvers stop after too many right-hand-side evaluations.
-      # This happens for parameter values (e.g. a large x on an island whose
-      # area is tiny for a long time) for which the likelihood of some clade is
-      # far below the resolution of the ODE solution (probabilities < 1e-16):
-      # the likelihood is effectively 0, and any finite value that other
-      # solvers return is numerical noise. Other errors are passed on.
-      if (grepl("too many steps", conditionMessage(e), fixed = TRUE)) {
-        message(
-          "The ODE solver needed too many steps; ",
-          "the loglikelihood of this parameter set is set to -Inf."
-        )
-        return(-Inf)
-      }
-      stop(e)
-    }
-  )
+  # A failed integration (e.g. too many steps for a large x on an island whose
+  # area is tiny for a long time, where the likelihood of some clade is far
+  # below the resolution of the ODE solution) gives -Inf; see
+  # DAISIE_loglik_for_optimizer().
+  loglik <- DAISIE_loglik_for_optimizer(DAISIE_loglik_all(
+    pars1 = c(pars1, area_pars),
+    pars2 = pars2,
+    datalist = datalist,
+    methode = methode,
+    CS_version = CS_version,
+    abstolint = abstolint,
+    reltolint = reltolint
+  ), verbose = pars2[4])
   if (is.nan(loglik) || is.na(loglik)) {
-    message("There are parameter values used which cause numerical problems.")
+    DAISIE_ml_problem("nan", verbose = pars2[4])
     loglik <- -Inf
   }
   return(loglik)
@@ -74,6 +60,7 @@ DAISIE_loglik_all_choosepar_time <- function(trparsopt,
 #'
 #' The area parameters in \code{area_pars} are not estimated.
 #'
+#' @inheritParams DAISIE_ML_output_doc
 #' @inheritParams default_params_doc
 #' @param initparsopt initial values of the parameters to be optimized
 #' @param idparsopt ids (1 to 7) of the parameters to be optimized
@@ -103,7 +90,6 @@ DAISIE_loglik_all_choosepar_time <- function(trparsopt,
 #' @param tolint tolerances of the ODE solver (absolute, relative)
 #' @param jitter amount of jitter on the initial parameters
 #' @param num_cycles number of cycles of the optimization
-#' @param verbose verbosity
 #' @return A data frame with the estimated parameters (\code{lambda_c},
 #' \code{mu}, \code{K}, \code{gamma}, \code{lambda_a}, \code{d}, \code{x}),
 #' the maximum loglikelihood \code{loglik}, the number of estimated parameters
@@ -128,6 +114,7 @@ DAISIE_ML_time <- function(datalist,
                            tolint = c(1E-16, 1E-10),
                            jitter = 0,
                            num_cycles = 1) {
+  verbose <- DAISIE_verbose_level(verbose)
   if (identical(island_ontogeny, "beta")) island_ontogeny <- 1
   if (identical(island_ontogeny, "triangle")) island_ontogeny <- 2
   if (identical(island_ontogeny, "const")) island_ontogeny <- 0
@@ -195,12 +182,22 @@ DAISIE_ML_time <- function(datalist,
   if (jitter > 0) {
     initparsopt <- initparsopt * exp(stats::runif(length(initparsopt), -jitter, jitter))
   }
+  namepars <- c("lambda_c", "mu", "K", "gamma", "lambda_a", "d", "x")
+  print_ml_par_settings(
+    namepars = namepars,
+    idparsopt = idparsopt,
+    idparsfix = idparsfix,
+    idparsnoshift = NA,
+    all_no_shift = NA,
+    verbose = verbose
+  )
   pars2 <- c(res, 11, cond, verbose, island_ontogeny, sea_level)
   trparsopt <- initparsopt / (1 + initparsopt)
   trparsopt[which(initparsopt == Inf)] <- 1
   trparsfix <- parsfix / (1 + parsfix)
   trparsfix[which(parsfix == Inf)] <- 1
-  optimpars <- c(tol, maxiter, verbose)
+  optimpars <- c(tol, maxiter, DAISIE_ddd_verbose(verbose))
+  DAISIE_ml_problems_reset()
 
   out2err <- data.frame(
     lambda_c = NA, mu = NA, K = NA, gamma = NA, lambda_a = NA, d = NA, x = NA,
@@ -223,7 +220,10 @@ DAISIE_ML_time <- function(datalist,
   out <- DDD::optimizer(
     optimmethod = optimmethod,
     optimpars = optimpars,
-    fun = DAISIE_loglik_all_choosepar_time,
+    fun = DAISIE_ml_trace(DAISIE_loglik_all_choosepar_time,
+                          parnames = namepars[idparsopt],
+                          verbose = verbose,
+                          optimmethod = optimmethod),
     trparsopt = trparsopt,
     idparsopt = idparsopt,
     trparsfix = trparsfix,
@@ -238,6 +238,7 @@ DAISIE_ML_time <- function(datalist,
     jitter = jitter,
     num_cycles = num_cycles
   )
+  DAISIE_ml_problems_report(verbose)
   if (out$conv != 0) {
     warning(
       "Optimization has not converged. ",
@@ -273,7 +274,7 @@ DAISIE_ML_time <- function(datalist,
     pars = MLpars1,
     loglik = ML,
     verbose = verbose,
-    parnames = c("lambda^c", "mu", "K", "gamma", "lambda^a", "d", "x"),
+    parnames = namepars,
     type = "island_ML"
   )
   return(out2)
