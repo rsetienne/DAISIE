@@ -167,7 +167,7 @@ DAISIE_DE_solve_branch_series <- function(interval_name,
                  rtol)
     states <- if (length(time) == 2) list(y0, sol$states) else sol$states
   } else {
-    out <- deSolve::ode(y = y0,
+    out <- DAISIE_ode(y = y0,
                         times = time,
                         func = DAISIE_DE_series_rhs,
                         parms = list(pars = parameter,

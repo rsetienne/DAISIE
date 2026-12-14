@@ -39,7 +39,7 @@ DAISIE_DE_loglik_all_choosepar <- function(trparsopt,
     if (min(pars1) < 0) {
       loglik <- -Inf
     } else {
-      loglik <- DAISIE_DE_loglik_CS(pars1 = pars1,
+      loglik <- DAISIE_loglik_for_optimizer(DAISIE_DE_loglik_CS(pars1 = pars1,
                                     pars2 = pars2,
                                     datalist = datalist,
                                     methode = methode,
@@ -47,7 +47,7 @@ DAISIE_DE_loglik_all_choosepar <- function(trparsopt,
                                     reltolint,
                                     equal_extinction = equal_extinction,
                                     sampling = sampling,
-                                    n_method = n_method)
+                                    n_method = n_method))
     }
     if (is.nan(loglik) || is.na(loglik)) {
       message("There are parameter values used which cause numerical problems.\n")

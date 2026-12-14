@@ -67,6 +67,25 @@ at the start), instead of repeating the simulation forever.
 library as the calling session, also when it was loaded with
 `library(DAISIE, lib.loc = ...)` from a library that is not in `.libPaths()`,
 and check that they did.
+* Maximum likelihood: when the ODE solver fails for a parameter set (too many
+steps, no new step size found, step size underflow, singular matrix), the
+loglikelihood of that parameter set is -Inf, with a message, so that the
+optimizer moves on, in all ML functions (`DAISIE_ML()` with all
+`function_to_optimize` and `datatype` options, `DAISIE_ML_IW()`,
+`DAISIE_SR_ML()`, `DAISIE_MW_ML()`, `TRAISIE_ml()` and `DAISIE_A_ML()`).
+Before, only `DAISIE_ML()` with island ontogeny did this; the other functions
+stopped with an error such as "cpp_daisie_cs_runmod: too many steps" and
+returned nothing. Other errors still stop the optimization.
+* Bug fix: when a deSolve solver (`methode = "lsodes"`, `"lsoda"`, `"ode45"`
+etc.) stopped before the end of the integration interval, it only gave a
+warning, and the likelihood functions used the state at the time where it
+stopped as the solution at the end of the interval, giving a wrong
+loglikelihood. Such failures are now detected and treated as solver failures
+(an error in the likelihood functions, -Inf during maximum likelihood).
+* Parallel computation of the likelihood: an error for one clade or island on
+a worker process is passed on as an error (or as -Inf when it is a solver
+failure during maximum likelihood) and no longer switches off parallel
+computation for the rest of the R session.
 
 # DAISIE 5.3.0
 

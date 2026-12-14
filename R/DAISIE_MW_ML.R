@@ -162,7 +162,7 @@ DAISIE_MW_loglik_choosepar <- function(
           old <- DAISIE_parallel_begin(parallel = parallel, cpus = cpus)
           on.exit(DAISIE_parallel_end(old), add = TRUE)
         }
-        loglik <- DAISIE_loglik_CS_islands(
+        loglik <- DAISIE_loglik_for_optimizer(DAISIE_loglik_CS_islands(
           pars1_list = lapply(datalist, function(island) island[[1]]$pars1new),
           pars2 = pars2,
           datalist_list = datalist,
@@ -170,7 +170,7 @@ DAISIE_MW_loglik_choosepar <- function(
           CS_version = CS_version,
           abstolint = abstolint,
           reltolint = reltolint,
-          progress = isTRUE(pars2[4] == 0.5))
+          progress = isTRUE(pars2[4] == 0.5)))
       }
       if(is.nan(loglik) || is.na(loglik))
       {

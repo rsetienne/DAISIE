@@ -474,7 +474,7 @@ DAISIE_loglik_IW <- function(
     if (startsWith(methode, "odeint::")) {
       probs <- .Call("daisie_odeint_iw", probs, brts[(k + 1):(k + 2)], iw_parms, methode, abstolint, reltolint)
     } else {
-      y <- deSolve::ode(y = probs,
+      y <- DAISIE_ode(y = probs,
                         times = brts[(k + 1):(k + 2)],
                         func = DAISIE_loglik_rhs_IW,
                         parms = iw_parms,
@@ -586,7 +586,7 @@ DAISIE_loglik_IW <- function(
     if (startsWith(methode, "odeint::")) {
       probs <- .Call("daisie_odeint_iw", probs, c(min(brts),0), iw_parms, methode, abstolint, reltolint)
     } else {
-      y <- deSolve::ode(y = probs,
+      y <- DAISIE_ode(y = probs,
                         times = c(min(brts), 0),
                         func = DAISIE_loglik_rhs_IW,
                         parms = iw_parms,

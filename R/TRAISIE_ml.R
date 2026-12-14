@@ -329,7 +329,7 @@ TRAISIE_loglik_choosepar <- function(trparsopt,
                                   idparsopt, idparsfix,
                                   idparslist, structure_func)
 
-    loglik <- TRAISIE_loglik_CS(parameter = pars1,
+    loglik <- DAISIE_loglik_for_optimizer(TRAISIE_loglik_CS(parameter = pars1,
                                 datalist = datalist,
                                 methode = methode,
                                 atol = atol,
@@ -341,7 +341,7 @@ TRAISIE_loglik_choosepar <- function(trparsopt,
                                 verbose = verbose,
                                 num_threads = num_threads,
                                 sampling = sampling,
-                                n_integration = n_integration)
+                                n_integration = n_integration))
 
     if (is.nan(loglik) || is.na(loglik)) {
       warning("There are parameter values used which cause

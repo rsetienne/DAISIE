@@ -1853,7 +1853,7 @@ DAISIE_ode_cs <- function(
     probs <- .Call("daisie_odeint_cs", runmod, initprobs, tvec, lx, kk, parsvec[-length(parsvec)], methode, atol, rtol)
   } else if (startsWith(methode, "deSolve_R::")) {
     methode <- substring(methode,12)
-    y <- deSolve::ode(y = initprobs,
+    y <- DAISIE_ode(y = initprobs,
                       times = tvec,
                       func = rhs_func,
                       parms = parsvec,
@@ -1871,7 +1871,7 @@ DAISIE_ode_cs <- function(
     {
       initmod <- "daisie_initmod"
     }
-    y <- deSolve::ode(y = initprobs, parms = c(lx + 0.,kk + 0.), rpar = parsvec[-length(parsvec)],
+    y <- DAISIE_ode(y = initprobs, parms = c(lx + 0.,kk + 0.), rpar = parsvec[-length(parsvec)],
                       times = tvec, func = runmod, initfunc = initmod,
                       ynames = c("SV"), dimens = N + 2, nout = 1, outnames = c("Sum"),
                       dllname = "DAISIE",atol = atol, rtol = rtol, method = methode)[,1:(N + 1)]
@@ -1898,7 +1898,7 @@ DAISIE_ode_FORTRAN <- function(
   } else if (runmod == "daisie_runmod2") {
     lx <- N / 3
   }
-  probs <- deSolve::ode(y = initprobs, parms = c(lx + 0.,kk + 0.), rpar = parsvec[-length(parsvec)],
+  probs <- DAISIE_ode(y = initprobs, parms = c(lx + 0.,kk + 0.), rpar = parsvec[-length(parsvec)],
                         times = tvec, func = runmod, initfunc = "daisie_initmod",
                         ynames = c("SV"), dimens = N + 2, nout = 1, outnames = c("Sum"),
                         dllname = "DAISIE",atol = atol, rtol = rtol, method = methode)[,1:(N + 1)]

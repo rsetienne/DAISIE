@@ -28,7 +28,7 @@ DAISIE_loglik_all_choosepar4 <- function(trparsopt,
     if (min(pars1) < 0 | pars1[pick] > CS_version$par_upper_bound) {
       loglik <- -Inf
     } else {
-      loglik <- DAISIE::DAISIE_loglik_all(
+      loglik <- DAISIE_loglik_for_optimizer(DAISIE::DAISIE_loglik_all(
         pars1 = pars1,
         pars2 = pars2,
         datalist = datalist,
@@ -36,7 +36,7 @@ DAISIE_loglik_all_choosepar4 <- function(trparsopt,
         CS_version = CS_version,
         abstolint = abstolint,
         reltolint = reltolint
-      )
+      ))
     }
     if (is.nan(loglik) || is.na(loglik)) {
       message("There are parameter values used which cause numerical problems.")

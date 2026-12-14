@@ -310,10 +310,10 @@ DAISIE_A_ML <- function(datalist,
     if (any(trparsopt < 0 | trparsopt >= 1)) return(-Inf)
     x <- trparsopt / (1 - trparsopt)
     p <- DA_lik_update_pars(pars, x, estimate)
-    l <- suppressWarnings(DAISIE_A_loglik(
+    l <- DAISIE_loglik_for_optimizer(suppressWarnings(DAISIE_A_loglik(
       p, datalist, method = method, cond = cond,
       warn_equations = Inf, max_equations = max_equations,
-      control = control, cores = cores))
+      control = control, cores = cores)))
     l <- as.numeric(l)
     if (verbose) {
       message(paste(sprintf("%s = %.6g", estimate, x), collapse = ", "),

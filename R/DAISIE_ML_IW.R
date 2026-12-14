@@ -24,7 +24,7 @@ DAISIE_loglik_IW_choosepar <- function(
     if (min(pars1) < 0) {
       loglik <- -Inf
     } else {
-      loglik <- DAISIE_loglik_IW(
+      loglik <- DAISIE_loglik_for_optimizer(DAISIE_loglik_IW(
         pars1 = pars1,
         pars2 = pars2,
         datalist = datalist,
@@ -33,7 +33,7 @@ DAISIE_loglik_IW_choosepar <- function(
         reltolint = reltolint,
         rhs = rhs,
         dd_recolonization = dd_recolonization
-      )
+      ))
     }
     if (is.nan(loglik) || is.na(loglik)) {
       warning("There are parameter values used which cause numerical problems.")
