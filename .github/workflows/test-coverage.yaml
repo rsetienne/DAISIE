@@ -14,6 +14,8 @@ jobs:
     if: "contains(github.event.head_commit.message, '[run ci]') || (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop') || github.event.pull_request"
     env:
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
+      # compile with four processes (the Linux runners have four cores)
+      MAKEFLAGS: "-j4"
 
     steps:
       - uses: actions/checkout@v4
@@ -29,6 +31,12 @@ jobs:
 
       - name: Test coverage
         run: |
+          # covr compiles the C, C++ and Fortran code with -O0 (no
+          # optimization), with which the ODE solvers of DAISIE are 10 to 15
+          # times slower; with -O2 the coverage of the compiled code is still
+          # measured
+          loadNamespace("covr")
+          options(covr.flags = sub("-O0", "-O2", getOption("covr.flags"), fixed = TRUE))
           cov <- covr::package_coverage(
             quiet = FALSE,
             clean = FALSE,
