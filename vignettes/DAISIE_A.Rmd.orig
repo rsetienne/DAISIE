@@ -57,42 +57,42 @@ in R code and output they keep their names:
 
 | Symbol       | In R    | Parameter                                   |
 |:------------:|:--------|:--------------------------------------------|
-| $\lambda^c$  | `lac`   | cladogenesis rate                           |
-| $\mu$        | `mu`    | local extinction rate                       |
-| $K$          | `K`     | carrying capacity per island and clade      |
-| $\gamma$     | `gam`   | colonization rate                           |
-| $\alpha$     | `alpha` | rate of a divergence step                   |
-| $k$          | `k`     | number of divergence steps to a new species |
-| $\delta$     | `disp`  | dispersal rate                              |
+| *λ*^c^       | `lac`   | cladogenesis rate                           |
+| *μ*          | `mu`    | local extinction rate                       |
+| *K*          | `K`     | carrying capacity per island and clade      |
+| *γ*          | `gam`   | colonization rate                           |
+| *α*          | `alpha` | rate of a divergence step                   |
+| *k*          | `k`     | number of divergence steps to a new species |
+| *δ*          | `disp`  | dispersal rate                              |
 
 In DAISIE_A each lineage of the archipelago has a *range*: the set of islands
 on which it occurs. A lineage
 
-* arrives on an island from the mainland: colonization at rate $\gamma$ per
+* arrives on an island from the mainland: colonization at rate *γ* per
   mainland species and per island,
-* spreads to a neighbouring island: dispersal at rate $\delta$ per island
+* spreads to a neighbouring island: dispersal at rate *δ* per island
   population (times the relative weight of that pair of islands),
-* disappears from an island: local extinction at rate $\mu$ per island
+* disappears from an island: local extinction at rate *μ* per island
   population (when the last island is lost, the lineage is extinct),
-* speciates within an island: cladogenesis at rate $\lambda^c$ per island
+* speciates within an island: cladogenesis at rate *λ*^c^ per island
   population; a new species buds off on that island,
 * diverges between islands, and from the mainland: every pair of
-  neighbouring islands in the range has a divergence state from 0 to $k$,
-  which advances at rate $\alpha$ and is reset to 0 by gene flow (dispersal
-  between the two islands). When the pairs that have not yet reached $k$
+  neighbouring islands in the range has a divergence state from 0 to *k*,
+  which advances at rate *α* and is reset to 0 by gene flow (dispersal
+  between the two islands). When the pairs that have not yet reached *k*
   no longer connect the range, the lineage splits into one species per part
   (speciation between islands). The same holds between the mainland and an
-  island, where reaching $k$ is anagenesis: the island population becomes an
+  island, where reaching *k* is anagenesis: the island population becomes an
   endemic species.
 
 Diversity dependence acts per island and per mainland species (clade): events
 that add a species of a clade to an island are multiplied by
-$1 - n/K$, where $n$ is the number of species of that clade on the island.
+1 − *n*/*K*, where *n* is the number of species of that clade on the island.
 
 ## An archipelago of three islands
 
 We take three islands on a line, all within reach of the mainland, and two
-divergence steps ($k = 2$). Time is in millions of years and the archipelago
+divergence steps (*k* = 2). Time is in millions of years and the archipelago
 is 4 million years old.
 
 ```{r layout-figure, echo = FALSE, fig.height = 3.2, fig.cap = "The layout n3_line_k2: three islands on a line, each reached from the mainland."}
@@ -246,13 +246,13 @@ my_datalist <- list(
 ## Estimating the rates with the neural network
 
 `DAISIE_A_NN()` gives the posterior distribution of the six parameters
-$\lambda^c$, $\mu$, $K$, $\gamma$, $\alpha$ and $\delta$ (shared by all
+*λ*^c^, *μ*, *K*, *γ*, *α* and *δ* (shared by all
 islands) from one dataset. It
 uses a network trained on simulated archipelagos of one *layout*: the number
 of islands and how they are connected, which islands the mainland reaches,
-$k$ and the size of the mainland pool. The trained networks are not part of
+*k* and the size of the mainland pool. The trained networks are not part of
 the package; they are downloaded once. The network for our layout (three
-islands on a line, $k = 2$, 1,000 to 10,000 mainland species) is called
+islands on a line, *k* = 2, 1,000 to 10,000 mainland species) is called
 `"n3_line_k2"`:
 
 ```{r layout}
@@ -285,9 +285,9 @@ fit
 The network works with an archipelago age of 1, so its rates are per
 archipelago age; the columns `/T` are per million years (divided by
 `island_age`). All five true rates are inside the 95% credible intervals,
-$\lambda^c$ only just (the true value 1 is near the lower end of its interval).
-$K$ is not limiting in this simulation (`K = Inf`): its posterior only says
-that $K$ is well above the largest number of species of one clade on one
+*λ*^c^ only just (the true value 1 is near the lower end of its interval).
+*K* is not limiting in this simulation (`K = Inf`): its posterior only says
+that *K* is well above the largest number of species of one clade on one
 island.
 
 `plot()` shows the posterior density of each parameter on a logarithmic
@@ -301,9 +301,9 @@ plot(fit, per_time = TRUE, marks = list(true = true_rates))
 ```
 
 The posterior draws are in `fit$draws`; `plot(fit, which = "pairs")` shows how
-the parameters are correlated in the posterior. $\lambda^c$ and $\mu$, which
+the parameters are correlated in the posterior. *λ*^c^ and *μ*, which
 together determine the growth of the clades, are positively correlated;
-$\lambda^c$ and $K$ are negatively correlated, because faster speciation with
+*λ*^c^ and *K* are negatively correlated, because faster speciation with
 a lower carrying capacity gives clades of similar sizes:
 
 ```{r nn-pairs, fig.height = 7, fig.cap = "Posterior draws of the neural network (logarithmic axes, rates per million years)."}
@@ -351,9 +351,9 @@ plot(fit, per_time = TRUE,
 ```
 
 All maximum likelihood estimates are inside the 95% credible intervals of the
-network, and for $\gamma$ and $\delta$ the two estimators nearly coincide. In
-this dataset maximum likelihood is closer to the true values of $\lambda^c$,
-$\mu$ and $\alpha$. The data say little about $\alpha$ (its credible interval
+network, and for *γ* and *δ* the two estimators nearly coincide. In
+this dataset maximum likelihood is closer to the true values of *λ*^c^,
+*μ* and *α*. The data say little about *α* (its credible interval
 spans almost two orders of magnitude), so its posterior median (0.18) can lie
 far from the maximum of the likelihood (0.51). The log likelihood at
 the medians of the network minus the maximum:
@@ -383,7 +383,7 @@ handle for one island.
 
 With a carrying capacity of 15 species per clade and island, the large clades
 level off. Maximum likelihood is not available for this archipelago, but the
-neural network estimates $K$ as well:
+neural network estimates *K* as well:
 
 ```{r dd}
 pars_dd <- DAISIE_A_create_pars(n_islands = 3, lac = 1, mu = 0.3, K = 15,
@@ -401,7 +401,7 @@ fit_dd
 plot(fit_dd, per_time = TRUE, marks = list(true = c(true_rates, K = 15)))
 ```
 
-With diversity dependence $K$ is estimated well (median 14.7, true value 15):
+With diversity dependence *K* is estimated well (median 14.7, true value 15):
 it limits the number of species of the large clades, and the data show it.
 The true values of the other rates are again inside the 95% credible
 intervals.
@@ -428,7 +428,7 @@ data.frame(parameter = fit$summary$parameter,
 ```
 
 The table gives the widths of the 95% credible intervals (log10 units). The
-missing information makes them wider, mostly for $\mu$: extinction is mostly
+missing information makes them wider, mostly for *μ*: extinction is mostly
 estimated from the recent branching times, and missing species remove mostly
 recent branching events.
 
@@ -438,7 +438,7 @@ The network `n3_line_k2` (version 1) was validated on 100,000 simulated
 archipelagos that were not used for training: its 90% credible intervals
 contain the true rate in 90% of the cases for every parameter, also for small
 archipelagos and for incomplete data. The errors of the medians fall with the
-number of species; $K$ is only estimated well where it limits diversity. See
+number of species; *K* is only estimated well where it limits diversity. See
 `models/README.md` in the
 [DAISIE repository](https://github.com/rsetienne/DAISIE/tree/develop/models)
 for the numbers, and `models/training/README.md` for training a network for

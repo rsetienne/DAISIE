@@ -35,7 +35,7 @@ immigrant species and the per capita rate.
 }
 \seealso{
 Other rate calculations:
-\code{\link[=DAISIE_plot_area]{DAISIE_plot_area()}},
+\code{\link[=DAISIE_ggplot_area]{DAISIE_ggplot_area()}},
 \code{\link[=get_ext_rate]{get_ext_rate()}},
 \code{\link[=get_immig_rate]{get_immig_rate()}},
 \code{\link[=island_area]{island_area()}},

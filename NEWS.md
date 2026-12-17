@@ -1,3 +1,26 @@
+# DAISIE 5.5.4
+
+* New exported function `DAISIE_plot_area()`: plots the area of an island
+from its emergence to the present (`current_island_age`), given the area
+parameters (`create_area_pars()`), the island ontogeny and the sea level, as
+used by `DAISIE_sim_time_dep()`. Times of submergence and emergence by the
+sea level are found exactly. It returns the area through time invisibly. The
+internal ggplot2 version used by `DAISIE_plot_pc_rates()` is now called
+`DAISIE_ggplot_area()`.
+* Vignette 'Demo simulating islands': the area plot uses `DAISIE_plot_area()`
+instead of internal functions; the age of the island is called
+`current_island_age`; `par(op)` removed (knitr resets the graphical
+parameters after each chunk); explanation of how the confidence intervals of
+the realized rates are computed. `vignettes/demo_sim.R` and
+`vignettes/demo_sim.html` updated.
+* Vignettes 'Demo simulating islands' and 'DAISIE_A': symbols are written in
+italics (with Unicode Greek letters) instead of LaTeX, which was shown as
+raw code (e.g. `\(N\)`) when MathJax could not be loaded.
+* `DAISIE_realized_rates()`: the documentation explains the confidence
+intervals (exact Poisson intervals divided by the exposure).
+* Documentation of `island_ontogeny`: removed the outdated statement that
+time-dependent estimation is not available (it is, in `DAISIE_ML_CS()`).
+
 # DAISIE 5.5.3
 
 * Vignette 'Demo simulating islands' (`demo_sim`): new examples on the

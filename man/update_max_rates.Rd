@@ -75,7 +75,7 @@ Internal function that updates the all the max rates at time t.
 \code{\link{update_rates}()}
 
 Other rate calculations:
-\code{\link[=DAISIE_plot_area]{DAISIE_plot_area()}},
+\code{\link[=DAISIE_ggplot_area]{DAISIE_ggplot_area()}},
 \code{\link[=get_ana_rate]{get_ana_rate()}},
 \code{\link[=get_ext_rate]{get_ext_rate()}},
 \code{\link[=get_immig_rate]{get_immig_rate()}},
