@@ -1,3 +1,11 @@
+# DAISIE 5.5.3
+
+* Vignette 'Demo simulating islands' (`demo_sim`): new examples on the
+time-dependent model (`DAISIE_sim_time_dep()`, an island whose area grows and
+erodes, with a plot of the area through time) and on the realized rates
+(`DAISIE_realized_rates()`, compared with the rates of the model, including
+how the jump of the extinction rate at submergence is handled).
+
 # DAISIE 5.5.2
 
 * New function `DAISIE_realized_rates()`: the realized per-lineage rates of
