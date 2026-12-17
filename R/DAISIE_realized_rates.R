@@ -106,20 +106,13 @@ DAISIE_event_record <- function(units, mainland_n) {
 #'
 #' @param island_replicates Formatted simulation output.
 #' @param records List with the event record of each replicate.
-#' @param settings The settings of the simulation (see
-#'   DAISIE_sim_time_dep() and DAISIE_sim_cr()); NULL to add them later.
 #' @return island_replicates with element event_record in the first element
-#'   of each replicate.
+#'   of each replicate; the settings of the simulation are added later by
+#'   DAISIE_add_event_settings().
 #' @noRd
-DAISIE_attach_event_records <- function(island_replicates,
-                                        records,
-                                        settings = NULL) {
+DAISIE_attach_event_records <- function(island_replicates, records) {
   for (r in seq_along(island_replicates)) {
-    rec <- records[[r]]
-    if (!is.null(settings)) {
-      rec$settings <- settings
-    }
-    island_replicates[[r]][[1]]$event_record <- rec
+    island_replicates[[r]][[1]]$event_record <- records[[r]]
   }
   return(island_replicates)
 }
@@ -724,6 +717,24 @@ DAISIE_rr_adaptive_tiled <- function(grid, x, R, r, n_min, max_change) {
   return(list(a = grid[starts], b = grid[ends + 1], limited = limited))
 }
 
+# The first time at which the expected number of events L (cumulative, at
+# the times grid) reaches v; 0 if v <= 0, the end of grid if v > the total
+DAISIE_rr_t_first <- function(v, grid, L) {
+  k <- findInterval(v, L, left.open = TRUE) + 1
+  if (k > length(L)) return(grid[length(grid)])
+  if (k <= 1) return(0)
+  grid[k - 1] + (v - L[k - 1]) / (L[k] - L[k - 1]) * (grid[k] - grid[k - 1])
+}
+
+# The last time at which the expected number of events L (cumulative, at the
+# times grid) is v; 0 if v < 0, the end of grid if v >= the total
+DAISIE_rr_t_last <- function(v, grid, L) {
+  k <- findInterval(v, L)
+  if (k >= length(L)) return(grid[length(grid)])
+  if (k < 1) return(0)
+  grid[k] + (v - L[k]) / (L[k + 1] - L[k]) * (grid[k + 1] - grid[k])
+}
+
 # Adaptive sliding windows: centred at steps of step, each with n_min
 # expected events of the model (half before and half after the centre, as
 # far as the island age allows), shrunk symmetrically around the centre when
@@ -738,19 +749,8 @@ DAISIE_rr_adaptive_sliding <- function(grid, x, R, r, n_min, max_change,
   c_rw <- c(0, cumsum(ifelse(use, r * x * len, 0)))
   r_hi <- ifelse(use, r, -Inf)
   r_lo <- ifelse(use, r, Inf)
-  # time at which the expected number reaches v (first and last)
-  t_first <- function(v) {
-    k <- findInterval(v, L, left.open = TRUE) + 1
-    if (k > length(L)) return(total_time)
-    if (k <= 1) return(0)
-    grid[k - 1] + (v - L[k - 1]) / (L[k] - L[k - 1]) * len[k - 1]
-  }
-  t_last <- function(v) {
-    k <- findInterval(v, L)
-    if (k >= length(L)) return(total_time)
-    if (k < 1) return(0)
-    grid[k] + (v - L[k]) / (L[k + 1] - L[k]) * len[k]
-  }
+  t_first <- function(v) DAISIE_rr_t_first(v, grid, L)
+  t_last <- function(v) DAISIE_rr_t_last(v, grid, L)
   rel_range <- function(a, b) {
     i <- max(1, findInterval(a, grid, rightmost.closed = TRUE))
     j <- max(i, min(length(len), findInterval(b, grid, left.open = TRUE)))

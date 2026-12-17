@@ -1,3 +1,34 @@
+# DAISIE 5.5.5
+
+* Tests for the code of versions 5.5.0 to 5.5.4 that the tests did not reach
+(measured with covr: 82% of the new lines were covered, now 99%), which
+also raise the coverage of the package from 81% to 85%:
+  * `test-DAISIE_ML_nan.R`: a loglikelihood that cannot be computed (NaN)
+  is set to -Inf, counted and reported in all ML functions;
+  `DAISIE_ml_trace()` at verbose = 2.
+  * `test-DAISIE_ML_short_runs.R`: short optimizations (one parameter, few
+  iterations) with `DAISIE_SR_ML_CS()`, `DAISIE_MW_ML()`, the relaxed-rate
+  model (`DAISIE_ML4()`), `TRAISIE_ml()`, the equilibrium model
+  (`eqmodel = 1`), two types of species with `cond = 1`, DAISIE_DE with
+  equal extinction rates, and `DAISIE_A_ML()`.
+  * `test-DAISIE_eq.R`: the parameters of `DAISIE_eq()` (all eqmodels) give
+  the equilibrium of the deterministic model.
+  * `test-DAISIE_loglik_output.R`: the loglikelihoods of the clades and the
+  island at verbose = 3 (one and two types, time-dependent, DAISIE_DE,
+  shifts), the messages about numerical problems (`checkprobs()`,
+  `logcondprob()`, island-wide conditioning), `DAISIE_ode_FORTRAN()`, and
+  the errors returned by a parallel worker.
+  * More tests of `DAISIE_realized_rates()` (models per replicate, invalid
+  models, triangular ontogeny, diversity-dependent recolonization, event
+  records of the GW and IW models, adaptive sliding windows at the start and
+  end of the history) and of `DAISIE_plot_area()` and the internal ggplot2
+  plots used by `DAISIE_plot_pc_rates()`.
+* `DAISIE_realized_rates()`: the computation of the times at which the
+expected number of events is reached is in separate internal functions
+(tested directly); the unused argument `settings` of an internal function
+is removed. Its tests use the C++ simulation where the R simulation is not
+needed (9 s instead of 54 s without the CI-only test).
+
 # DAISIE 5.5.4
 
 * New exported function `DAISIE_plot_area()`: plots the area of an island
