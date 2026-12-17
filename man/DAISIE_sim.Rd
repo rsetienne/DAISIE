@@ -27,6 +27,7 @@ DAISIE_sim_cr(
   files_to_write = FALSE,
   use_rcpp = FALSE,
   dd_recolonization = FALSE,
+  record_events = FALSE,
   ...
 )
 }
@@ -172,6 +173,14 @@ is not diversity dependent, because it adds no species.
 factor, as in DAISIE up to version 5.0.3. For the clade-specific
 likelihood this is element \code{dd_recolonization} of \code{CS_version}
 (see \code{\link{create_CS_version}}).}
+
+\item{record_events}{Logical. \code{TRUE} stores the events of each
+replicate (colonizations, cladogenesis, anagenesis and extinctions, with
+their times and the numbers of species and immigrants of the clade,
+island or guild before and after them) and the settings of the
+simulation in the element \code{event_record} of the first element of
+the replicate, for \code{\link{DAISIE_realized_rates}()}. Only for one
+type of species. Default \code{FALSE}.}
 
 \item{...}{Any arguments to pass on to plotting functions.}
 }

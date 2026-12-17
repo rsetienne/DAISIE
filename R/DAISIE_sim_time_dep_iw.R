@@ -22,8 +22,10 @@ DAISIE_sim_time_dep_iw <- function(total_time,
                                    cond,
                                    verbose,
                                    use_rcpp = FALSE,
-                                   dd_recolonization = FALSE) {
+                                   dd_recolonization = FALSE,
+                                   record_events = FALSE) {
   island_replicates <- list()
+  records <- list()
   area_windows <- get_area_windows(
     total_time = total_time,
     area_pars = area_pars,
@@ -64,6 +66,10 @@ DAISIE_sim_time_dep_iw <- function(total_time,
       present <- which(stac_vec != 0)
       number_present <- length(present)
     }
+    if (record_events) {
+      records[[rep]] <- DAISIE_event_record(list(island_replicates[[rep]]),
+                                            mainland_n = M)
+    }
     if (verbose == TRUE) {
       message("Island replicate ", rep)
     }
@@ -74,6 +80,10 @@ DAISIE_sim_time_dep_iw <- function(total_time,
     M = M,
     sample_freq = sample_freq,
     verbose = verbose)
+  if (record_events) {
+    island_replicates <- DAISIE_attach_event_records(island_replicates,
+                                                     records)
+  }
 
   return(island_replicates)
 }

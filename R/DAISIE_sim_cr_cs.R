@@ -19,8 +19,13 @@ DAISIE_sim_cr_cs <- function(total_time,
                              verbose,
                              files_to_write = 0,
                              use_rcpp = FALSE,
-                             dd_recolonization = FALSE) {
+                             dd_recolonization = FALSE,
+                             record_events = FALSE) {
   island_replicates <- list()
+  records <- list()
+  if (record_events && length(pars) != 5) {
+    stop("record_events is only available for one type of species.")
+  }
   if (length(pars) == 5) {
     for (rep in 1:replicates) {
       island_replicates[[rep]] <- list()
@@ -48,6 +53,9 @@ DAISIE_sim_cr_cs <- function(total_time,
         number_present <- length(present)
       }
       island_replicates[[rep]] <- full_list
+      if (record_events) {
+        records[[rep]] <- DAISIE_event_record(full_list, mainland_n = 1)
+      }
       #print(format(object.size(island_replicates[[rep]]), units = "auto"))
       if (verbose == TRUE) {
         message("Island replicate ", rep)
@@ -149,6 +157,10 @@ DAISIE_sim_cr_cs <- function(total_time,
     }
   }
   if(is.list(island_replicates[[1]][[1]][[1]])) island_replicates <- lapply(island_replicates, `[[`, 1)
+  if (record_events) {
+    island_replicates <- DAISIE_attach_event_records(island_replicates,
+                                                     records)
+  }
   if(files_to_write > 0) {
     save(island_replicates, file = 'DAISIE_sims_formatted.Rdata')
   }
