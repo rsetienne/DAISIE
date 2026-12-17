@@ -111,6 +111,7 @@ DAISIE_sim_time_dep <- function(
   verbose = TRUE,
   use_rcpp = FALSE,
   dd_recolonization = FALSE,
+  record_events = FALSE,
   ...) {
   check_cond_attainable(cond = cond,
                         n_mainland = M,
@@ -203,7 +204,8 @@ DAISIE_sim_time_dep <- function(
       cond = cond,
       verbose = verbose,
       use_rcpp = use_rcpp,
-      dd_recolonization = dd_recolonization)
+      dd_recolonization = dd_recolonization,
+      record_events = record_events)
   }
   if (divdepmodel == "CS") {
     island_replicates <- DAISIE_sim_time_dep_cs(
@@ -224,7 +226,8 @@ DAISIE_sim_time_dep <- function(
       cond = cond,
       verbose = verbose,
       use_rcpp = use_rcpp,
-      dd_recolonization = dd_recolonization)
+      dd_recolonization = dd_recolonization,
+      record_events = record_events)
   }
   if (divdepmodel == "GW") {
     island_replicates <- DAISIE_sim_time_dep_gw(
@@ -245,7 +248,26 @@ DAISIE_sim_time_dep <- function(
       extcutoff = extcutoff,
       verbose = verbose,
       use_rcpp = use_rcpp,
-      dd_recolonization = dd_recolonization)
+      dd_recolonization = dd_recolonization,
+      record_events = record_events)
+  }
+  if (record_events) {
+    # the settings needed for the model rates of DAISIE_realized_rates()
+    island_replicates <- DAISIE_add_event_settings(
+      island_replicates,
+      list(simulation = "time_dep",
+           divdepmodel = divdepmodel,
+           total_time = total_time,
+           M = M,
+           pars = pars,
+           hyper_pars = hyper_pars,
+           area_pars = area_pars,
+           island_ontogeny = island_ontogeny,
+           sea_level = sea_level,
+           peak = peak,
+           extcutoff = extcutoff,
+           dd_recolonization = dd_recolonization,
+           num_guilds = num_guilds))
   }
   if (plot_sims == TRUE) {
     DAISIE_plot_sims(

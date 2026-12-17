@@ -1,3 +1,36 @@
+# DAISIE 5.5.3
+
+* Vignette 'Demo simulating islands' (`demo_sim`): new examples on the
+time-dependent model (`DAISIE_sim_time_dep()`, an island whose area grows and
+erodes, with a plot of the area through time) and on the realized rates
+(`DAISIE_realized_rates()`, compared with the rates of the model, including
+how the jump of the extinction rate at submergence is handled).
+
+# DAISIE 5.5.2
+
+* New function `DAISIE_realized_rates()`: the realized per-lineage rates of
+colonization (per mainland species), cladogenesis, extinction (per island
+species) and anagenesis (per non-endemic species) in a simulation, estimated
+by counting the events in time windows and dividing by the time the lineages
+at risk spent on the island, for each replicate, with 95% confidence
+intervals. For comparison it gives the per-lineage rates of the model in the
+same windows, along the simulated history (realized diversity and island
+area), with the parameters of the simulation or with other parameters, e.g.
+estimated with `DAISIE_ML()` (one set for all replicates or one per
+replicate). By default the windows are adaptive: each one ends where the
+model expects 25 events (`n_min`), or earlier, before the rate of the model
+changes by more than 10% (`max_change`) within it; the windows divide the
+island age (`method = "tiled"`) or overlap (`method = "sliding"`).
+Alternatively a window width can be given.
+* `DAISIE_sim_time_dep()` and `DAISIE_sim_cr()` (CS, IW and GW, one type of
+species, R and C++ code): new argument `record_events`. With `TRUE` each
+replicate stores its events (time, type, and the numbers of species and
+non-endemic species of the clade, island or guild before and after the
+event) and the settings of the simulation in `[[1]]$event_record`, for
+`DAISIE_realized_rates()`. The events are decoded from the
+species-through-time table of each clade, which has one row per event. The
+default `FALSE` leaves the output unchanged.
+
 # DAISIE 5.5.1
 
 * Continuous integration: the test-coverage job compiles the C, C++ and

@@ -18,6 +18,7 @@ default_params_doc(
   plot_sims,
   verbose,
   dd_recolonization,
+  record_events,
   area_pars,
   hyper_pars,
   island_ontogeny,
@@ -252,6 +253,14 @@ is not diversity dependent, because it adds no species.
 factor, as in DAISIE up to version 5.0.3. For the clade-specific
 likelihood this is element \code{dd_recolonization} of \code{CS_version}
 (see \code{\link{create_CS_version}}).}
+
+\item{record_events}{Logical. \code{TRUE} stores the events of each
+replicate (colonizations, cladogenesis, anagenesis and extinctions, with
+their times and the numbers of species and immigrants of the clade,
+island or guild before and after them) and the settings of the
+simulation in the element \code{event_record} of the first element of
+the replicate, for \code{\link{DAISIE_realized_rates}()}. Only for one
+type of species. Default \code{FALSE}.}
 
 \item{area_pars}{A named list containing area and sea level parameters as
 created by \code{\link{create_area_pars}()}:

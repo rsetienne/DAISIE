@@ -137,7 +137,154 @@ island_replicates_2types <- DAISIE_sim_cr(
 DAISIE_plot_sims(island_replicates_2types)
 ```                
 
-This produces a figure similar to Fig. 2, with three plots: 
-one for the total number of species,  one for species of type 1 and one for species of type 2. Accessing each island replicate 
- individually (e.g. island_replicates_2types[[15]]) shows information on branching times and 
+This produces a figure similar to Fig. 2, with three plots:
+one for the total number of species,  one for species of type 1 and one for species of type 2. Accessing each island replicate
+ individually (e.g. island_replicates_2types[[15]]) shows information on branching times and
  species-through-time tables for total, type 1 species and type 2 species.
+
+### Example 5.4 – Simulating `r n_replicates` islands whose area changes through time
+
+In the time-dependent model (`DAISIE_sim_time_dep()`) the area of the island
+changes through time, and with it the rates. The area follows the ontogeny of
+the island, `"beta"` (the island emerges, grows to its maximum area and then
+erodes) or `"triangle"` (linear growth and decline), and/or a sinusoidal
+change of the sea level (`"sine"`). The shape is set with
+`create_area_pars()`: the maximum and current area, the time of the peak as a
+proportion of the total lifespan of the island (which must be longer than the
+simulated time), the amplitude and frequency of the sea-level oscillation, and
+the slope of the island. The cladogenesis rate is proportional to $A^d$ and
+the extinction rate to $A^{-x}$, with the exponents $d$ and $x$ given by
+`create_hyper_pars()`, and the carrying capacity of a clade is $K A$, so that
+$K$ is a density (per unit of area). Here the island is 10 million years old,
+reached its maximum area of 5000 km² 3.6 million years after its emergence,
+and has eroded to 1500 km² today:
+
+```{r}
+area_pars <- create_area_pars(
+  max_area = 5000,
+  current_area = 1500,
+  proportional_peak_t = 0.3,
+  total_island_age = 12,
+  sea_level_amplitude = 0,
+  sea_level_frequency = 0,
+  island_gradient_angle = 0
+)
+hyper_pars <- create_hyper_pars(d = 0.25, x = 0.15)
+island_age_time <- 10
+```
+
+```{r fig.width=7, fig.height=4}
+time_since_emergence <- seq(0, island_age_time, length.out = 501)
+peak <- DAISIE:::calc_peak(total_time = island_age_time, area_pars = area_pars)
+area <- sapply(time_since_emergence, function(t) {
+  DAISIE:::island_area(timeval = t, total_time = island_age_time,
+                       area_pars = area_pars, peak = peak,
+                       island_ontogeny = 1, sea_level = 0)
+})
+plot(island_age_time - time_since_emergence, area, type = "l",
+     xlim = c(island_age_time, 0), xlab = "Time before present",
+     ylab = "Island area")
+```
+
+The simulation stores the events of each replicate (`record_events = TRUE`)
+for the realized rates below, and uses the faster C++ code
+(`use_rcpp = TRUE`):
+
+```{r fig.width=7, fig.height=7}
+set.seed(42)
+island_replicates_time <- DAISIE_sim_time_dep(
+  time = island_age_time,
+  M = n_mainland_species,
+  pars = c(0.1, 1.5, 0.02, 0.005, 0.3), # lambda^c, mu, K (per area), gamma, lambda^a
+  replicates = n_replicates,
+  area_pars = area_pars,
+  hyper_pars = hyper_pars,
+  island_ontogeny = "beta",
+  sea_level = "const",
+  plot_sims = FALSE,
+  verbose = FALSE,
+  record_events = TRUE,
+  use_rcpp = TRUE
+)
+DAISIE_plot_sims(island_replicates_time)
+```
+
+The number of species rises quickly while the island grows and then levels
+off: as the island erodes, cladogenesis slows down (its rate is proportional
+to $A^d$, and the carrying capacity $K A$ of the clades shrinks) and
+extinction speeds up (its rate is proportional to $A^{-x}$).
+
+### Example 5.5 – Realized rates of colonization, cladogenesis, anagenesis and extinction
+
+How fast did the simulated islands actually gain and lose species?
+`DAISIE_realized_rates()` estimates the realized per-lineage rates in a
+simulation made with `record_events = TRUE`. It counts the colonizations,
+cladogenesis, anagenesis and extinction events in time windows and divides
+each count by the time that the lineages at risk spent on the island in the
+window: the mainland species for colonization, the island species for
+cladogenesis and extinction, and the non-endemic species for anagenesis. For
+the same windows it gives the per-lineage rate of the model, integrated along
+the simulated history (the diversity of each clade and the island area
+through time), so that one can see how the realized rates scatter around the
+rates of the model, and how both change with the ontogeny of the island. Each
+window ends where the model expects 25 events (argument `n_min`), or earlier
+if the rate of the model changes by more than 10% within it (argument
+`max_change`); the windows are therefore long when there are few lineages and
+short when there are many, and the realized rate has a relative error of
+about 20%. With diversity dependence, the rates include the factor
+$1 - N / (K A)$ of the realized diversity $N$, so the per-lineage
+cladogenesis rate falls as the island fills up and erodes. When an island is
+submerged (area 0, possible with sea-level change), the extinction rate jumps
+to its cutoff (argument `extcutoff`) and all species go extinct almost
+instantly; such a window contains many extinctions in a very short time, and
+the rate of the model, which is integrated up to the exact moment of
+submergence, accounts for them.
+
+```{r fig.width=7, fig.height=7}
+rates <- DAISIE_realized_rates(island_replicates_time)
+head(rates[rates$rate == "cladogenesis" & rates$replicate == 1, ])
+op <- par(mfrow = c(2, 2), mar = c(4, 4.5, 2, 1))
+for (type in c("colonization", "cladogenesis", "anagenesis", "extinction")) {
+  r <- rates[rates$replicate == 1 & rates$rate == type & !is.na(rates$realized), ]
+  plot(r$time, r$realized, type = "n", xlim = c(island_age_time, 0),
+       ylim = c(0, 2 * max(c(r$realized, r$model))),
+       xlab = "Time before present", ylab = "Rate per lineage", main = type)
+  segments(r$time, r$lower, r$time, r$upper, col = "grey")
+  segments(r$time_start, r$model, r$time_end, r$model, col = "red", lwd = 2)
+  points(r$time, r$realized, pch = 16, cex = 0.6)
+}
+par(op)
+```
+
+The black points are the realized rates of the first replicate with their 95%
+confidence intervals (grey, columns `lower` and `upper`), the red lines the
+rates of the model in the same windows. The first windows are short, because
+the island grows quickly and the rates of the model change quickly; they
+contain few events, so their realized rates are very uncertain. Colonization
+and anagenesis have few events in total and therefore only one or two
+windows. `attr(rates, "windows")` summarizes the windows. Overlapping windows are
+obtained with `method = "sliding"`, and windows of a given width with
+argument `window`.
+
+The realized rates can also be compared with the rates of other parameters,
+for example the maximum likelihood estimates obtained from the species at the
+present (argument `model`, a data frame as returned by `DAISIE_ML()`, with
+one row for all replicates or one row per replicate). The rates of the
+estimates are then computed along the same simulated history, which shows how
+well the rates through time are recovered from the extant species:
+
+```{r eval = FALSE}
+estimates <- DAISIE_ML(
+  datalist = island_replicates_time[[1]],
+  initparsopt = c(0.1, 1.5, 0.02, 0.005, 0.3, 0.25, 0.15),
+  idparsopt = 1:7,
+  parsfix = NULL,
+  idparsfix = NULL,
+  island_ontogeny = "beta",
+  area_pars = area_pars,
+  ddmodel = 11
+)
+rates_estimates <- DAISIE_realized_rates(island_replicates_time,
+                                         model = estimates,
+                                         replicates = 1)
+```

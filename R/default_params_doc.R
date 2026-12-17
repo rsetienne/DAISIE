@@ -80,6 +80,13 @@
 #'   factor, as in DAISIE up to version 5.0.3. For the clade-specific
 #'   likelihood this is element \code{dd_recolonization} of \code{CS_version}
 #'   (see \code{\link{create_CS_version}}).
+#' @param record_events Logical. \code{TRUE} stores the events of each
+#'   replicate (colonizations, cladogenesis, anagenesis and extinctions, with
+#'   their times and the numbers of species and immigrants of the clade,
+#'   island or guild before and after them) and the settings of the
+#'   simulation in the element \code{event_record} of the first element of
+#'   the replicate, for \code{\link{DAISIE_realized_rates}()}. Only for one
+#'   type of species. Default \code{FALSE}.
 #' @param verbose A numeric vector of length 1, which in simulations and
 #'   `DAISIEdataprep()` can be `1` or `0`, where `1` gives intermediate output
 #'   should be printed.
@@ -617,6 +624,7 @@ default_params_doc <- function(
   plot_sims,
   verbose,
   dd_recolonization,
+  record_events,
   area_pars,
   hyper_pars,
   island_ontogeny,
