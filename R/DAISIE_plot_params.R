@@ -1,7 +1,10 @@
 #### THESE FUNCTIONS NEED MORE TESTING
 
 
-#' Plots island area function through time
+#' Plots island area function through time with ggplot2
+#'
+#' Used by \code{DAISIE_plot_pc_rates()}; see \code{\link{DAISIE_plot_area}()}
+#' for the exported plot of the area.
 #'
 #' @inheritParams default_params_doc
 #'
@@ -9,12 +12,12 @@
 #'
 #' @return a plot with the area size through time
 #' @keywords internal
-DAISIE_plot_area <- function(total_time,
-                             area_pars,
-                             peak,
-                             island_ontogeny = "beta",
-                             resolution,
-                             sea_level = "const") {
+DAISIE_ggplot_area <- function(total_time,
+                               area_pars,
+                               peak,
+                               island_ontogeny = "beta",
+                               resolution,
+                               sea_level = "const") {
   testit::assert(is_island_ontogeny_input(island_ontogeny))
   island_ontogeny <- translate_island_ontogeny(
     island_ontogeny = island_ontogeny

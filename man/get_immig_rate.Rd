@@ -70,7 +70,7 @@ Proceedings of the Royal Society of London B: Biological Sciences 281.1784 (2014
 }
 \seealso{
 Other rate calculations:
-\code{\link[=DAISIE_plot_area]{DAISIE_plot_area()}},
+\code{\link[=DAISIE_ggplot_area]{DAISIE_ggplot_area()}},
 \code{\link[=get_ana_rate]{get_ana_rate()}},
 \code{\link[=get_ext_rate]{get_ext_rate()}},
 \code{\link[=island_area]{island_area()}},
