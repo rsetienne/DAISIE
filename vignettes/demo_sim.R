@@ -78,3 +78,76 @@ island_replicates_2types <- DAISIE_sim_cr(
 )
 DAISIE_plot_sims(island_replicates_2types)
 
+## -----------------------------------------------------------------------------
+area_pars <- create_area_pars(
+  max_area = 5000,
+  current_area = 1500,
+  proportional_peak_t = 0.3,
+  total_island_age = 12,
+  sea_level_amplitude = 0,
+  sea_level_frequency = 0,
+  island_gradient_angle = 0
+)
+hyper_pars <- create_hyper_pars(d = 0.25, x = 0.15)
+island_age_time <- 10
+
+## ----fig.width=7, fig.height=4------------------------------------------------
+time_since_emergence <- seq(0, island_age_time, length.out = 501)
+peak <- DAISIE:::calc_peak(total_time = island_age_time, area_pars = area_pars)
+area <- sapply(time_since_emergence, function(t) {
+  DAISIE:::island_area(timeval = t, total_time = island_age_time,
+                       area_pars = area_pars, peak = peak,
+                       island_ontogeny = 1, sea_level = 0)
+})
+plot(island_age_time - time_since_emergence, area, type = "l",
+     xlim = c(island_age_time, 0), xlab = "Time before present",
+     ylab = "Island area")
+
+## ----fig.width=7, fig.height=7------------------------------------------------
+set.seed(42)
+island_replicates_time <- DAISIE_sim_time_dep(
+  time = island_age_time,
+  M = n_mainland_species,
+  pars = c(0.1, 1.5, 0.02, 0.005, 0.3), # lambda^c, mu, K (per area), gamma, lambda^a
+  replicates = n_replicates,
+  area_pars = area_pars,
+  hyper_pars = hyper_pars,
+  island_ontogeny = "beta",
+  sea_level = "const",
+  plot_sims = FALSE,
+  verbose = FALSE,
+  record_events = TRUE,
+  use_rcpp = TRUE
+)
+DAISIE_plot_sims(island_replicates_time)
+
+## ----fig.width=7, fig.height=7------------------------------------------------
+rates <- DAISIE_realized_rates(island_replicates_time)
+head(rates[rates$rate == "cladogenesis" & rates$replicate == 1, ])
+op <- par(mfrow = c(2, 2), mar = c(4, 4.5, 2, 1))
+for (type in c("colonization", "cladogenesis", "anagenesis", "extinction")) {
+  r <- rates[rates$replicate == 1 & rates$rate == type & !is.na(rates$realized), ]
+  plot(r$time, r$realized, type = "n", xlim = c(island_age_time, 0),
+       ylim = c(0, 2 * max(c(r$realized, r$model))),
+       xlab = "Time before present", ylab = "Rate per lineage", main = type)
+  segments(r$time, r$lower, r$time, r$upper, col = "grey")
+  segments(r$time_start, r$model, r$time_end, r$model, col = "red", lwd = 2)
+  points(r$time, r$realized, pch = 16, cex = 0.6)
+}
+par(op)
+
+## ----eval = FALSE-------------------------------------------------------------
+# estimates <- DAISIE_ML(
+#   datalist = island_replicates_time[[1]],
+#   initparsopt = c(0.1, 1.5, 0.02, 0.005, 0.3, 0.25, 0.15),
+#   idparsopt = 1:7,
+#   parsfix = NULL,
+#   idparsfix = NULL,
+#   island_ontogeny = "beta",
+#   area_pars = area_pars,
+#   ddmodel = 11
+# )
+# rates_estimates <- DAISIE_realized_rates(island_replicates_time,
+#                                          model = estimates,
+#                                          replicates = 1)
+
