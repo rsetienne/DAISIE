@@ -34,7 +34,7 @@ DAISIE_plot_pc_rates <- function(total_time,
   K <- pars[3]
   gam <- pars[4]
 
-  area_plot <- DAISIE_plot_area(
+  area_plot <- DAISIE_ggplot_area(
     total_time = total_time,
     area_pars = area_pars,
     peak = peak,

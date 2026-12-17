@@ -159,8 +159,13 @@ DAISIE_add_event_settings <- function(island_replicates, settings) {
 #'   numbers of species and immigrants of each clade through time, and the
 #'   island area), divided by the same exposure. With diversity dependence
 #'   it includes the factor (1 - N / K) of the realized diversity N. The
-#'   realized rate estimates the model rate; it has a Poisson error, shown as
-#'   the 95\% confidence interval.
+#'   realized rate estimates the model rate. If the per-lineage rate is
+#'   constant within the window, the number of events n is Poisson
+#'   distributed with mean rate times exposure E. The 95\% confidence
+#'   interval is the exact (Garwood) interval of a Poisson mean divided by
+#'   the exposure: from \code{qgamma(0.025, n) / E} (0 if n = 0) to
+#'   \code{qgamma(0.975, n + 1) / E}. It is approximate, because the
+#'   exposure itself depends on the events.
 #'
 #'   The rates are computed for each replicate separately, with windows
 #'   chosen for each replicate and rate. A window must be large enough that
@@ -221,7 +226,7 @@ DAISIE_add_event_settings <- function(island_replicates, settings) {
 #'   \item{realized}{the realized per-lineage rate, events / exposure (NA
 #'     without exposure)}
 #'   \item{lower, upper}{95\% confidence interval of the realized rate
-#'     (Poisson)}
+#'     (exact Poisson interval, see Details)}
 #'   \item{expected}{the expected number of events of the model}
 #'   \item{model}{the per-lineage rate of the model, expected / exposure}
 #'   \item{limited_by}{what set the width of the window: \code{"events"}
@@ -441,17 +446,7 @@ DAISIE_rr_area_fun <- function(model) {
   }
   area <- vapply(grid, area_at, numeric(1))
   # times at which the area becomes 0 or positive, by bisection
-  change <- which(diff(area > 0) != 0)
-  breaks <- vapply(change, function(i) {
-    lo <- grid[i]
-    hi <- grid[i + 1]
-    positive_lo <- area[i] > 0
-    for (k in 1:50) {
-      m <- (lo + hi) / 2
-      if ((area_at(m) > 0) == positive_lo) lo <- m else hi <- m
-    }
-    if (positive_lo) hi else lo
-  }, numeric(1))
+  breaks <- area_zero_crossings(area_at = area_at, grid = grid, area = area)
   grid <- c(grid, breaks)
   area <- c(area, rep(0, length(breaks)))
   o <- order(grid)
