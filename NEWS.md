@@ -1,3 +1,25 @@
+# DAISIE 5.5.8
+
+* `TRAISIE_sim_CS()` lost species: when a mainland species colonized the
+island again after its earlier colonists had become endemic species (no
+non-endemic species left), `TRAISIE_create_island()` made a clade for each
+colonization but returned only the first, so the species of the other
+colonizations were missing from the island (they were still counted in
+`stt_all`). In a test with one mainland species (cladogenesis 1.2,
+extinction 0.3, colonization 0.2, 3 time units), 17 of 122 islands with
+species lost 1 to 73 species. All these clades are now kept as separate
+clades of the island (each with its own phylogeny, traits and root state);
+`not_present_by_state` still counts mainland species, so such an island
+has more clades than mainland species present. The number of species at
+the present of `stt_all` is now always that of the clades (a non-endemic
+species of a clade with `stac = 3` is not in its branching times, as in
+DAISIE).
+* `DAISIE_sim_MW()` ignored its argument `divdepmodel` and always simulated
+clade-specific diversity dependence; `divdepmodel = "IW"` now simulates
+island-wide diversity dependence (other values give an error). The table of
+local parameters in its messages is printed with one line per island
+(before, all values were printed without separators).
+
 # DAISIE 5.5.7
 
 * Bug fixes found with the tests of 5.5.6:

@@ -1,3 +1,18 @@
+#' Format the species of one mainland species on the island as clade(s)
+#'
+#' @param stt_table The species-through-time table of the mainland species.
+#' @param total_time The island age.
+#' @param island_spec The matrix of the species on the island.
+#' @param mainland,trait_pars,num_observed_states,num_hidden_states As in
+#'   \code{TRAISIE_sim_core()}.
+#' @return The clade (a list as for DAISIE, with in addition
+#'   \code{island_spec}, \code{root_state}, \code{traits},
+#'   \code{sampling_fraction} and \code{phylogeny}). When the mainland
+#'   species colonized the island more than once and the earlier colonists
+#'   became endemic species before it colonized again (no non-endemic
+#'   species is left), the species of each colonization form a clade of
+#'   their own: the first is returned, the others are in its element
+#'   \code{other_clades}.
 #' @keywords internal
 TRAISIE_create_island <- function(stt_table,
                                   total_time,
@@ -197,7 +212,15 @@ TRAISIE_create_island <- function(stt_table,
 
     island_clades_info <- island_clades_info[keep]
 
+    # the clades of the separate colonizations of this mainland species (all
+    # of them, not only the first, otherwise their species would be lost)
     island <- island_clades_info[[1]]
+    if (length(island_clades_info) > 1) {
+      island$other_clades <- lapply(island_clades_info[-1], function(clade) {
+        clade$stt_table <- NULL
+        clade
+      })
+    }
   }
 
   return(island)

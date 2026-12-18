@@ -263,3 +263,49 @@ test_that("DAISIE_sim_MW: the local rates of the models", {
                            sigmoidal_par = "colonisation"),
                "Insufficient number of parameters")
 })
+
+test_that("DAISIE_sim_MW: island-wide diversity dependence and messages", {
+  utils::data(archipelago_data, package = "DAISIE")
+  data2 <- archipelago_data[1:2, ]
+  pars <- c(0.025, 0.249, 1.873, 0.145, 50, 0.3, 51.37, 0.254, 0.047, 0.416)
+  # the model is passed on to DAISIE_sim()
+  models <- character(0)
+  testthat::local_mocked_bindings(
+    DAISIE_sim = function(time, M, pars, replicates, divdepmodel, ...) {
+      models <<- c(models, divdepmodel)
+      list(list(list(island_age = time, not_present = M)))
+    },
+    .package = "DAISIE"
+  )
+  msgs <- testthat::capture_messages(
+    DAISIE_sim_MW(archipelago_data = data2, M = 20, pars = pars,
+                  replicates = 1, divdepmodel = "IW"))
+  expect_equal(models, c("IW", "IW"))
+  # the local parameters are printed as a table, one line per archipelago
+  table_lines <- unlist(strsplit(msgs[2], "\n"))
+  expect_length(table_lines, 3)
+  expect_match(table_lines[1], "lambda_c")
+  expect_match(table_lines[2], as.character(data2$Archipelago[1]))
+  expect_match(table_lines[3], as.character(data2$Archipelago[2]))
+  expect_error(DAISIE_sim_MW(archipelago_data = data2, M = 20, pars = pars,
+                             replicates = 1, divdepmodel = "GW"),
+               "divdepmodel must be 'CS' or 'IW'")
+})
+
+test_that("DAISIE_sim_MW: a short simulation with island-wide diversity dependence", {
+  utils::data(archipelago_data, package = "DAISIE")
+  data2 <- archipelago_data[1:2, ]
+  pars <- c(0.025, 0.249, 1.873, 0.145, 50, 0.3, 51.37, 0.254, 0.047, 0.416)
+  set.seed(2)
+  suppressMessages(
+    sims <- DAISIE_sim_MW(archipelago_data = data2, M = 20, pars = pars,
+                          replicates = 1, divdepmodel = "IW")
+  )
+  for (i in 1:2) {
+    top <- sims[[i]][[1]][[1]]
+    # the island-wide format has the table of branching times
+    expect_false(is.null(top$brts_table))
+    expect_equal(top$area, data2$Area[i])
+    expect_equal(top$name, as.character(data2$Archipelago[i]))
+  }
+})
