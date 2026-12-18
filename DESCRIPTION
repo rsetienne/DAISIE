@@ -16,7 +16,6 @@ Imports:
     rootSolve,
     RcppParallel,
     stats,
-    subplex,
     tensor,
     testit,
     utils,

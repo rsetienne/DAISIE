@@ -19,6 +19,12 @@ clade-specific diversity dependence; `divdepmodel = "IW"` now simulates
 island-wide diversity dependence (other values give an error). The table of
 local parameters in its messages is printed with one line per island
 (before, all values were printed without separators).
+* `DAISIE_plot_input()` could fail when `age` was omitted and a clade's
+crown coincided with island emergence. Crown nodes now stay distinct
+when they have the same age. Colonization times are matched to clades
+by name, including when the input list is out of alphabetical order.
+* Removed the unused direct dependency on `subplex`. The `subplex`
+optimization method is available through `DDD::optimizer()`.
 
 # DAISIE 5.5.7
 

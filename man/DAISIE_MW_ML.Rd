@@ -105,8 +105,8 @@ and \code{"ode45"} from \code{\link[deSolve]{ode}()} for
 \code{\link{DAISIE_ML_IW}()}.}
 
 \item{optimmethod}{Method used in likelihood optimization. Default is
-"subplex" (see subplex package). Alternative is 'simplex' which was the
-method in previous versions.}
+"subplex" (see \code{\link[DDD]{optimizer}()}). Previous versions
+used 'simplex', which is still available.}
 
 \item{CS_version}{a numeric or list. Default is CS_version = list(model = 1,
 function_to_optimize = 'DAISIE'), but for a relaxed-rate model the list can

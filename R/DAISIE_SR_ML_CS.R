@@ -137,13 +137,13 @@ DAISIE_SR_loglik_all_choosepar <- function(
 #' @param methode Method of the ODE-solver. See package deSolve for details.
 #'   Default is "lsodes"
 #' @param optimmethod Method used in likelihood optimization. Default is
-#'   "subplex" (see subplex package). Alternative is 'simplex' which was the
-#'   method in previous versions.
+#'   "subplex" (see \code{\link[DDD]{optimizer}()}). Previous versions
+#'   used 'simplex', which is still available.
 #' @param tolint Vector of two elements containing the absolute and relative
 #'   tolerance of the integration.
 #' @param jitter Numeric for \code{\link[DDD]{optimizer}()}. Jitters the
 #'   parameters being optimized by the specified amount which should be very
-#'   small, e.g. 1e-5. Jitter when \code{link[subplex]{subplex}()} produces
+#'   small, e.g. 1e-5. Use jitter when \code{subplex} produces
 #'   incorrect output due to parameter transformation.
 #'
 #' @param parallel Parallel computation of the likelihoods of the colonist

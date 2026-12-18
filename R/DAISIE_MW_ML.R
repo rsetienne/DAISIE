@@ -248,8 +248,8 @@ DAISIE_MW_loglik_choosepar <- function(
 #' abstolx = absolute tolerance of parameter values in optimization
 #' @param maxiter Sets the maximum number of iterations in the optimization
 #' @param optimmethod Method used in likelihood optimization. Default is
-#' "subplex" (see subplex package). Alternative is 'simplex' which was the
-#' method in previous versions.
+#' "subplex" (see \code{\link[DDD]{optimizer}()}). Previous versions
+#' used 'simplex', which is still available.
 #' @param tolint Vector of two elements containing the absolute and relative
 #' tolerance of the integration
 #' @param distance_type Use 'continent' if the distance to the continent should
