@@ -93,7 +93,7 @@ DAISIE_plot_input <- function(
     clade <- NULL
     data <- NULL
     node <- NULL
-    . <- NULL
+    mrca <- NULL
     y <- NULL
     tcol <- NULL
 
@@ -109,6 +109,9 @@ DAISIE_plot_input <- function(
       trees, ~ max(ape::node.depth.edgelength(.x))
     ))
     if (is.null(tcols)) tcols <- rep(age, length(trees))
+    if (length(tcols) != length(trees)) {
+      stop("tcols must have one value per clade.")
+    }
 
     # Before we add fake tips, identify the actual tips and assign clades
     tipclades <- list(
@@ -116,17 +119,31 @@ DAISIE_plot_input <- function(
       clade = purrr::map2(names(trees), trees, ~ rep(.x, length(.y$tip.label)))
     ) %>% purrr::map_dfc(~ do.call("c", .x))
 
-    # For each tree...
-    trees <- purrr::map(trees, function(tree) {
-
-      # Add an extra branch around the age of the island (this is a hack)
+    # Give the extra tips labels that do not occur in the input trees.
+    extra_labels <- utils::tail(
+      make.unique(c(tipclades$label, rep("new", length(trees)))),
+      length(trees)
+    )
+    trees <- purrr::map2(trees, extra_labels, function(tree, extra_label) {
       crown <- max(ape::node.depth.edgelength(tree))
-      pos <- age - crown
-      tree$root.edge <- pos
-      phytools::bind.tip(
-        tree, "new", edge.length = xlen, where = "root", position = pos
-      )
+      stem <- age - crown
 
+      # A positive graft position creates a node distinct from the crown.
+      # When the crown is at island emergence, restore the zero stem after
+      # grafting so it stays distinct without shifting the original tree.
+      graft_position <- if (stem == 0) 1 else stem
+      tree$root.edge <- graft_position
+      tree <- phytools::bind.tip(
+        tree, extra_label, edge.length = xlen, where = "root",
+        position = graft_position
+      )
+      if (stem == 0) {
+        extra_tip <- match(extra_label, tree$tip.label)
+        graft_node <- tree$edge[tree$edge[, 2] == extra_tip, 1]
+        stem_edge <- tree$edge[, 1] == graft_node & tree$edge[, 2] != extra_tip
+        tree$edge.length[stem_edge] <- 0
+      }
+      tree
     })
 
     # Concatenate all the trees together
@@ -159,7 +176,7 @@ DAISIE_plot_input <- function(
     p <- p + ggplot2::geom_vline(xintercept = -age, lty = 2)
 
     # Assign clades to tips
-    p$data <- suppressWarnings(p$data %>% dplyr::full_join(tipclades))
+    p$data <- dplyr::left_join(p$data, tipclades, by = "label")
 
     # Infer the clades of the internal nodes based on tips
     nodeclades <- p$data %>%
@@ -183,37 +200,28 @@ DAISIE_plot_input <- function(
       )) %>%
       dplyr::select(-data) %>%
       tidyr::unnest(cols = c(node)) %>%
-      .[order(.$node),]
+      dplyr::ungroup()
 
-    p$data$clade[p$data$node %in% nodeclades$node] <- nodeclades$clade
-    p$data$mrca <- NA
-    p$data$mrca[p$data$node %in% nodeclades$node] <- nodeclades$mrca
+    node_index <- match(p$data$node, nodeclades$node)
+    p$data$clade <- nodeclades$clade[node_index]
+    p$data$mrca <- nodeclades$mrca[node_index]
 
-    # Assign clades with optional extra data
+    # Look up the crown coordinates and colonization times by their keys.
+    colonization <- dplyr::distinct(nodeclades, clade, mrca)
+    colonization$y <- p$data$y[match(colonization$mrca, p$data$node)]
+    colonization$tcol <- tcols[match(colonization$clade, names(trees))]
+
     if (!is.null(metadata)) {
-      metadata <- metadata %>% tibble::add_row(clade = NA)
-      p$data <- p$data %>%
-        dplyr::group_by(clade) %>%
-        tidyr::nest() %>%
-        dplyr::right_join(metadata, by = "clade") %>%
-        tidyr::unnest(cols = c(data))
+      p$data <- dplyr::left_join(p$data, metadata, by = "clade")
+      colonization <- dplyr::left_join(colonization, metadata, by = "clade")
     }
 
-    # Apply aesthetic mapping
     if (!is.null(mapping)) p <- p + mapping
 
-    # Add points at colonization events
-    mrca <- p$data %>%
-      dplyr::filter(!is.na(clade)) %>%
-      dplyr::group_by(clade, mrca) %>%
-      dplyr::summarize(y = y[node == mrca]) %>%
-      dplyr::ungroup() %>%
-      dplyr::mutate(tcol = tcols)
-
-    if (!is.null(metadata)) mrca <- mrca %>%
-      dplyr::right_join(metadata, by = "clade")
-
-    pargs <- c(list(data = mrca, mapping = ggplot2::aes(x = -tcol, y = y)), pargs)
+    pargs <- c(
+      list(data = colonization, mapping = ggplot2::aes(x = -tcol, y = y)),
+      pargs
+    )
     geom_point_ <- ggplot2::geom_point
     p <- p + do.call("geom_point_", pargs)
 

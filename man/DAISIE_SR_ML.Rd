@@ -117,8 +117,8 @@ tolerance of parameter values in optimization.}
 Default is "lsodes"}
 
 \item{optimmethod}{Method used in likelihood optimization. Default is
-"subplex" (see subplex package). Alternative is 'simplex' which was the
-method in previous versions.}
+"subplex" (see \code{\link[DDD]{optimizer}()}). Previous versions
+used 'simplex', which is still available.}
 
 \item{CS_version}{a numeric or list. Default is CS_version = list(model = 1,
 function_to_optimize = 'DAISIE'), but for a relaxed-rate model the list can
@@ -209,7 +209,7 @@ tolerance of the integration.}
 
 \item{jitter}{Numeric for \code{\link[DDD]{optimizer}()}. Jitters the
 parameters being optimized by the specified amount which should be very
-small, e.g. 1e-5. Jitter when \code{link[subplex]{subplex}()} produces
+small, e.g. 1e-5. Use jitter when \code{subplex} produces
 incorrect output due to parameter transformation.}
 
 \item{num_cycles}{The number of cycles the optimizer will go through.

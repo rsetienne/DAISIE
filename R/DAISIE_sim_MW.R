@@ -149,6 +149,9 @@ DAISIE_sim_MW <- DAISIE_sim_global <- function(
   dd_recolonization = FALSE)
 {
   check_dd_recolonization(dd_recolonization)
+  if (!isTRUE(divdepmodel %in% c("CS", "IW"))) {
+    stop("divdepmodel must be 'CS' or 'IW'.")
+  }
 
   check_length_pars <- function(length_lim_pars)
   {
@@ -259,7 +262,16 @@ DAISIE_sim_MW <- DAISIE_sim_global <- function(
   Archipelago <- as.character(Archipelago)
   archipelago_specific <- cbind(Archipelago,Area,Distance,Age,lambda_c,mu,K,gamma,lamda_a)
   message('Input data and local parameters for each island:')
-  message(archipelago_specific)
+  # one line per island (the table is not wrapped)
+  local_pars <- data.frame(Archipelago = Archipelago, Area = Area,
+                           Distance = Distance, Age = Age,
+                           lambda_c = lambda_c, mu = mu, K = K,
+                           gamma = gamma, lambda_a = lamda_a)
+  old_options <- options(width = 10000)
+  table_lines <- utils::capture.output(print(local_pars, digits = 4,
+                                             row.names = FALSE))
+  options(old_options)
+  message(paste(table_lines, collapse = "\n"))
   message('Start of the simulations:')
 
   global_sim <- list()
@@ -274,7 +286,7 @@ DAISIE_sim_MW <- DAISIE_sim_global <- function(
                                   M = M,
                                   pars = pars1,
                                   replicates = replicates,
-                                  divdepmodel = 'CS',
+                                  divdepmodel = divdepmodel,
                                   plot_sims = FALSE,
                                   use_rcpp = use_rcpp,
                                   dd_recolonization = dd_recolonization)

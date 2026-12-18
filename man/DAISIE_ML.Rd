@@ -195,7 +195,7 @@ and \code{"ode45"} from \code{\link[deSolve]{ode}()} for
 
 \item{optimmethod}{Method used in likelihood optimization. Default is
 `simplex` in the standard Clade Specific scenario. Alternative is `subplex`
-(see `\link[subplex]{subplex}()` for full details) which was the default
+(see \code{\link[DDD]{optimizer}()} for full details) which was the default
 method in previous versions. In the Island Wide, two type scenarios, and
 split rate scenarios the default remains `subplex`.}
 
@@ -288,7 +288,7 @@ tolerance of the integration.}
 
 \item{jitter}{Numeric for \code{\link[DDD]{optimizer}()}. Jitters the
 parameters being optimized by the specified amount which should be very
-small, e.g. 1e-5. Jitter when \code{link{subplex}{subplex}()} produces
+small, e.g. 1e-5. Use jitter when \code{subplex} produces
 incorrect output due to parameter transformation.}
 
 \item{num_cycles}{The number of cycles the optimizer will go through.

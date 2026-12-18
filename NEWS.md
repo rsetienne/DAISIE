@@ -1,3 +1,110 @@
+# DAISIE 5.5.8
+
+* `TRAISIE_sim_CS()` lost species: when a mainland species colonized the
+island again after its earlier colonists had become endemic species (no
+non-endemic species left), `TRAISIE_create_island()` made a clade for each
+colonization but returned only the first, so the species of the other
+colonizations were missing from the island (they were still counted in
+`stt_all`). In a test with one mainland species (cladogenesis 1.2,
+extinction 0.3, colonization 0.2, 3 time units), 17 of 122 islands with
+species lost 1 to 73 species. All these clades are now kept as separate
+clades of the island (each with its own phylogeny, traits and root state);
+`not_present_by_state` still counts mainland species, so such an island
+has more clades than mainland species present. The number of species at
+the present of `stt_all` is now always that of the clades (a non-endemic
+species of a clade with `stac = 3` is not in its branching times, as in
+DAISIE).
+* `DAISIE_sim_MW()` ignored its argument `divdepmodel` and always simulated
+clade-specific diversity dependence; `divdepmodel = "IW"` now simulates
+island-wide diversity dependence (other values give an error). The table of
+local parameters in its messages is printed with one line per island
+(before, all values were printed without separators).
+* `DAISIE_plot_input()` could fail when `age` was omitted and a clade's
+crown coincided with island emergence. Crown nodes now stay distinct
+when they have the same age. Colonization times are matched to clades
+by name, including when the input list is out of alphabetical order.
+* Removed the unused direct dependency on `subplex`. The `subplex`
+optimization method is available through `DDD::optimizer()`.
+
+# DAISIE 5.5.7
+
+* Bug fixes found with the tests of 5.5.6:
+  * `DAISIE_A_phylo_to_clade()` numbered the parents of the nodes wrongly
+  (the parent numbers were shifted by one node, because `ifelse()` got a
+  vector without the root), so the clade had another topology than the tree
+  (for example, in `((a,b),c)` the parent of `c` was the node of `a` and
+  `b`). Its node table now also has the column `species` (the tip labels,
+  instead of `label`), as the clades of `DAISIE_A_sim_to_datalist()`: the
+  likelihood (`DAISIE_A_loglik()`) finds the species with this column, and
+  stopped with "A clade without species" for every clade made with
+  `DAISIE_A_phylo_to_clade()` or `DAISIE_A_singleton_clade()` (whose species
+  is now 1 instead of `NA`). Clades from a tree now give the same likelihood
+  as the simulated clades they came from.
+  * `DAISIE_count_species()`: an island without species stopped the function
+  (as the first island) or gave the clade sizes of the previous island and
+  vectors of the wrong length; a list with one island was taken for one
+  island.
+  * `DAISIE_numcol_dist()` (internal) mixed the probabilities of the times in
+  the distribution of the number of colonizations; `pC` is now a matrix with
+  one row per time, as in `DAISIE_numcol()`. `DAISIE_KLdist()` (internal)
+  gave `NaN` when the ODE solver gave tiny negative probabilities.
+
+# DAISIE 5.5.6
+
+* More tests (no changes to the code of the package):
+  * The plot tests that were skipped ("Plots: Run and manually inspect
+  output") now draw on a device without a file (helper
+  `local_null_device()`); new tests of `DAISIE_plot_stt()` and
+  `DAISIE_convert_to_classic_plot()` with two types of species and two trait
+  states, `DAISIE_plot_comparison_stts()`, `DAISIE_plot_island()`,
+  `DAISIE_plot_age_diversity()` and `DAISIE_plot_input()` (the last one only
+  where ggtree is installed).
+  * `test-DAISIE_PEI.R`: `DAISIE_probdist()`, `DAISIE_convertprobdist()`,
+  `DAISIE_margprobdist()`, `DAISIE_numcol()` and the internal
+  `DAISIE_numcol_dist()` and `DAISIE_KLdist()`, checked against
+  `DAISIE_ExpEIN()` and the binomial distribution.
+  * `test-DAISIE_unused_helpers.R`: the internal functions that no other
+  function calls (`quantiles()`, `order_pars1()`, `remove_empty_elements()`,
+  `DAISIE_A_is_connected()`, `DAISIE_A_components()`, the TRAISIE stationary
+  weights, `add_brt_table_old()`, `DAISIE_make_archipelago()` and
+  `DAISIE_make_global()`).
+  * `DAISIE_count_species()`, `DAISIE_sim_trait_dep_2K()`, a short run of
+  `DAISIE_sim_MW()` and the local rates of all its models,
+  `TRAISIE_sim_CS()` with clades (its event loop and the trees of the clades
+  had no test), `create_pars()`, `create_CS_version()`, `are_area_pars()`,
+  `are_trait_pars()`, `are_hyper_pars()`.
+
+# DAISIE 5.5.5
+
+* Tests for the code of versions 5.5.0 to 5.5.4 that the tests did not reach
+(measured with covr: 82% of the new lines were covered, now 99%), which
+also raise the coverage of the package from 81% to 85%:
+  * `test-DAISIE_ML_nan.R`: a loglikelihood that cannot be computed (NaN)
+  is set to -Inf, counted and reported in all ML functions;
+  `DAISIE_ml_trace()` at verbose = 2.
+  * `test-DAISIE_ML_short_runs.R`: short optimizations (one parameter, few
+  iterations) with `DAISIE_SR_ML_CS()`, `DAISIE_MW_ML()`, the relaxed-rate
+  model (`DAISIE_ML4()`), `TRAISIE_ml()`, the equilibrium model
+  (`eqmodel = 1`), two types of species with `cond = 1`, DAISIE_DE with
+  equal extinction rates, and `DAISIE_A_ML()`.
+  * `test-DAISIE_eq.R`: the parameters of `DAISIE_eq()` (all eqmodels) give
+  the equilibrium of the deterministic model.
+  * `test-DAISIE_loglik_output.R`: the loglikelihoods of the clades and the
+  island at verbose = 3 (one and two types, time-dependent, DAISIE_DE,
+  shifts), the messages about numerical problems (`checkprobs()`,
+  `logcondprob()`, island-wide conditioning), `DAISIE_ode_FORTRAN()`, and
+  the errors returned by a parallel worker.
+  * More tests of `DAISIE_realized_rates()` (models per replicate, invalid
+  models, triangular ontogeny, diversity-dependent recolonization, event
+  records of the GW and IW models, adaptive sliding windows at the start and
+  end of the history) and of `DAISIE_plot_area()` and the internal ggplot2
+  plots used by `DAISIE_plot_pc_rates()`.
+* `DAISIE_realized_rates()`: the computation of the times at which the
+expected number of events is reached is in separate internal functions
+(tested directly); the unused argument `settings` of an internal function
+is removed. Its tests use the C++ simulation where the R simulation is not
+needed (9 s instead of 54 s without the CI-only test).
+
 # DAISIE 5.5.4
 
 * New exported function `DAISIE_plot_area()`: plots the area of an island

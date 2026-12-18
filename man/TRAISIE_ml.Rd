@@ -121,7 +121,7 @@ tolerance of parameter values in optimization.}
 
 \item{optimmethod}{Method used in likelihood optimization. Default is
 `simplex` in the standard Clade Specific scenario. Alternative is `subplex`
-(see `\link[subplex]{subplex}()` for full details) which was the default
+(see \code{\link[DDD]{optimizer}()} for full details) which was the default
 method in previous versions. In the Island Wide, two type scenarios, and
 split rate scenarios the default remains `subplex`.}
 

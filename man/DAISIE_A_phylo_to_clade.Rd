@@ -18,7 +18,10 @@ range of every tip, e.g. \code{c(sp1 = "110", sp2 = "001")}.}
 \item{colonisation_time}{Colonization time (age) of the clade.}
 }
 \value{
-A clade: list with \code{colonisation_time} and \code{nodes}.
+A clade: list with \code{colonisation_time} and \code{nodes}
+  (columns \code{node}, \code{parent}, \code{age}, \code{range},
+  \code{type} and \code{species}, the tip label of a species and
+  \code{NA} for the internal nodes).
 }
 \description{
 Converts a dated, ultrametric phylogeny (class \code{phylo}

@@ -38,7 +38,10 @@
 #' )
 #' @export
 DAISIE_count_species <- function(islands, sort_clade_sizes = TRUE) {
-  if (length(grep("not_present", islands)) == 1) {
+  # one island (its first element has the number of mainland species not
+  # present) instead of a list of islands
+  if (!is.null(islands[[1]]$not_present) ||
+      !is.null(islands[[1]]$not_present_type1)) {
     islands <- list(islands)
   }
 
@@ -59,22 +62,20 @@ DAISIE_count_species <- function(islands, sort_clade_sizes = TRUE) {
     number_colonists <- append(number_colonists, ncols)
 
     if (ncols == 0) {
+      # an island without species
       number_species <- append(number_species, 0)
       size_largest_clade <- append(size_largest_clade, 0)
       mean_clade_size <- append(mean_clade_size, 0)
-      clade_sizes <- append(clade_sizes, 0)
+      clade_sizes[i] <- list(0)
+      next
     }
-
-    if (ncols > 0) {
-      btimes <- c()
-      miss_specs <- c()
-
-      for (o in 2:length(the_island)) {
-        btimes <- append(btimes, length(the_island[[o]]$branching_times) - 1)
-        miss_specs <- append(miss_specs, the_island[[o]]$missing_species)
-      }
-      number_species <- append(number_species, sum(btimes, miss_specs))
+    btimes <- c()
+    miss_specs <- c()
+    for (o in 2:length(the_island)) {
+      btimes <- append(btimes, length(the_island[[o]]$branching_times) - 1)
+      miss_specs <- append(miss_specs, the_island[[o]]$missing_species)
     }
+    number_species <- append(number_species, sum(btimes, miss_specs))
     clade_sizes_dist <- btimes + miss_specs
     size_largest_clade <- append(size_largest_clade, max(clade_sizes_dist))
     mean_clade_size <- append(mean_clade_size, round(mean(clade_sizes_dist), 2))

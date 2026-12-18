@@ -191,6 +191,9 @@ TRAISIE_sim_CS <- function(total_time,
 
         if (!is.null(full_list[[m_spec]])) {
           full_list[[m_spec]]$root_state <- root
+          for (k in seq_along(full_list[[m_spec]]$other_clades)) {
+            full_list[[m_spec]]$other_clades[[k]]$root_state <- root
+          }
         }
       }
       stac_vec <- unlist(full_list)[which(names(unlist(full_list)) == "stac")]
@@ -222,6 +225,8 @@ TRAISIE_sim_CS <- function(total_time,
       island_replicates[[rep]][[1]]$Mainland_pool_sizes <- sapply(seq_len(num_observed_states),
         function(k) sum(unlist(mainland)[ceiling(seq_along(mainland) / num_hidden_states) == k]))
       island_replicates[[rep]][[1]]$M <- sum(unlist(mainland))
+      island_replicates[[rep]] <- TRAISIE_add_other_clades(
+        island_replicates[[rep]])
     }
   }
 
@@ -238,10 +243,35 @@ TRAISIE_sim_CS <- function(total_time,
                                             M = sum(unlist(mainland)),
                                             sample_freq = sample_freq,
                                             verbose = verbose)
+      island_replicates <- lapply(island_replicates, TRAISIE_add_other_clades)
       save(start, end, island_replicates,
            file = paste0("DAISIE_sims_formatted", start, "-", end, ".Rdata"))
     }
   }
 
   return(island_replicates)
+}
+
+#' Add the clades of the other colonizations of a mainland species
+#'
+#' When a mainland species colonized the island more than once and its
+#' earlier colonists became endemic species, the species of each colonization
+#' form a clade of their own (see \code{TRAISIE_create_island()}); the
+#' clades after the first are added to the island as clades.
+#'
+#' @param island A formatted island (first element: island information, then
+#'   the clades).
+#' @return The island with the other clades added after the clades, and
+#'   without the elements \code{other_clades}.
+#' @keywords internal
+TRAISIE_add_other_clades <- function(island) {
+  if (length(island) < 2) {
+    return(island)
+  }
+  others <- list()
+  for (i in 2:length(island)) {
+    others <- c(others, island[[i]]$other_clades)
+    island[[i]]$other_clades <- NULL
+  }
+  return(c(island, others))
 }

@@ -130,4 +130,34 @@ test_that("invalid input gives an error", {
                      island_ontogeny = "triangle"),
     "peak"
   )
+  expect_error(
+    DAISIE_plot_area(current_island_age = 10, area_pars = area_pars,
+                     n_points = 1),
+    "n_points"
+  )
+  expect_error(
+    DAISIE_plot_area(current_island_age = 10,
+                     area_pars = do.call(create_area_pars,
+                                         area_pars_plot(current_area = 6000)),
+                     island_ontogeny = "triangle"),
+    "larger than the maximum area"
+  )
+})
+
+test_that("the internal ggplot2 plots of the area and the rates", {
+  skip_if_not_installed("ggplot2")
+  skip_if_not_installed("gridExtra")
+  area_pars <- do.call(create_area_pars, area_pars_plot())
+  out <- with_null_device(suppressWarnings(
+    DAISIE:::DAISIE_plot_pc_rates(
+      total_time = 10,
+      pars = c(0.1, 1.5, 0.02, 0.005, 0.3),
+      island_ontogeny = "beta",
+      area_pars = area_pars,
+      peak = DAISIE:::calc_peak(total_time = 10, area_pars = area_pars),
+      hyper_pars = create_hyper_pars(d = 0.25, x = 0.15),
+      resolution = 0.05
+    )
+  ))
+  expect_s3_class(out, "gtable")
 })
