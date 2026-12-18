@@ -30,3 +30,28 @@ test_that("DAISIE_count_species counts colonizations, species and clade sizes", 
   one <- DAISIE_count_species(islands[[2]])
   expect_equal(one$total_number_species, counts$total_number_species[2])
 })
+
+test_that("DAISIE_count_species with islands without species and one replicate", {
+  utils::data(islands_1type_1000reps, package = "DAISIE")
+  islands <- islands_1type_1000reps[1:2]
+  empty <- list(list(island_age = 4, not_present = 1000))
+  counts <- DAISIE_count_species(islands)
+  # an island without species, first or last
+  first <- DAISIE_count_species(c(list(empty), islands))
+  last <- DAISIE_count_species(c(islands, list(empty)))
+  for (k in seq_along(counts)) {
+    expect_length(first[[k]], 3)
+    expect_equal(first[[k]][2:3], counts[[k]])
+    expect_equal(last[[k]][1:2], counts[[k]])
+  }
+  expect_equal(first$total_number_species[1], 0)
+  expect_equal(first$number_colonisations[1], 0)
+  expect_equal(first$size_largest_clade[1], 0)
+  expect_equal(first$clade_sizes_sorted[[1]], 0)
+  expect_equal(last$mean_clade_size[3], 0)
+  # a list with one island is a list of islands, not one island
+  one <- DAISIE_count_species(islands[1])
+  for (k in seq_along(counts)) {
+    expect_equal(one[[k]], counts[[k]][1])
+  }
+})

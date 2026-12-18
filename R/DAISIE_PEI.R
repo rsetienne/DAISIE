@@ -237,10 +237,15 @@ DAISIE_numcol_dist <- function(pars1,
    } else {
       Mnonfinches <- M
    }
-   pC <- stats::dbinom(0:Mnonfinches, Mnonfinches, 1 - probs00)
+   # the distribution of the number of colonizations at each time
+   pC <- t(vapply(probs00, function(p00) {
+      stats::dbinom(0:Mnonfinches, Mnonfinches, 1 - p00)
+   }, numeric(Mnonfinches + 1)))
+   dimnames(pC) <- list(tvec, 0:Mnonfinches)
    expC <- Mnonfinches * (1 - probs00)
    message(
-      "The approximation for the expected number of colonizations is ", expC
+      "The approximation for the expected number of colonizations is ",
+      paste(expC, collapse = ", ")
    )
    out <- list(pC, expC, expEINtp, expEtpapprox, expEINteq, expEteqapprox)
    names(out) <- list(
@@ -340,8 +345,10 @@ DAISIE_KLdist <- function(pars1, pars2, tvec) {
    M <- pars2[2]
    tp <- tvec[1]
    teq <- tvec[2]
-   probstp <- y[2, 2:(lx * lx + 1)]
-   probseq <- y[3, 2:(lx * lx + 1)]
+   # the ODE solver can give tiny negative probabilities, whose logarithm is
+   # NaN
+   probstp <- pmax(y[2, 2:(lx * lx + 1)], 0)
+   probseq <- pmax(y[3, 2:(lx * lx + 1)], 0)
    dim(probstp) <- c(lx, lx)
    dim(probseq) <- c(lx, lx)
    ee <- rep(0:(lx - 1), lx)

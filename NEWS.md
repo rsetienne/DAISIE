@@ -1,3 +1,26 @@
+# DAISIE 5.5.7
+
+* Bug fixes found with the tests of 5.5.6:
+  * `DAISIE_A_phylo_to_clade()` numbered the parents of the nodes wrongly
+  (the parent numbers were shifted by one node, because `ifelse()` got a
+  vector without the root), so the clade had another topology than the tree
+  (for example, in `((a,b),c)` the parent of `c` was the node of `a` and
+  `b`). Its node table now also has the column `species` (the tip labels,
+  instead of `label`), as the clades of `DAISIE_A_sim_to_datalist()`: the
+  likelihood (`DAISIE_A_loglik()`) finds the species with this column, and
+  stopped with "A clade without species" for every clade made with
+  `DAISIE_A_phylo_to_clade()` or `DAISIE_A_singleton_clade()` (whose species
+  is now 1 instead of `NA`). Clades from a tree now give the same likelihood
+  as the simulated clades they came from.
+  * `DAISIE_count_species()`: an island without species stopped the function
+  (as the first island) or gave the clade sizes of the previous island and
+  vectors of the wrong length; a list with one island was taken for one
+  island.
+  * `DAISIE_numcol_dist()` (internal) mixed the probabilities of the times in
+  the distribution of the number of colonizations; `pC` is now a matrix with
+  one row per time, as in `DAISIE_numcol()`. `DAISIE_KLdist()` (internal)
+  gave `NaN` when the ODE solver gave tiny negative probabilities.
+
 # DAISIE 5.5.6
 
 * More tests (no changes to the code of the package):

@@ -173,7 +173,10 @@ DAISIE_A_prune_nodes <- function(nodes, keep) {
 #'   \code{"I"} (non-endemic) for every tip; default all endemic.
 #' @param colonisation_time Colonization time (age) of the clade.
 #'
-#' @return A clade: list with \code{colonisation_time} and \code{nodes}.
+#' @return A clade: list with \code{colonisation_time} and \code{nodes}
+#'   (columns \code{node}, \code{parent}, \code{age}, \code{range},
+#'   \code{type} and \code{species}, the tip label of a species and
+#'   \code{NA} for the internal nodes).
 #' @family DAISIE_A
 #' @export
 DAISIE_A_phylo_to_clade <- function(phy,
@@ -201,19 +204,25 @@ DAISIE_A_phylo_to_clade <- function(phy,
   parent_of <- rep(0L, max(phy$edge))
   parent_of[phy$edge[, 2]] <- phy$edge[, 1]
   new_id <- match(seq_len(max(phy$edge)), order_nodes)
+  # the new number of the parent of each node (0 for the root); not with
+  # ifelse(), whose second vector would miss the root and be shifted
+  parent <- integer(length(order_nodes))
+  has_parent <- parent_of[order_nodes] != 0
+  parent[has_parent] <- new_id[parent_of[order_nodes][has_parent]]
   nodes <- data.frame(
     node = seq_along(order_nodes),
-    parent = ifelse(parent_of[order_nodes] == 0, 0L,
-                    new_id[parent_of[order_nodes]]),
+    parent = parent,
     age = pmax(0, age[order_nodes]),
     range = NA_character_,
     type = NA_character_,
-    label = NA_character_,
+    species = NA_character_,
     stringsAsFactors = FALSE
   )
   tips <- order_nodes <= ntip
   labels <- phy$tip.label[order_nodes[tips]]
-  nodes$label[tips] <- labels
+  # as in the clades of DAISIE_A_sim_to_datalist(): the tips (species) are
+  # the nodes with a species (here the tip label)
+  nodes$species[tips] <- labels
   nodes$range[tips] <- tip_ranges[labels]
   nodes$type[tips] <- tip_types[labels]
   nodes$age[tips] <- 0
@@ -258,7 +267,8 @@ DAISIE_A_singleton_clade <- function(range, type = "E", colonisation_time) {
     stop("An unknown colonization time is supported only for a ",
          "non-endemic species.")
   }
+  # the species is the tip (species not NA) of the clade
   nodes <- data.frame(node = 1L, parent = 0L, age = 0, range = range,
-                      type = type, species = NA, stringsAsFactors = FALSE)
+                      type = type, species = 1L, stringsAsFactors = FALSE)
   list(colonisation_time = as.numeric(colonisation_time), nodes = nodes)
 }

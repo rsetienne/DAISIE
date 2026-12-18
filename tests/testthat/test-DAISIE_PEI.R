@@ -114,3 +114,27 @@ test_that("DAISIE_numcol_dist and DAISIE_KLdist", {
   expect_gt(kl, 0)
   expect_equal(kl, sum(ifelse(q > 0, q * log(q / p), 0)), tolerance = 1e-8)
 })
+
+test_that("DAISIE_numcol_dist gives the distribution of the colonizations at each time", {
+  lx <- 20
+  tvec <- c(1, 3)
+  suppressMessages(
+    nd <- DAISIE:::DAISIE_numcol_dist(pei_pars1, c(lx, 10), tvec = tvec))
+  expect_equal(dim(nd$pC), c(2, 11))
+  expect_equal(rownames(nd$pC), as.character(tvec))
+  expect_equal(unname(rowSums(nd$pC)), c(1, 1))
+  expect_equal(unname(as.vector(nd$pC %*% (0:10))), nd$expC)
+  # the same as DAISIE_numcol() for an empty island
+  nc <- DAISIE_numcol(pei_pars1, c(lx, 10), tvec = tvec)
+  expect_equal(unname(nd$pC), unname(nc$pC))
+})
+
+test_that("DAISIE_KLdist is not NaN when the solver gives tiny negative probabilities", {
+  # with lx = 30 the ODE solver gives probabilities of about -1e-10
+  suppressMessages(
+    kl <- DAISIE:::DAISIE_KLdist(pei_pars1, c(30, 1), tvec = c(1, 3)))
+  expect_false(is.nan(kl))
+  suppressMessages(
+    kl20 <- DAISIE:::DAISIE_KLdist(pei_pars1, c(20, 1), tvec = c(1, 3)))
+  expect_equal(kl, kl20, tolerance = 1e-2)
+})
