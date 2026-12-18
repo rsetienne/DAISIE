@@ -1,6 +1,6 @@
 test_that("Example 1", {
-  skip("Plots: Run and manually inspect output")
-  data(islands_1type_1000reps)
+  local_null_device()
+  utils::data(islands_1type_1000reps, package = "DAISIE")
   expect_silent(
     DAISIE_plot_sims(
       island_replicates = islands_1type_1000reps
@@ -9,8 +9,8 @@ test_that("Example 1", {
 })
 
 test_that("Example 2", {
-  skip("Plots: Run and manually inspect output")
-  data(islands_2types_1000reps)
+  local_null_device()
+  utils::data(islands_2types_1000reps, package = "DAISIE")
   expect_silent(
     DAISIE_plot_sims(
       island_replicates = islands_2types_1000reps
@@ -19,8 +19,8 @@ test_that("Example 2", {
 })
 
 test_that("Plot plus one", {
-  skip("Plots: Run and manually inspect output")
-  data(islands_1type_1000reps)
+  local_null_device()
+  utils::data(islands_1type_1000reps, package = "DAISIE")
   expect_silent(
     DAISIE_plot_sims(
       island_replicates = islands_1type_1000reps,

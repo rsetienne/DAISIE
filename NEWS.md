@@ -1,3 +1,28 @@
+# DAISIE 5.5.6
+
+* More tests (no changes to the code of the package):
+  * The plot tests that were skipped ("Plots: Run and manually inspect
+  output") now draw on a device without a file (helper
+  `local_null_device()`); new tests of `DAISIE_plot_stt()` and
+  `DAISIE_convert_to_classic_plot()` with two types of species and two trait
+  states, `DAISIE_plot_comparison_stts()`, `DAISIE_plot_island()`,
+  `DAISIE_plot_age_diversity()` and `DAISIE_plot_input()` (the last one only
+  where ggtree is installed).
+  * `test-DAISIE_PEI.R`: `DAISIE_probdist()`, `DAISIE_convertprobdist()`,
+  `DAISIE_margprobdist()`, `DAISIE_numcol()` and the internal
+  `DAISIE_numcol_dist()` and `DAISIE_KLdist()`, checked against
+  `DAISIE_ExpEIN()` and the binomial distribution.
+  * `test-DAISIE_unused_helpers.R`: the internal functions that no other
+  function calls (`quantiles()`, `order_pars1()`, `remove_empty_elements()`,
+  `DAISIE_A_is_connected()`, `DAISIE_A_components()`, the TRAISIE stationary
+  weights, `add_brt_table_old()`, `DAISIE_make_archipelago()` and
+  `DAISIE_make_global()`).
+  * `DAISIE_count_species()`, `DAISIE_sim_trait_dep_2K()`, a short run of
+  `DAISIE_sim_MW()` and the local rates of all its models,
+  `TRAISIE_sim_CS()` with clades (its event loop and the trees of the clades
+  had no test), `create_pars()`, `create_CS_version()`, `are_area_pars()`,
+  `are_trait_pars()`, `are_hyper_pars()`.
+
 # DAISIE 5.5.5
 
 * Tests for the code of versions 5.5.0 to 5.5.4 that the tests did not reach
