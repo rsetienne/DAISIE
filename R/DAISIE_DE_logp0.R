@@ -25,24 +25,13 @@ DAISIE_DE_logp0 <- function(island_age,
                             methode = "odeint::runge_kutta_cash_karp54",
                             reltolint = 1e-15,
                             abstolint = 1e-15) {
-  t0 <- island_age
-  tp <- 0
-
-  # Set initial conditions
-  initial_conditions0 <- c(DA1 = 1, DM1 = 0, E = 0)
-
-  # Time sequence for interval [t0, tp]
-  time0 <- c(tp, t0)
-
-  solution0 <- DAISIE_DE_solve_branch(interval_func = interval4,
-                                      initial_conditions = initial_conditions0,
+  # Interval [tp, t0]: no colonist present
+  solution0 <- DAISIE_DE_solve_scaled(interval_name = "interval4",
+                                      initial_conditions = c(DA1 = 1, DM1 = 0, E = 0),
+                                      time = c(0, island_age),
                                       parameter = pars1,
-                                      time = time0,
                                       methode = methode,
                                       atol = abstolint,
                                       rtol = reltolint)
-  # Extract log-likelihood
-  L0 <- solution0[, "DA1"][[2]]
-  logL0b <- log(L0)
-  return(logL0b)
+  return(log(solution0$states[[2]][["DA1"]]) + solution0$logscale[2])
 }

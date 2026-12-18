@@ -12,7 +12,9 @@ DAISIE_loglik_IW(
   methode = "lsodes",
   abstolint = 1e-12,
   reltolint = 1e-10,
-  verbose = FALSE
+  verbose = FALSE,
+  rhs = "tables",
+  dd_recolonization = FALSE
 )
 }
 \arguments{
@@ -38,12 +40,13 @@ Only ddmodel = 11 is currently implemented \cr \cr
 \code{pars2[3]} corresponds to cond = setting of conditioning\cr \cr
 cond = 0 : conditioning on island age \cr
 cond = 1 : conditioning on island age and non-extinction of the island biota \cr \cr
-\code{pars2[4]} Specifies whether intermediate output should be provided,
-because computation may take long. Default is 0, no output. A value of 1
-means the parameters and loglikelihood are printed. A value of 2 means also
-intermediate progress during loglikelihood computation is shown.}
+\code{pars2[4]} sets the level of output, as \code{verbose} in
+\code{\link{DAISIE_ML_IW}()}: with 3 or higher the parameters and the
+loglikelihood, the progress of the computation (the number of the
+branching time and the size of the system of equations) and notes on
+numerical problems are printed; otherwise nothing is printed. Default is 0.}
 
-\item{datalist}{Data object containing information on colonisation and
+\item{datalist}{Data object containing information on colonization and
 branching times. This object can be generated using the DAISIE_dataprep
 function, which converts a user-specified data table into a data object, but
 the object can of course also be entered directly. It is an R list object
@@ -88,7 +91,37 @@ assumed.}
 
 \item{reltolint}{Relative tolerance of the integration}
 
-\item{verbose}{Logical controling if progress is printed to console.}
+\item{verbose}{Logical; \code{TRUE} prints the details of the computation
+(the same as \code{pars2[4] = 3}). With the default \code{FALSE} the
+output is set by \code{pars2[4]}.}
+
+\item{rhs}{How the right-hand side of the differential equations and the
+step at the nodes (colonizations and speciations) are evaluated.
+\code{"tables"} (the default) builds, for every segment, coefficient
+arrays of the size of the state space (and a matrix of the square of the
+number of configurations of the open clades) in R. \code{"direct"}
+computes the coefficients from the state itself in C++ and stores nothing
+per state, so that large problems need less memory (about 2 to 2.5 times
+less peak memory in our benchmarks with 0.7 to 6.5 million states; the
+memory of the ODE solver itself, which is about 100 to 160 bytes per
+state depending on the solver, is the same for both). \code{"compact"}
+is \code{"direct"} that in addition does not store the states that have
+probability exactly 0: with a finite \code{K} these are the states with
+n1 + n2 > ceiling(K) - k, where k is the number of events (colonizations
+and speciations) so far. This helps when the box (\code{pars2[1]}; it is
+cut at \code{K + 1} anyway) is larger than about half of \code{K}, and
+more so when there are many events; it makes no difference for
+\code{K = Inf}. All three give the same
+loglikelihood (to the tolerance of the solver). \code{"direct"} and
+\code{"compact"} need one of the C++ solvers (\code{methode =
+"odeint::..."}; \code{"compact"} not \code{"odeint::rosenbrock4"}) and at
+most 2^31 - 1 states, and give an error otherwise.}
+
+\item{dd_recolonization}{Logical. \code{FALSE} (default): recolonization
+of a mainland species that is present on the island as a non-endemic
+species is not diversity dependent, because it adds no species.
+\code{TRUE}: recolonization is multiplied by the diversity-dependence
+factor, as in DAISIE up to version 5.0.3.}
 }
 \value{
 The loglikelihood

@@ -20,8 +20,21 @@ DAISIE_sim_time_dep_cs <- function(total_time,
                                    Amin,
                                    extcutoff,
                                    cond,
-                                   verbose) {
+                                   verbose,
+                                   use_rcpp = FALSE,
+                                   dd_recolonization = FALSE,
+                                   record_events = FALSE) {
   island_replicates <- list()
+  records <- list()
+  area_windows <- get_area_windows(
+    total_time = total_time,
+    area_pars = area_pars,
+    peak = peak,
+    island_ontogeny = island_ontogeny,
+    sea_level = sea_level,
+    Amin = Amin,
+    Amax = Amax
+  )
   for (rep in 1:replicates) {
     island_replicates[[rep]] <- list()
     full_list <- list()
@@ -44,7 +57,10 @@ DAISIE_sim_time_dep_cs <- function(total_time,
           peak = peak,
           Amax = Amax,
           Amin = Amin,
-          extcutoff = extcutoff
+          extcutoff = extcutoff,
+          area_windows = area_windows,
+          use_rcpp = use_rcpp,
+          dd_recolonization = dd_recolonization
         )
       }
       stac_vec <- unlist(full_list)[which(names(unlist(full_list)) == "stac")]
@@ -52,6 +68,9 @@ DAISIE_sim_time_dep_cs <- function(total_time,
       number_present <- length(present)
     }
     island_replicates[[rep]] <- full_list
+    if (record_events) {
+      records[[rep]] <- DAISIE_event_record(full_list, mainland_n = 1)
+    }
     if (verbose == TRUE) {
       message("Island replicate ", rep)
     }
@@ -63,6 +82,10 @@ DAISIE_sim_time_dep_cs <- function(total_time,
     sample_freq = sample_freq,
     verbose = verbose
   )
+  if (record_events) {
+    island_replicates <- DAISIE_attach_event_records(island_replicates,
+                                                     records)
+  }
 
   return(island_replicates)
 }

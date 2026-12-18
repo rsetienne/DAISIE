@@ -33,12 +33,13 @@ present and the \code{area_pars}.}
 \item{island_ontogeny}{In \code{\link{DAISIE_sim_time_dep}()},
 \code{\link{DAISIE_ML_CS}} and plotting a string describing the type of
 island ontogeny. Can be \code{"const"}, \code{"beta"} for a beta function
-describing area through time. \cr In all other functions a
-numeric describing the type of island ontogeny. Can be \code{0} for
-constant, \code{1} for a beta function describing area through time. In ML
-functions \code{island_ontogeny = NA} assumes constant ontogeny. Time
-dependent estimation is not yet available as development is still ongoing.
-Will return an error if called in that case.}
+or \code{"triangle"} for a triangular shape describing area through time.
+\cr In all other functions a numeric describing the type of island
+ontogeny. Can be \code{0} for constant, \code{1} for a beta function or
+\code{2} for a triangular shape describing area through time. In
+\code{\link{DAISIE_ML_CS}()} \code{island_ontogeny = NA} (default)
+assumes constant ontogeny; otherwise the time-dependent model is fitted,
+with the area set by \code{area_pars}.}
 
 \item{sea_level}{In \code{\link{DAISIE_sim_time_dep}()} and plotting a
 string describing the type of sea level. Can be \code{"const"} or
@@ -57,14 +58,14 @@ Proceedings of the Royal Society of London B: Biological
 Sciences 281.1784 (2014): 20133227.
 }
 \seealso{
-Other rate calculations: 
-\code{\link{DAISIE_plot_area}()},
-\code{\link{get_ana_rate}()},
-\code{\link{get_ext_rate}()},
-\code{\link{get_immig_rate}()},
-\code{\link{island_area_vector}()},
-\code{\link{update_max_rates}()},
-\code{\link{update_rates}()}
+Other rate calculations:
+\code{\link[=DAISIE_ggplot_area]{DAISIE_ggplot_area()}},
+\code{\link[=get_ana_rate]{get_ana_rate()}},
+\code{\link[=get_ext_rate]{get_ext_rate()}},
+\code{\link[=get_immig_rate]{get_immig_rate()}},
+\code{\link[=island_area_vector]{island_area_vector()}},
+\code{\link[=update_max_rates]{update_max_rates()}},
+\code{\link[=update_rates]{update_rates()}}
 }
 \author{
 Pedro Neves, Joshua Lambert

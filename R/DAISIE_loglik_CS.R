@@ -1,12 +1,22 @@
 #' CS iteration control
 #'
-#' Sets or retrieves the max. number of iterations used by the odeint solver.
+#' Sets or retrieves the maximum number of steps (evaluations of the
+#' right-hand side of the differential equations) of the C++ ODE solvers of
+#' the clade-specific likelihood (\code{methode = "odeint::..."}) for one
+#' integration. An integration that needs more steps stops with the error
+#' "too many steps"; in the maximum likelihood functions the loglikelihood of
+#' that parameter set is then \code{-Inf}. The limit also applies to the
+#' worker processes of parallel computation. The maximum likelihood functions
+#' have an argument \code{max_steps} that sets the limit during the
+#' optimization.
 #'
-#' @param max_steps \code{max_steps}: sets max. iterations to \code{max_steps}. \cr
-#' @return current max. iterations
+#' @param max_steps The new maximum number of steps; a value of 0 or less
+#'   restores the default (1e6). With \code{NULL} (default) the limit is not
+#'   changed.
+#' @return The current maximum number of steps.
 #'
 #' @export DAISIE_CS_max_steps
-DAISIE_CS_max_steps <- function(max_steps) {
+DAISIE_CS_max_steps <- function(max_steps = NULL) {
   return(.Call("daisie_odeint_cs_max_steps", max_steps))
 }
 
@@ -23,70 +33,83 @@ DAISIE_abm_factor <- function(factor) {
   return(.Call("daisie_odeint_abm_factor", factor))
 }
 
-DAISIE_loglik_rhs_precomp <- function(pars,lx)
+# Per-capita rates of cladogenesis, extinction, colonization (by a mainland
+# species that is not present as a non-endemic) and anagenesis as a function of
+# the total number of species num_spec, for the diversity-dependence model
+# ddep. Used for the one-dimensional systems (DAISIE_loglik_rhs_precomp) and
+# for the two-dimensional system (DAISIE_loglik_rhs_precomp2), so that both
+# use the same model. The result has the dimensions of num_spec.
+DAISIE_rates_per_capita_ddep <- function(num_spec, lac, mu, K, gam, laa, ddep)
 {
-  lac = pars[1]
-  mu = pars[2]
-  K = pars[3]
-  gam = pars[4]
-  laa = pars[5]
-  kk = pars[6]
-  ddep = pars[7]
-
-  nn = -2:(lx + 2 * kk + 1)
-  lnn = length(nn)
-  nn = pmax(rep(0, lnn), nn)
-
-  if(ddep == 0)
-  {
-    laavec = laa * rep(1,lnn)
-    lacvec = lac * rep(1,lnn)
-    muvec = mu * rep(1,lnn)
-    gamvec = gam * rep(1,lnn)
-  } else if(ddep == 1)
-  {
-    laavec = laa * rep(1,lnn)
-    lacvec = pmax(rep(0,lnn),lac * (1 - nn/K))
-    muvec = mu * rep(1,lnn)
-    gamvec = gam * rep(1,lnn)
-  } else if(ddep == 2)
-  {
-    laavec = laa * rep(1,lnn)
-    lacvec = pmax(rep(0,lnn),lac * exp(-nn/K))
-    muvec = mu * rep(1,lnn)
-    gamvec = gam * rep(1,lnn)
-  } else if(ddep == 11)
-  {
-    laavec = laa * rep(1,lnn)
-    #lacvec = pmax(rep(0,lnn),lac * (1 - nn/K))
+  ones <- rep(1, length(num_spec))
+  if (ddep == 0) {
+    lacvec <- lac * ones
+    muvec <- mu * ones
+    gamvec <- gam * ones
+  } else if (ddep == 1) {
+    lacvec <- pmax(0, lac * (1 - num_spec / K))
+    muvec <- mu * ones
+    gamvec <- gam * ones
+  } else if (ddep == 2) {
+    lacvec <- pmax(0, lac * exp(-num_spec / K))
+    muvec <- mu * ones
+    gamvec <- gam * ones
+  } else if (ddep == 11) {
     lacvec <- get_clado_rate_per_capita(lac = lac,
                                         d = 0,
-                                        num_spec = nn,
+                                        num_spec = num_spec,
                                         K = K,
                                         A = 1)
-    muvec = mu * rep(1,lnn)
-    muvec <- rep(1,lnn) * get_ext_rate_per_capita(mu = mu,
-                                                  x = 0)
-    #gamvec = pmax(rep(0,lnn),gam * (1 - nn/K))
+    muvec <- ones * get_ext_rate_per_capita(mu = mu,
+                                            x = 0)
     gamvec <- get_immig_rate_per_capita(gam = gam,
-                                        num_spec = nn,
+                                        num_spec = num_spec,
                                         K = K,
                                         A = 1)
-
-  } else if(ddep == 21)
-  {
-    laavec = laa * rep(1,lnn)
-    lacvec = pmax(rep(0,lnn),lac * exp(-nn/K))
-    muvec = mu * rep(1,lnn)
-    gamvec = pmax(rep(0,lnn),gam * exp(-nn/K))
-  } else if(ddep == 3)
-  {
-    laavec = laa * rep(1,lnn)
-    lacvec = lac * rep(1,lnn)
-    muvec = mu * (1 + nn/K)
-    gamvec = gam * rep(1,lnn)
+  } else if (ddep == 21) {
+    lacvec <- pmax(0, lac * exp(-num_spec / K))
+    muvec <- mu * ones
+    gamvec <- pmax(0, gam * exp(-num_spec / K))
+  } else if (ddep == 3) {
+    lacvec <- lac * ones
+    muvec <- mu * (1 + num_spec / K)
+    gamvec <- gam * ones
+  } else {
+    stop("ddmodel ", ddep, " is not available in the clade-specific likelihood.")
   }
-  return(c(laavec, lacvec, muvec, gamvec, nn, kk))
+  res <- list(lac = lacvec, mu = muvec, gam = gamvec, laa = laa * ones)
+  if (!is.null(dim(num_spec))) {
+    res <- lapply(res, function(v) array(v, dim = dim(num_spec)))
+  }
+  return(res)
+}
+
+DAISIE_loglik_rhs_precomp <- function(pars, lx, dd_recolonization = FALSE)
+{
+  lac <- pars[1]
+  mu <- pars[2]
+  K <- pars[3]
+  gam <- pars[4]
+  laa <- pars[5]
+  kk <- pars[6]
+  ddep <- pars[7]
+
+  nn <- -2:(lx + 2 * kk + 1)
+  lnn <- length(nn)
+  nn <- pmax(rep(0, lnn), nn)
+
+  rates <- DAISIE_rates_per_capita_ddep(num_spec = nn, lac = lac, mu = mu,
+                                        K = K, gam = gam, laa = laa,
+                                        ddep = ddep)
+  laavec <- rates$laa
+  lacvec <- rates$lac
+  muvec <- rates$mu
+  gamvec <- rates$gam
+  # recolonization of the mainland species present as non-endemic: not
+  # diversity dependent unless dd_recolonization (block 6, read by rhs1 and rhs2)
+  gamrvec <- get_recol_rate_per_capita(gam = gam, gamvec = gamvec,
+                                       dd_recolonization = dd_recolonization)
+  return(c(laavec, lacvec, muvec, gamvec, nn, gamrvec, kk))
 }
 
 DAISIE_loglik_rhs <- function(t, x, parsvec) {
@@ -100,29 +123,29 @@ DAISIE_loglik_rhs <- function(t, x, parsvec) {
   gamvec <- parsvec[(3 * lnn + 1):(4 * lnn)]
   nn <- parsvec[(4 * lnn + 1):(5 * lnn)]
 
-  xx1 = c(0,0,x[1:lx],0) #Q^0_n
-  xx2 = c(0,0,x[(lx + 1):(2 * lx)],0) #Q^{M,0},n
-  xx3 = x[2 * lx + 1] #relict
+  xx1 <- c(0,0,x[1:lx],0) #Q^0_n
+  xx2 <- c(0,0,x[(lx + 1):(2 * lx)],0) #Q^{M,0},n
+  xx3 <- x[2 * lx + 1] #relict
 
-  nil2lx = 3:(lx + 2)
+  nil2lx <- 3:(lx + 2)
 
-  il1 = nil2lx + kk - 1
-  il2 = nil2lx + kk + 1
-  il3 = nil2lx + kk
-  il4 = nil2lx + kk - 2
+  il1 <- nil2lx + kk - 1
+  il2 <- nil2lx + kk + 1
+  il3 <- nil2lx + kk
+  il4 <- nil2lx + kk - 2
 
-  in1 = nil2lx + 2 * kk - 1
-  in2 = nil2lx + 1
-  in3 = nil2lx + kk
+  in1 <- nil2lx + 2 * kk - 1
+  in2 <- nil2lx + 1
+  in3 <- nil2lx + kk
 
-  ix1 = nil2lx - 1
-  ix2 = nil2lx + 1
-  ix3 = nil2lx
-  ix4 = nil2lx - 2
+  ix1 <- nil2lx - 1
+  ix2 <- nil2lx + 1
+  ix3 <- nil2lx
+  ix4 <- nil2lx - 2
 
   dx1 <- laavec[il1 + 1] * xx2[ix1] +
     lacvec[il4 + 1] * xx2[ix4] +
-    muvec[il2 + 1] * xx2[ix3] +
+    muvec[il3 + 1] * xx2[ix3] +
     lacvec[il1] * nn[in1] * xx1[ix1] +
     muvec[il2] * nn[in2] * xx1[ix2] +
     -(muvec[il3] + lacvec[il3]) * nn[in3] * xx1[ix3] +
@@ -146,6 +169,7 @@ DAISIE_loglik_rhs1 <- function(t, x, parsvec) {
   muvec <- parsvec[(2 * lnn + 1):(3 * lnn)]
   gamvec <- parsvec[(3 * lnn + 1):(4 * lnn)]
   nn <- parsvec[(4 * lnn + 1):(5 * lnn)]
+  gamrvec <- parsvec[(5 * lnn + 1):(6 * lnn)] # recolonization
 
   xx1 <- c(0,0,x[1:lx],0) #Q^0_n
   xx2 <- c(0,0,x[(lx + 1):(2 * lx)],0) #Q^{M,0}_n
@@ -179,7 +203,7 @@ DAISIE_loglik_rhs1 <- function(t, x, parsvec) {
 
   dx2 <- gamvec[il3] * xx1[ix3] +
     gamvec[il3] * xx3[ix3] +
-    gamvec[il3 + 1] * xx4[ix3] +
+    gamrvec[il3 + 1] * xx4[ix3] +
     lacvec[il1 + 1] * nn[in1] * xx2[ix1] +
     muvec[il2 + 1] * nn[in2] * xx2[ix2] +
     -(muvec[il3 + 1] + lacvec[il3 + 1]) * nn[in3] * xx2[ix3] +
@@ -197,7 +221,7 @@ DAISIE_loglik_rhs1 <- function(t, x, parsvec) {
     muvec[il2 + 1] * nn[in2] * xx4[ix2] +
     -(lacvec[il3 + 1] + muvec[il3 + 1]) * nn[in3 + 1] * xx4[ix3] +
     -laavec[il3 + 1] * xx4[ix3] +
-    -gamvec[il3 + 1] * xx4[ix3]
+    -gamrvec[il3 + 1] * xx4[ix3]
 
   return(list(c(dx1,dx2,dx3,dx4)))
 }
@@ -212,27 +236,28 @@ DAISIE_loglik_rhs2 <- function(t, x, parsvec) {
   muvec <- parsvec[(2 * lnn + 1):(3 * lnn)]
   gamvec <- parsvec[(3 * lnn + 1):(4 * lnn)]
   nn <- parsvec[(4 * lnn + 1):(5 * lnn)]
+  gamrvec <- parsvec[(5 * lnn + 1):(6 * lnn)] # recolonization
 
-  xx1 = c(0,0,x[1:lx],0) #Q^1_n
-  xx2 = c(0,0,x[(lx + 1):(2 * lx)],0) #Q^{M,1}_n
-  xx3 = c(0,0,x[(2 * lx + 1):(3 * lx)],0) # Q^1_{M,n}
+  xx1 <- c(0,0,x[1:lx],0) #Q^1_n
+  xx2 <- c(0,0,x[(lx + 1):(2 * lx)],0) #Q^{M,1}_n
+  xx3 <- c(0,0,x[(2 * lx + 1):(3 * lx)],0) # Q^1_{M,n}
 
-  nil2lx = 3:(lx + 2)
+  nil2lx <- 3:(lx + 2)
 
-  il1 = nil2lx +kk - 1
-  il2 = nil2lx+kk+1
-  il3 = nil2lx+kk
-  il4 = nil2lx+kk-2
+  il1 <- nil2lx +kk - 1
+  il2 <- nil2lx+kk+1
+  il3 <- nil2lx+kk
+  il4 <- nil2lx+kk-2
 
-  in1 = nil2lx+2*kk-1
-  in2 = nil2lx+1
-  in3 = nil2lx+kk
-  in4 = nil2lx-1
+  in1 <- nil2lx+2*kk-1
+  in2 <- nil2lx+1
+  in3 <- nil2lx+kk
+  in4 <- nil2lx-1
 
-  ix1 = nil2lx-1
-  ix2 = nil2lx+1
-  ix3 = nil2lx
-  ix4 = nil2lx-2
+  ix1 <- nil2lx-1
+  ix2 <- nil2lx+1
+  ix3 <- nil2lx
+  ix4 <- nil2lx-2
 
   # inflow:
   # anagenesis in colonist when k = 1: Q_M,n -> Q^1_n; n+k species present
@@ -248,10 +273,10 @@ DAISIE_loglik_rhs2 <- function(t, x, parsvec) {
   # present
   # outflow:
   # all events with n+k species present
-  dx1 = (laavec[il3] * xx3[ix3] + 2 * lacvec[il1] * xx3[ix1]) * (kk == 1) +
+  dx1 <- (laavec[il3] * xx3[ix3] + 2 * lacvec[il1] * xx3[ix1]) * (kk == 1) +
     laavec[il1 + 1] * xx2[ix1] +
     lacvec[il4 + 1] * xx2[ix4] +
-    muvec[il2 + 1] * xx2[ix3] +
+    muvec[il3 + 1] * xx2[ix3] +
     lacvec[il1] * nn[in1] * xx1[ix1] +
     muvec[il2] * nn[in2] * xx1[ix2] +
     -(muvec[il3] + lacvec[il3]) * nn[in3] * xx1[ix3] +
@@ -282,7 +307,7 @@ DAISIE_loglik_rhs2 <- function(t, x, parsvec) {
   dx3 <- lacvec[il1] * nn[in4] * xx3[ix1] +
     muvec[il2] * nn[in2] * xx3[ix2] +
     -(lacvec[il3] + muvec[il3]) * nn[in3] * xx3[ix3] +
-    -(laavec[il3] + gamvec[il3]) * xx3[ix3]
+    -(laavec[il3] + gamrvec[il3]) * xx3[ix3]
 
   return(list(c(dx1,dx2,dx3)))
 }
@@ -309,50 +334,103 @@ nndivdep_CS <- function(lx1, lx2, K, k) {
   return(res)
 }
 
+# Conversion of the probabilities of the two-dimensional system
+# (Q^{M,0}_{n1}, Q^0_{n1,n2}, Q^{M,0}_{n1,n2}) to Q^1_n, Q^{M,1}_n and
+# Q^1_{M,n} at the minimum colonization time or the first branching time:
+# Q^1_n = sum over n1 + n2 = n + 1 of n2 Q^0_{n1,n2}, the same for Q^{M,1}_n,
+# and Q^1_{M,n} = sum over n1 + n2 = n of Q^{M,0}_{n1,n2}.
+DAISIE_convert_2D_to_1D <- function(probs, lx) {
+  lx1 <- lx
+  lx2 <- lx
+  probs2 <- rep(0, 3 * lx)
+  probs3 <- probs[(lx1 + 1):(lx1 + lx1 * lx2)]
+  dim(probs3) <- c(lx1,lx2)
+  probs3[1:lx1,1:(lx2 - 1)] <- probs3[1:lx1,2:lx2] * matrix(1:(lx2 - 1),lx1,lx2 - 1,byrow = T)
+  # the last column (n2 = lx2 after the shift) is outside the
+  # truncated system and must not keep its old, unweighted values
+  probs3[1:lx1,lx2] <- 0
+  probs4 <- probs[(lx1 + lx1 * lx2 + 1):(lx1 + 2 * lx1 * lx2)]
+  dim(probs4) <- c(lx1,lx2)
+  probs5 <- probs4
+  probs4[1:lx1,1:(lx2 - 1)] <- probs4[1:lx1,2:lx2] * matrix(1:(lx2 - 1),lx1,lx2 - 1,byrow = T)
+  probs4[1:lx1,lx2] <- 0
+  for(cnt in 2:(lx + 1)) {
+    probs2[cnt - 1] <- sum(probs3[row(probs3) + col(probs3) == cnt])
+    probs2[lx + cnt - 1] <- sum(probs4[row(probs4) + col(probs4) == cnt])
+    probs2[2 * lx + cnt - 1] <- sum(probs5[row(probs5) + col(probs5) == cnt])
+  }
+  return(probs2)
+}
+
 DAISIE_loglik_rhs_precomp2 <- function(parslist) {
   lac <- parslist$pars[1]
   mu <- parslist$pars[2]
   K <- parslist$pars[3]
   gam <- parslist$pars[4]
   laa <- parslist$pars[5]
-  M <- parslist$pars[6]
   k <- parslist$k
   ddep <- parslist$ddep
   lx1 <- parslist$nndd$lx1
   lx2 <- parslist$nndd$lx2
   nn <- parslist$nndd$nn
-  divdepfac2D <- parslist$nndd$divdepfac2D
-  divdepfac2Dmin1 <- parslist$nndd$divdepfac2Dmin1
-  divdepfac2Dplus1 <- parslist$nndd$divdepfac2Dplus1
   nil2lx1 <- 3:(lx1 + 2)
   nil2lx2 <- 3:(lx2 + 2)
   nil1 <- rep(1, lx1)
   nil2 <- rep(1, lx2)
+  # Per-capita rates of the diversity-dependence model ddep, evaluated at the
+  # total number of species of the state that the transition starts from.
+  # nmat[n1 + 1, n2 + 1] = n1 + n2 (+ k) for Q^0_{n1,n2} and Q^{M,0}_{n1,n2}
+  # (in the latter the non-endemic species adds 1); nvec[n1 + 1] = n1 (+ k)
+  # for Q^{M,0}_{n1}, which has n1 + 1 species.
+  nmat <- nn[nil2lx1, nil2lx2] + k
+  nvec <- nmat[, 1]
+  rates <- function(shift, num_spec) {
+    DAISIE_rates_per_capita_ddep(num_spec = num_spec + shift, lac = lac,
+                                 mu = mu, K = K, gam = gam, laa = laa,
+                                 ddep = ddep)
+  }
+  rv_m1 <- rates(-1, nvec)
+  rv_0 <- rates(0, nvec)
+  rv_p1 <- rates(1, nvec)
+  rv_p2 <- rates(2, nvec)
+  rm_m1 <- rates(-1, nmat)
+  rm_0 <- rates(0, nmat)
+  rm_p1 <- rates(1, nmat)
+  rm_p2 <- rates(2, nmat)
+  # recolonization of the non-endemic present before the maximum colonization
+  # time (x1, n1 + 1 species): not diversity dependent unless dd_recolonization
+  gamr <- get_recol_rate_per_capita(
+    gam = gam, gamvec = rv_p1$gam,
+    dd_recolonization = isTRUE(parslist$dd_recolonization))
   cp <- list(
     lx1 = lx1,
     lx2 = lx2,
-    a1 = lac * divdepfac2D[,1] * nn[nil2lx1 - 1],
-    a2 = mu * nn[nil2lx1 + 1],
-    a3 = (lac * divdepfac2Dplus1[,1] + mu) * nn[nil2lx1] +
-      (gam + lac) * divdepfac2Dplus1[,1] + laa + mu,
-    b1 = laa * matrix(1,lx1,lx2),
-    b2 = lac * divdepfac2Dmin1,
-    b3 = mu * divdepfac2Dplus1,
-    b4 = mu * rep(1,lx1),
-    b5 = laa * rep(1,lx1),
-    b6 = lac * divdepfac2Dmin1[,1],
-    b7 = lac * divdepfac2Dmin1 * nn[nil2lx1 - 1,nil2],
-    b8 = lac * divdepfac2Dmin1 * nn[nil1,nil2lx2 - 1],
-    b9 = mu * nn[nil2lx1 + 1,nil2],
-    b10 = mu * nn[nil1, nil2lx2 + 1],
-    b11 = (lac * divdepfac2D + mu) * nn[nil2lx1,nil2lx2] + gam * divdepfac2D,
-    c1 = gam * divdepfac2D,
-    c2 = gam * divdepfac2Dplus1[,1],
-    c3 = lac * divdepfac2D * nn[nil2lx1 - 1,nil2],
-    c4 = lac * divdepfac2D * nn[nil1,nil2lx2 - 1],
-    c5 = mu * nn[nil2lx1 + 1,nil2],
-    c6 = mu * nn[nil1, nil2lx2 + 1],
-    c7 = (lac * divdepfac2Dplus1 + mu) * nn[nil2lx1,nil2lx2] + laa + lac * divdepfac2Dplus1 + mu
+    # x1 = Q^{M,0}_{n1}
+    a1 = rv_0$lac * nn[nil2lx1 - 1],
+    a2 = rv_p2$mu * nn[nil2lx1 + 1],
+    a3 = (rv_p1$lac + rv_p1$mu) * nn[nil2lx1] +
+      gamr + rv_p1$lac + rv_p1$laa + rv_p1$mu,
+    # x2 = Q^0_{n1,n2}
+    b1 = rm_0$laa,
+    b2 = rm_m1$lac,
+    b3 = rm_p1$mu,
+    b4 = rv_p1$mu,
+    b5 = rv_0$laa,
+    b6 = rv_m1$lac,
+    b7 = rm_m1$lac * nn[nil2lx1 - 1, nil2],
+    b8 = rm_m1$lac * nn[nil1, nil2lx2 - 1],
+    b9 = rm_p1$mu * nn[nil2lx1 + 1, nil2],
+    b10 = rm_p1$mu * nn[nil1, nil2lx2 + 1],
+    b11 = (rm_0$lac + rm_0$mu) * nn[nil2lx1, nil2lx2] + rm_0$gam,
+    # x3 = Q^{M,0}_{n1,n2}
+    c1 = rm_0$gam,
+    c2 = gamr,
+    c3 = rm_0$lac * nn[nil2lx1 - 1, nil2],
+    c4 = rm_0$lac * nn[nil1, nil2lx2 - 1],
+    c5 = rm_p2$mu * nn[nil2lx1 + 1, nil2],
+    c6 = rm_p2$mu * nn[nil1, nil2lx2 + 1],
+    c7 = (rm_p1$lac + rm_p1$mu) * nn[nil2lx1, nil2lx2] + rm_p1$laa +
+      rm_p1$lac + rm_p1$mu
   )
   return(cp)
 }
@@ -410,14 +488,13 @@ checkprobs <- function(lv, loglik, probs, verbose) {
   probs <- probs * (probs > 0)
   if (is.na(sum(probs[1:lv])) || is.nan(sum(probs))) {
     loglik <- -Inf
+    DAISIE_verbose_message(verbose, 3, "Numerical issues encountered.")
   } else if (sum(probs[1:lv]) <= 0) {
     loglik <- -Inf
+    DAISIE_verbose_message(verbose, 3, "Numerical issues encountered.")
   } else {
     loglik <- loglik + log(sum(probs[1:lv]))
     probs[1:lv] <- probs[1:lv] / sum(probs[1:lv])
-  }
-  if (verbose) {
-    message("Numerical issues encountered.")
   }
   return(list(loglik, probs))
 }
@@ -426,18 +503,14 @@ checkprobs2 <- function(lv, loglik, probs, verbose) {
   probs <- probs * (probs > 0)
   if (is.na(sum(probs)) || is.nan(sum(probs))) {
     loglik <- -Inf
-    if (verbose) {
-      message("Numerical issues encountered.")
-    }
+    DAISIE_verbose_message(verbose, 3, "Numerical issues encountered.")
   } else if (sum(probs) <= 0) {
     loglik <- -Inf
-    if (verbose) {
-      message("Numerical issues encountered.")
-    }
+    DAISIE_verbose_message(verbose, 3, "Numerical issues encountered.")
   } else {
     sp <- sum(sort(probs))
-    loglik = loglik + log(sp)
-    probs = probs/sp
+    loglik <- loglik + log(sp)
+    probs <- probs/sp
   }
   return(list(loglik, probs))
 }
@@ -466,7 +539,7 @@ divdepvec <- function(lac_or_gam,
     # total_time <- parsvec[17]
     # peak <- parsvec[18]
     area <- island_area_vector(
-      timeval = abs(t),
+      timeval = pars1[17] - abs(t),
       area_pars = pars1[8:14],
       island_ontogeny = island_ontogeny,
       sea_level = pars1[16],
@@ -545,18 +618,23 @@ DAISIE_loglik_CS_M1 <- DAISIE_loglik <- function(pars1,
   #  . stac == 9 : like 5, but with min colonization time
   # warn if laa becomes Inf
   if (any(is.infinite(pars1[c(1,2,4,5)])) ) {
-    if (verbose) {
-      message('One of the parameters is infinite.')
-    }
+    DAISIE_verbose_message(verbose, 3, 'One of the parameters is infinite.')
   }
   if(is.na(pars2[4]))
   {
-    pars2[4] = 0
+    pars2[4] <- 0
   }
+  # is recolonization diversity dependent? (element of CS_version)
+  dd_recolonization <- get_dd_recolonization(CS_version)
   ddep <- pars2[2]
   K <- pars1[3]
   if (!is.na(pars2[5])) {
-    K <- K * pars1[8]
+    # K is multiplied by the maximum area, which sets the number of species
+    # that must be accommodated. For sea level without island ontogeny this is
+    # the current area (the sea level can only lower the area), as the
+    # maximum area is not used there (and should be 1 for constant ontogeny).
+    max_area <- if (pars2[5] == 0 && isTRUE(pars2[6] == 1)) pars1[9] else pars1[8]
+    K <- K * max_area
   }
   if(length(pars1) == 6) {
     probability_of_init_presence <- pars1[6]
@@ -619,10 +697,14 @@ DAISIE_loglik_CS_M1 <- DAISIE_loglik <- function(pars1,
   lac <- pars1[1]
   mu <- pars1[2]
   if(lac > 10^3 & missnumspec == 0 & length(pars1) == 5) {
-    if(verbose) message('High lambda detected; approximation used.')
+    DAISIE_verbose_message(verbose, 3, 'High lambda detected; approximation used.')
     loglik <- DAISIE_loglik_high_lambda(pars1, -brts, stac)
   } else {
-    if (ddep == 1 | ddep == 11) {
+    # Only with ddmodel 11 do cladogenesis and colonization both stop at K, so
+    # that a clade cannot have more than ceiling(K) species. With ddmodel 1 the
+    # mainland species can recolonize and become endemic again by anagenesis
+    # any number of times, so the state space must not be truncated at K.
+    if (ddep == 11) {
       lx <- min(
         1 + max(missnumspec, ceiling(K)),
         DDD::roundn(pars2[1]) + missnumspec
@@ -639,8 +721,8 @@ DAISIE_loglik_CS_M1 <- DAISIE_loglik <- function(pars1,
       probs[1] <- 1 - probability_of_init_presence #Q^k_n
       probs[lx + 1] <- probability_of_init_presence #Q^{M,k}_n
       k1 <- 0
-      probs <- DAISIE_integrate(probs,brts[1:2],DAISIE_loglik_rhs,c(pars1,k1,ddep),rtol = reltolint,atol = abstolint,method = methode)
-      cp <- checkprobs2(lv = 2 * lx, loglik, probs, verbose); loglik = cp[[1]]; probs = cp[[2]]
+      probs <- DAISIE_integrate(probs,brts[1:2],DAISIE_loglik_rhs,c(pars1,k1,ddep),rtol = reltolint,atol = abstolint,method = methode,dd_recolonization = dd_recolonization)
+      cp <- checkprobs2(lv = 2 * lx, loglik, probs, verbose); loglik <- cp[[1]]; probs <- cp[[2]]
       if(stac == 0)
       {
         # for stac = 0, the integration was from the origin of the island until
@@ -669,7 +751,13 @@ DAISIE_loglik_CS_M1 <- DAISIE_loglik <- function(pars1,
           # does not count and should be followed by another colonization.
           # To allow this we introduce more sets of equations.
           epss <- 1.01E-5 #We're taking the risk
-          if (abs(brts[2] - brts[1]) >= epss)
+          # The shortcut for a maximum colonization time equal to the island
+          # age (else branch below) puts the initial probabilities in Q^0_n
+          # and Q^{M,0}_n, so it counts a species that is present at the start
+          # of a non-oceanic island as the colonist. That contradicts the
+          # initialization of Q_{M,n} above and is exact only for an oceanic
+          # island, so it is used only when probability_of_init_presence = 0.
+          if (abs(brts[2] - brts[1]) >= epss || probability_of_init_presence > 0)
           {
             if(!is.list(CS_version)) CS_version <- as.list(CS_version)
             function_to_optimize <- CS_version$function_to_optimize
@@ -683,7 +771,7 @@ DAISIE_loglik_CS_M1 <- DAISIE_loglik <- function(pars1,
               #probs2[(2 * lx + 1):(4 * lx)] <- 0
               probs <- probs2
               rm(probs2)
-              probs <- DAISIE_integrate(probs,brts[2:3],DAISIE_loglik_rhs1,c(pars1,k1,ddep),rtol = reltolint,atol = abstolint,method = methode)
+              probs <- DAISIE_integrate(probs,brts[2:3],DAISIE_loglik_rhs1,c(pars1,k1,ddep),rtol = reltolint,atol = abstolint,method = methode,dd_recolonization = dd_recolonization)
               cp <- checkprobs2(lx, loglik, probs, verbose); loglik <- cp[[1]]; probs <- cp[[2]]
               if (stac %in% c(1, 5))
               {
@@ -695,16 +783,10 @@ DAISIE_loglik_CS_M1 <- DAISIE_loglik <- function(pars1,
                 probs2[1:(lx - 1)] <- (1:(lx - 1)) * probs[2:lx]
                 probs2[(lx + 1):(2 * lx - 1)] <- (1:(lx - 1)) * probs[(lx + 2):(2 * lx)]
                 probs2[2 * lx + 1] <- probs[(lx + 1)]
-                probs2[(2 * lx + 2):(3 * lx)] <- 0
+                probs2[(2 * lx + 2):(3 * lx)] <- probs[(lx + 2):(2 * lx)]
                 probs <- probs2
                 rm(probs2)
-                if (stac %in% c(8, 9))
-                {
-                  k1 <- 1
-                  probs = DAISIE_integrate(probs,c(brts[3:4]),DAISIE_loglik_rhs2,c(pars1,k1,ddep),rtol = reltolint,atol = abstolint,method = methode)
-                  cp = checkprobs2(lx, loglik, probs, verbose); loglik = cp[[1]]; probs = cp[[2]]
-                  loglik = loglik + log(probs[(stac == 8) * (2 * lx + 1) + (stac == 9) + missnumspec])
-                }
+                # stac 8/9 are integrated further below, for all branches
               }
             } else
             {
@@ -716,23 +798,15 @@ DAISIE_loglik_CS_M1 <- DAISIE_loglik <- function(pars1,
               probs <- probs2
               rm(probs2)
               nndd <- nndivdep_CS(lx1 = lx1, lx2 = lx2, K = K, k = 0)
-              parslist <- list(pars = pars1, k = 0, ddep = ddep, nndd = nndd)
-              probs <- DAISIE_integrate(probs,brts[2:3],DAISIE_loglik_rhs3,parslist,rtol = reltolint,atol = abstolint,method = methode)
-              probs2 <- rep(0, 3 * lx)
-              probs3 <- probs[(lx1 + 1):(lx1 + lx1 * lx2)]
-              dim(probs3) <- c(lx1,lx2)
-              probs3[1:lx1,1:(lx2 - 1)] <- probs3[1:lx1,2:lx2] * matrix(1:(lx2 - 1),lx1,lx2 - 1,byrow = T)
-              probs4 <- probs[(lx1 + lx1 * lx2 + 1):(lx1 + 2 * lx1 * lx2)]
-              dim(probs4) <- c(lx1,lx2)
-              probs5 <- probs4
-              probs4[1:lx1,1:(lx2 - 1)] <- probs4[1:lx1,2:lx2] * matrix(1:(lx2 - 1),lx1,lx2 - 1,byrow = T)
-              for(cnt in 2:(lx + 1)) {
-                probs2[cnt - 1] <- sum(probs3[row(probs3) + col(probs3) == cnt])
-                probs2[lx + cnt - 1] <- sum(probs4[row(probs4) + col(probs4) == cnt])
-                probs2[2 * lx + cnt - 1] <- sum(probs5[row(probs5) + col(probs5) == cnt])
+              if (length(pars1) > 7) {
+                # time-dependent model: see DAISIE_loglik_rhs_time3()
+                parslist <- c(pars1, 0, ddep)
+              } else {
+                parslist <- list(pars = pars1, k = 0, ddep = ddep, nndd = nndd,
+                                 dd_recolonization = dd_recolonization)
               }
-              probs <- probs2
-              rm(probs2, probs3, probs4, probs5)
+              probs <- DAISIE_integrate(probs,brts[2:3],DAISIE_loglik_rhs3,parslist,rtol = reltolint,atol = abstolint,method = methode,dd_recolonization = dd_recolonization)
+              probs <- DAISIE_convert_2D_to_1D(probs, lx)
               if (stac %in% c(1, 5))
               {
                 loglik <- loglik + log(probs[(stac == 1) * 2 * lx + 1 + missnumspec])
@@ -745,7 +819,7 @@ DAISIE_loglik_CS_M1 <- DAISIE_loglik <- function(pars1,
             probs2[(2 * lx + 1):(4 * lx)] <- 0
             probs <- probs2
             rm(probs2)
-            probs <- DAISIE_integrate(probs,brts[2:3],DAISIE_loglik_rhs1,c(pars1,k1,ddep),rtol = reltolint,atol = abstolint,method = methode)
+            probs <- DAISIE_integrate(probs,brts[2:3],DAISIE_loglik_rhs1,c(pars1,k1,ddep),rtol = reltolint,atol = abstolint,method = methode,dd_recolonization = dd_recolonization)
             cp <- checkprobs2(lx, loglik, probs, verbose); loglik <- cp[[1]]; probs <- cp[[2]]
             if (stac %in% c(1, 5))
             {
@@ -764,8 +838,8 @@ DAISIE_loglik_CS_M1 <- DAISIE_loglik <- function(pars1,
           if (stac %in% c(8, 9))
           {
             k1 <- 1
-            probs <- DAISIE_integrate(probs,c(brts[3:4]),DAISIE_loglik_rhs2,c(pars1,k1,ddep),rtol = reltolint,atol = abstolint,method = methode)
-            cp <- checkprobs2(lx, loglik, probs, verbose); loglik <- cp[[1]]; probs = cp[[2]]
+            probs <- DAISIE_integrate(probs,c(brts[3:4]),DAISIE_loglik_rhs2,c(pars1,k1,ddep),rtol = reltolint,atol = abstolint,method = methode,dd_recolonization = dd_recolonization)
+            cp <- checkprobs2(lx, loglik, probs, verbose); loglik <- cp[[1]]; probs <- cp[[2]]
             loglik <- loglik + log(probs[(stac == 8) * (2 * lx + 1) + (stac == 9) + missnumspec])
           }
         }
@@ -786,12 +860,18 @@ DAISIE_loglik_CS_M1 <- DAISIE_loglik <- function(pars1,
             k1 = k1,
             ddep = ddep * (ddep == 11 | ddep == 21)
           )
+          # colonization by the absent mainland species (gamvec[1:lx]) or
+          # recolonization of the non-endemic present (not diversity dependent
+          # unless dd_recolonization)
+          recolvec <- get_recol_rate_per_capita(gam = pars1[4],
+                                                gamvec = gamvec[2:(lx + 1)],
+                                                dd_recolonization = dd_recolonization)
           probs[(2 * lx + 1):(3 * lx)] <- gamvec[1:lx] * probs[1:lx] +
-            gamvec[2:(lx + 1)] * probs[(lx + 1):(2 * lx)]
+            recolvec * probs[(lx + 1):(2 * lx)]
           probs[1:(2 * lx)] <- 0
           k1 <- 1
-          probs <- DAISIE_integrate(probs,c(brts[2:3]),DAISIE_loglik_rhs2,c(pars1,k1,ddep),rtol = reltolint,atol = abstolint,method = methode)
-          cp <- checkprobs2(lx,loglik,probs, verbose); loglik <- cp[[1]]; probs = cp[[2]]
+          probs <- DAISIE_integrate(probs,c(brts[2:3]),DAISIE_loglik_rhs2,c(pars1,k1,ddep),rtol = reltolint,atol = abstolint,method = methode,dd_recolonization = dd_recolonization)
+          cp <- checkprobs2(lx,loglik,probs, verbose); loglik <- cp[[1]]; probs <- cp[[2]]
           if (stac == 4)
             # if stac = 4, we're done and we take an element from Q_M,n
           {
@@ -807,12 +887,18 @@ DAISIE_loglik_CS_M1 <- DAISIE_loglik <- function(pars1,
           startk <- 3
           if(S1 >= startk)
           {
+            # Just before the first branching point probs holds Q^1_n, Q^{M,1}_n
+            # and Q^1_{M,n}: one species (the colonist) is in the data. For
+            # stac = 2 and 3, k1 was set to 1 at the colonization event; for
+            # stac = 6 and 7, the quantities of the maximum colonization time
+            # system were converted into these above, but k1 is still 0 there.
+            k1 <- 1
             t <- brts[startk]
             lacvec <- divdepvec(
               lac_or_gam = "lac",
               pars1 = pars1,
               t = t,
-              lx = lx + stac %in% c(6,7),
+              lx = lx,
               k1 = k1,
               ddep = ddep
             )
@@ -846,8 +932,8 @@ DAISIE_loglik_CS_M1 <- DAISIE_loglik <- function(pars1,
             for (k in startk:S1)
             {
               k1 <- k - 1
-              probs <- DAISIE_integrate(probs,brts[k:(k+1)],DAISIE_loglik_rhs,c(pars1,k1,ddep),rtol = reltolint,atol = abstolint,method = methode)
-              cp <- checkprobs2(lx, loglik, probs, verbose); loglik <- cp[[1]]; probs = cp[[2]]
+              probs <- DAISIE_integrate(probs,brts[k:(k+1)],DAISIE_loglik_rhs,c(pars1,k1,ddep),rtol = reltolint,atol = abstolint,method = methode,dd_recolonization = dd_recolonization)
+              cp <- checkprobs2(lx, loglik, probs, verbose); loglik <- cp[[1]]; probs <- cp[[2]]
               if(k < S1)
               {
                 # speciation event
@@ -871,22 +957,16 @@ DAISIE_loglik_CS_M1 <- DAISIE_loglik <- function(pars1,
       }
     }
   }
-  if (length(pars1) == 11) {
-    print_parameters_and_loglik(pars = c(stac, pars1[1:10]), # should this be 6:10, or 6:11?
-                                loglik = loglik,
-                                verbose = pars2[4],
-                                type = 'clade_loglik')
-  } else {
-    print_parameters_and_loglik(pars = c(stac, pars1[1:5]),
-                                loglik = loglik,
-                                verbose = pars2[4],
-                                type = 'clade_loglik')
-  }
+  # The loglikelihood of each clade is printed (verbose >= 3) by
+  # DAISIE_loglik_CS_assemble(), in the main process, also when the clades
+  # are computed in parallel
   if (is.na(loglik)) {
-    wrn1 <- paste("NA in loglik encountered for a clade with stac = ",stac, sep = '')
-    wrn2 <- paste(" and branching times are:\n", paste(brts, collapse = ", "))
-    wrn3 <- paste("\nChanging loglik to -Inf.\n")
-    cat(paste(wrn1, wrn2, wrn3, sep = ""))
+    DAISIE_verbose_message(
+      pars2[4], 3,
+      "NA in loglik encountered for a clade with stac = ", stac,
+      " and branching times ", paste(brts, collapse = ", "),
+      ". Changing loglik to -Inf."
+    )
     loglik <- -Inf
   }
   loglik <- as.numeric(loglik)
@@ -943,7 +1023,8 @@ DAISIE_loglik_CS_choice <- function(
       methode = methode,
       abstolint = abstolint,
       reltolint = reltolint,
-      verbose = verbose
+      verbose = verbose,
+      dd_recolonization = get_dd_recolonization(CS_version)
     )
   }
   return(loglik)
@@ -953,6 +1034,24 @@ approximate_logp0 <- function(gamma, mu, t)
 {
   logp0 <- -log(mu + gamma) + log(mu + gamma * exp(-(mu + gamma) * t))
   return(logp0)
+}
+
+# The first element of $branching_times is the island age, and all later
+# times (colonization and branching times) must be younger. DAISIE_loglik_CS_M1
+# sorts the times, so a colonization time older than the island would silently
+# be treated as the island age.
+check_branching_times_vs_island_age <- function(datalist) {
+  island_age <- datalist[[1]]$island_age
+  for (i in seq_len(length(datalist) - 1) + 1) {
+    brts <- abs(as.numeric(datalist[[i]]$branching_times))
+    if (length(brts) > 0 && max(brts) > island_age * (1 + 1e-8)) {
+      stop(
+        "The branching times of element ", i, " of the datalist (maximum ",
+        max(brts), ") are older than the island age (", island_age, ")."
+      )
+    }
+  }
+  invisible(TRUE)
 }
 
 #' @name DAISIE_loglik_CS
@@ -981,7 +1080,24 @@ approximate_logp0 <- function(gamma, mu, t)
 #' The elements 6:10 and 11 are optional, that is, pars1
 #' should either contain 5, 10 or 11 elements. If 10, then the fraction of
 #' potential colonists of type 2 is computed from the data. If 11, then
-#' pars1[11] is used, overruling any information in the data.
+#' pars1[11] is used, overruling any information in the data.\cr \cr
+#' For the time-dependent model, in which the island area changes through time
+#' (island ontogeny and/or sea level; \code{pars2[5]} is not \code{NA}),
+#' pars1 contains 14 elements instead, and species of two types are not
+#' possible: \cr \cr
+#' \code{pars1[1]} to \code{pars1[5]} as above \cr
+#' \code{pars1[6]} corresponds to d, the exponent of the area dependence of
+#' cladogenesis (lambda^c * A^d) \cr
+#' \code{pars1[7]} corresponds to x, the exponent of the area dependence of
+#' extinction (mu * A^-x) \cr
+#' \code{pars1[8]} to \code{pars1[14]} are the area parameters, in the order
+#' of \code{\link{create_area_pars}()}: maximum area, current area,
+#' proportional peak time, total island age, sea level amplitude, sea level
+#' frequency and island gradient angle. \cr
+#' The carrying capacity K is per unit area (K * A), the immigration and
+#' anagenesis rates do not depend on area. The island age in the data must be
+#' smaller than the total island age \code{pars1[11]} (for beta-function
+#' ontogeny, because the area is zero at the end of the island's life).
 #' @param pars2 Contains the model settings \cr \cr
 #' \code{pars2[1]} corresponds to lx = length of ODE variable x \cr
 #' \code{pars2[2]} corresponds to ddmodel = diversity-dependent model, model of diversity-dependence, which can be one
@@ -995,9 +1111,18 @@ approximate_logp0 <- function(gamma, mu, t)
 #' cond = 0 : conditioning on island age \cr
 #' cond = 1 : conditioning on island age and non-extinction of the island biota \cr \cr
 #' cond > 1 : conditioning on island age and having at least cond colonizations on the island \cr \cr
-#' \code{pars2[4]} sets the level of verbosity. When equal to 0, no output is generated. At higher values
-#' (1 or 2) more output will be generated.
-#' @param datalist Data object containing information on colonisation and
+#' \code{pars2[4]} sets the level of output, as \code{verbose} in
+#' \code{\link{DAISIE_ML}()}: with 3 or higher the loglikelihood of each
+#' clade and of the island and notes on numerical problems are printed;
+#' otherwise nothing is printed. \cr \cr
+#' \code{pars2[5]} and \code{pars2[6]} are only used for the time-dependent
+#' model and may be omitted (or \code{NA}) otherwise. \code{pars2[5]} is the
+#' island ontogeny: 0 for constant area, 1 for beta-function ontogeny and 2 for triangular ontogeny (see
+#' \code{\link{DAISIE_sim_time_dep}}); when it is not \code{NA}, pars1 must be
+#' the 14-element vector described above. \code{pars2[6]} is the sea level:
+#' 0 for constant sea level and 1 for sinusoidal sea level. The
+#' time-dependent likelihood only implements \code{ddmodel = 11}.
+#' @param datalist Data object containing information on colonization and
 #' branching times. This object can be generated using the DAISIE_dataprep
 #' function, which converts a user-specified data table into a data object, but
 #' the object can of course also be entered directly. It is an R list object
@@ -1050,9 +1175,9 @@ approximate_logp0 <- function(gamma, mu, t)
 #' @examples
 #'
 #' utils::data(Galapagos_datalist_2types)
-#' pars1 = c(0.195442017,0.087959583,Inf,0.002247364,0.873605049,
+#' pars1 <- c(0.195442017,0.087959583,Inf,0.002247364,0.873605049,
 #'           3755.202241,8.909285094,14.99999923,0.002247364,0.873605049,0.163)
-#' pars2 = c(100,11,0,1)
+#' pars2 <- c(100,11,0,1)
 #' DAISIE_loglik_all(pars1,pars2,Galapagos_datalist_2types)
 #'
 #' @export DAISIE_loglik_CS
@@ -1065,21 +1190,115 @@ DAISIE_loglik_CS <- DAISIE_loglik_all <- function(
     CS_version = list(model = 1, function_to_optimize = 'DAISIE', sampling = 'n'),
     abstolint = 1E-16,
     reltolint = 1E-10) {
+  return(DAISIE_loglik_CS_islands(pars1_list = list(pars1),
+                                  pars2 = pars2,
+                                  datalist_list = list(datalist),
+                                  methode = methode,
+                                  CS_version = CS_version,
+                                  abstolint = abstolint,
+                                  reltolint = reltolint))
+}
+
+# Loglikelihood of several islands (or archipelagos), each with its own
+# parameters and data. The likelihoods of the clades of all islands are
+# computed together, so that they can be distributed over parallel workers
+# with the slowest ones first (see DAISIE_eval_units()).
+DAISIE_loglik_CS_islands <- function(
+    pars1_list,
+    pars2,
+    datalist_list,
+    methode = "odeint::runge_kutta_cash_karp54",
+    CS_version = list(model = 1, function_to_optimize = 'DAISIE', sampling = 'n'),
+    abstolint = 1E-16,
+    reltolint = 1E-10,
+    progress = FALSE) {
+  plans <- vector("list", length(datalist_list))
+  for (i in seq_along(datalist_list)) {
+    plans[[i]] <- DAISIE_loglik_CS_plan(pars1 = pars1_list[[i]],
+                                        pars2 = pars2,
+                                        datalist = datalist_list[[i]],
+                                        methode = methode,
+                                        CS_version = CS_version,
+                                        abstolint = abstolint,
+                                        reltolint = reltolint)
+  }
+  n_units <- vapply(plans, function(plan) length(plan$units), integer(1))
+  units <- unlist(lapply(plans, function(plan) plan$units), recursive = FALSE)
+  unit_logliks <- DAISIE_eval_units(units, progress = progress)
+  # A clade with likelihood zero makes the total likelihood zero; the serial
+  # computation then stops and leaves the remaining units (also those of
+  # other islands) uncomputed
+  stops <- vapply(units, function(unit) isTRUE(unit$stop_if_minus_inf),
+                  logical(1))
+  last <- cumsum(n_units)
+  if (any(unit_logliks[stops] == -Inf, na.rm = TRUE)) {
+    for (i in seq_along(plans)) {
+      if (is.null(plans[[i]]$result) && !is.null(plans[[i]]$n_p0) &&
+          !identical(plans[[i]]$model, "DAISIE_DE")) {
+        idx <- seq_len(n_units[i]) + last[i] - n_units[i]
+        DAISIE_print_clade_logliks(
+          plans[[i]], unit_logliks[idx][-seq_len(plans[[i]]$n_p0)])
+      }
+    }
+    return(-Inf)
+  }
+  loglik <- 0
+  for (i in seq_along(plans)) {
+    idx <- seq_len(n_units[i]) + last[i] - n_units[i]
+    loglik <- loglik + DAISIE_loglik_CS_assemble(plans[[i]], unit_logliks[idx])
+  }
+  return(loglik)
+}
+
+# Prepares the computation of the loglikelihood of an island: checks the
+# input and lists the terms (units) that need to be computed: the
+# probability that a mainland lineage has no descendants on the island
+# (logp0, one for each type of species) and the likelihoods of the clades,
+# where identical clades are computed only once. The loglikelihood is
+# obtained by DAISIE_loglik_CS_assemble() from the values of the units. If
+# the loglikelihood is known without computing anything, it is in
+# $result.
+DAISIE_loglik_CS_plan <- function(
+    pars1,
+    pars2,
+    datalist,
+    methode = "odeint::runge_kutta_cash_karp54",
+    CS_version = list(model = 1, function_to_optimize = 'DAISIE', sampling = 'n'),
+    abstolint = 1E-16,
+    reltolint = 1E-10) {
 
   if (length(CS_version) > 1) {
     if (length(CS_version$function_to_optimize) > 0) {
       if( CS_version$function_to_optimize == 'DAISIE_DE') {
-        loglik <- DAISIE_DE_loglik_CS(pars1 = pars1,
-                                      pars2 = pars2,
-                                      datalist = datalist,
-                                      methode = methode,
-                                      abstolint = abstolint,
-                                      reltolint = reltolint,
-                                      equal_extinction = TRUE,
-                                      sampling = CS_version$sampling)
-        return(loglik)
+        return(DAISIE_DE_loglik_CS_plan(pars1 = pars1,
+                                        pars2 = pars2,
+                                        datalist = datalist,
+                                        methode = methode,
+                                        abstolint = abstolint,
+                                        reltolint = reltolint,
+                                        equal_extinction = TRUE,
+                                        sampling = CS_version$sampling,
+                                        n_method = DAISIE_DE_n_method(
+                                          sampling = CS_version$sampling,
+                                          n_method = CS_version$n_method)))
       }
     }
+  }
+  check_branching_times_vs_island_age(datalist)
+  # The time-dependent model needs both the 14 parameters in pars1 and the
+  # island ontogeny and sea level in pars2[5:6]; see the documentation of
+  # pars1 and pars2.
+  if (length(pars1) == 14 && (is.na(pars2[5]) || is.na(pars2[6]))) {
+    stop(
+      "For the time-dependent model (pars1 with 14 elements) pars2[5] ",
+      "(island ontogeny) and pars2[6] (sea level) must be specified."
+    )
+  }
+  if (length(pars1) != 14 && !is.na(pars2[5])) {
+    stop(
+      "For the time-dependent model (pars2[5] is not NA) pars1 must have 14 ",
+      "elements: 7 model parameters and 7 area parameters."
+    )
   }
   if (length(pars1) == 14) {
     if (datalist[[1]]$island_age > pars1[11]) {
@@ -1088,18 +1307,52 @@ DAISIE_loglik_CS <- DAISIE_loglik_all <- function(
         data."
       )
     }
-    peak <- calc_peak(
-      total_time = datalist[[1]]$island_age,
-      area_pars = create_area_pars(
-        max_area = pars1[8],
-        current_area = pars1[9],
-        proportional_peak_t = pars1[10],
-        total_island_age = pars1[11],
-        sea_level_amplitude = pars1[12],
-        sea_level_frequency = pars1[13],
-        island_gradient_angle = pars1[14]
+    if (isTRUE(pars2[5] == 1)) {
+      # beta-function ontogeny: the peak parameter is fitted such that the area
+      # at the island age equals the current area
+      if (datalist[[1]]$island_age >= pars1[11]) {
+        stop(
+          "With beta-function island ontogeny the island age (",
+          datalist[[1]]$island_age, ") must be smaller than the total island ",
+          "age in the area parameters (", pars1[11], "): the area at the end ",
+          "of the island's life is zero and cannot equal a positive current ",
+          "area."
+        )
+      }
+      peak <- calc_peak(
+        total_time = datalist[[1]]$island_age,
+        area_pars = create_area_pars(
+          max_area = pars1[8],
+          current_area = pars1[9],
+          proportional_peak_t = pars1[10],
+          total_island_age = pars1[11],
+          sea_level_amplitude = pars1[12],
+          sea_level_frequency = pars1[13],
+          island_gradient_angle = pars1[14]
+        )
       )
-    )
+    } else if (isTRUE(pars2[5] == 2)) {
+      # triangular ontogeny: the peak must be after the island's birth (the
+      # area grows from 0 with slope max_area / proportional_peak_t, which
+      # is not defined for proportional_peak_t = 0) and before the present,
+      # and the area today cannot be larger than the peak area. Same checks
+      # as in DAISIE_ML_time() and DAISIE_sim_time_dep().
+      if (!(pars1[10] > 0) ||
+          datalist[[1]]$island_age <= pars1[10] * pars1[11]) {
+        stop("With triangular island ontogeny the peak (proportional_peak_t * ",
+             "total_island_age) must be after 0 and before the present (the ",
+             "island age in the data).")
+      }
+      if (pars1[9] > pars1[8]) {
+        stop("With triangular island ontogeny the current area cannot be ",
+             "larger than the maximum area.")
+      }
+      peak <- 1
+    } else {
+      # the peak is only used by the beta-function ontogeny; a finite
+      # placeholder keeps the checks on pars1 (e.g. min(pars1) < 0) working
+      peak <- 1
+    }
     pars1 <- c(
       pars1,
       island_ontogeny = pars2[5],
@@ -1109,7 +1362,20 @@ DAISIE_loglik_CS <- DAISIE_loglik_all <- function(
     )
   }
   pars1 <- as.numeric(pars1)
-  cond <- pars2[3]
+  plan <- list(model = "DAISIE", pars1 = pars1, pars2 = pars2, cond = pars2[3])
+  p0_unit <- function(pars) {
+    list(fun = "CS",
+         args = list(pars1 = pars,
+                     pars2 = pars2,
+                     brts = datalist[[1]]$island_age,
+                     stac = 0,
+                     missnumspec = 0,
+                     methode = methode,
+                     CS_version = CS_version,
+                     abstolint = abstolint,
+                     reltolint = reltolint),
+         key = paste("p0", datalist[[1]]$island_age))
+  }
   if (length(pars1) == 6) {
     endpars1 <- 6
   } else {
@@ -1120,50 +1386,22 @@ DAISIE_loglik_CS <- DAISIE_loglik_all <- function(
     {
       endpars1 <- length(pars1)
     }
-
-    logp0 <- DAISIE_loglik_CS_choice(
-      pars1 = pars1,
-      pars2 = pars2,
-      brts = datalist[[1]]$island_age,
-      stac = 0,
-      missnumspec = 0,
-      methode = methode,
-      CS_version = CS_version,
-      abstolint = abstolint,
-      reltolint = reltolint
-    )
-    if(logp0 >= 0 & pars1[2]/pars1[1] > 100)
-    {
-      logp0 <- approximate_logp0(gamma = pars1[4],
-                                 mu = pars1[2],
-                                 t = datalist[[1]]$island_age)
-    }
-    if(logp0 >= 0)
-    {
-      message('Positive values of loglik encountered without possibility for approximation. Setting loglik to -Inf.')
-      loglik <- -Inf
-      print_parameters_and_loglik(pars = pars1,
-                                  loglik = loglik,
-                                  verbose = pars2[4],
-                                  type = 'island_loglik')
-      return(loglik)
-    }
+    plan$two_types <- FALSE
+    p0_units <- list(p0_unit(pars1))
     if (is.null(datalist[[1]]$not_present)) {
-      loglik <- (datalist[[1]]$not_present_type1 +
-                   datalist[[1]]$not_present_type2) * logp0
-      numimm <- (datalist[[1]]$not_present_type1 +
-                   datalist[[1]]$not_present_type2) + length(datalist) - 1
+      plan$not_present <- datalist[[1]]$not_present_type1 +
+        datalist[[1]]$not_present_type2
     } else {
-      loglik <- datalist[[1]]$not_present * logp0
-      numimm <- datalist[[1]]$not_present + length(datalist) - 1
+      plan$not_present <- datalist[[1]]$not_present
     }
-    logcond <- logcondprob(numcolmin = cond,numimm = numimm,logp0 = logp0)
+    plan$numimm <- plan$not_present + length(datalist) - 1
     if (length(datalist) > 1) {
       for (i in 2:length(datalist)) {
         datalist[[i]]$type1or2 <- 1
       }
     }
   } else {
+    plan$two_types <- TRUE
     numimm <- datalist[[1]]$not_present_type1 +
       datalist[[1]]$not_present_type2 + length(datalist) - 1
     numimm_type2 <- length(
@@ -1174,7 +1412,8 @@ DAISIE_loglik_CS <- DAISIE_loglik_all <- function(
     if (is.na(pars1[11]) == FALSE && length(pars1) == 11) {
       if (pars1[11] < numimm_type2 / numimm |
           pars1[11] > (1 - numimm_type1 / numimm)) {
-        return(-Inf)
+        plan$result <- -Inf
+        return(plan)
       }
       datalist[[1]]$not_present_type2 <- max(
         0,
@@ -1183,108 +1422,194 @@ DAISIE_loglik_CS <- DAISIE_loglik_all <- function(
       datalist[[1]]$not_present_type1 <- numimm - (length(datalist) - 1) -
         datalist[[1]]$not_present_type2
     }
-    logp0_type1 <- DAISIE_loglik_CS_choice(
-      pars1 = pars1[1:5],
-      pars2 = pars2,
-      brts = datalist[[1]]$island_age,
-      stac = 0,
-      missnumspec = 0,
-      methode = methode,
-      CS_version = CS_version,
-      abstolint = abstolint,
-      reltolint = reltolint
-    )
-    if(logp0_type1 >= 0 & pars1[2]/pars1[1] > 100)
-    {
-      logp0_type1 <- approximate_logp0(gamma = pars1[4], mu = pars1[2], t = datalist[[1]]$island_age)
-    }
-    logp0_type2 <- DAISIE_loglik_CS_choice(
-      pars1 = pars1[6:10],
-      pars2 = pars2,
-      brts = datalist[[1]]$island_age,
-      stac = 0,
-      missnumspec = 0,
-      methode = methode,
-      CS_version = CS_version,
-      abstolint = abstolint,
-      reltolint = reltolint
-    )
-    if(logp0_type2 >= 0 & pars1[7]/pars1[6] > 100)
-    {
-      logp0_type2 <- approximate_logp0(gamma = pars1[9], mu = pars1[7], t = datalist[[1]]$island_age)
-    }
-    loglik <- datalist[[1]]$not_present_type1 * logp0_type1 +
-      datalist[[1]]$not_present_type2 * logp0_type2
-    #logcond <- (cond == 1) *
-    #  log(1 - exp((datalist[[1]]$not_present_type1 + numimm_type1) *
-    #                logp0_type1 +
-    #                (datalist[[1]]$not_present_type2 + numimm_type2) *
-    #                logp0_type2))
-    logcond <- logcondprob(numcolmin = cond,
-                           numimm = c(datalist[[1]]$not_present_type1 + numimm_type1,datalist[[1]]$not_present_type2 + numimm_type2),
-                           logp0 = c(logp0_type1,logp0_type2) )
+    plan$not_present_type1 <- datalist[[1]]$not_present_type1
+    plan$not_present_type2 <- datalist[[1]]$not_present_type2
+    plan$numimm_type1 <- numimm_type1
+    plan$numimm_type2 <- numimm_type2
+    p0_units <- list(p0_unit(pars1[1:5]), p0_unit(pars1[6:10]))
   }
-  loglik <- loglik - logcond
 
-  if(length(datalist) > 1)
-  {
-    duplicates_check_list <- list()
-    k <- 1
-    for(i in 2:length(datalist))
-    {
-      if(datalist[[i]]$type1or2 == 1)
-      {
+  # Clades: identical clades (same status, branching times, number of
+  # missing species and type, and, for the IW model with recolonization, the
+  # same colonization history) have the same likelihood, which is computed
+  # only once.
+  clade_units <- list()
+  plan$clade_unit <- integer(0)
+  if (length(datalist) > 1) {
+    fields <- c("stac", "branching_times", "missing_species", "type1or2")
+    if (CS_version[[1]] == 0) {
+      fields <- c(fields, "all_colonisations")
+    }
+    keys <- vapply(datalist[-1], DAISIE_clade_key, character(1),
+                   fields = fields)
+    first <- DAISIE_first_occurrence(keys)
+    unique_clades <- which(first == seq_along(first))
+    plan$clade_unit <- match(first, unique_clades)
+    clade_units <- lapply(unique_clades, function(j) {
+      clade <- datalist[[j + 1]]
+      if (clade$type1or2 == 1) {
         pars <- pars1[1:endpars1]
       } else {
         pars <- pars1[6:10]
       }
-      found <- FALSE
-      if(i > 2)
+      list(fun = "CS",
+           args = list(pars1 = pars,
+                       pars2 = pars2,
+                       datalist = clade,
+                       brts = clade$branching_times,
+                       stac = clade$stac,
+                       missnumspec = clade$missing_species,
+                       methode = methode,
+                       CS_version = CS_version,
+                       abstolint = abstolint,
+                       reltolint = reltolint),
+           key = keys[j],
+           stop_if_minus_inf = TRUE)
+    })
+  }
+  plan$n_p0 <- length(p0_units)
+  plan$units <- c(p0_units, clade_units)
+  return(plan)
+}
+
+# Computes the loglikelihood of an island from the values of the units of
+# its plan (see DAISIE_loglik_CS_plan())
+DAISIE_loglik_CS_assemble <- function(plan, unit_logliks) {
+  if (!is.null(plan$result)) {
+    return(plan$result)
+  }
+  if (identical(plan$model, "DAISIE_DE")) {
+    return(DAISIE_DE_loglik_CS_assemble(plan, unit_logliks))
+  }
+  pars1 <- plan$pars1
+  cond <- plan$cond
+  if (!plan$two_types) {
+    logp0 <- unit_logliks[1]
+    if (pars1[4] == 0) {
+      # without immigration a mainland lineage is never on the island
+      logp0 <- 0
+    } else {
+      if(logp0 >= 0 & pars1[2]/pars1[1] > 100)
       {
-        z <- 1
-        while(found == FALSE & z <= length(duplicates_check_list)) {
-          if(duplicates_check_list[[z]]$stac == datalist[[i]]$stac &
-             suppressWarnings(all(duplicates_check_list[[z]]$brts == datalist[[i]]$branching_times)) &
-             duplicates_check_list[[z]]$missnumspec == datalist[[i]]$missing_species &
-             duplicates_check_list[[z]]$type1or2 == datalist[[i]]$type1or2) {
-            loglik_i <- duplicates_check_list[[z]]$loglik
-            found <- TRUE
-          }
-          z <- z + 1
-        }
+        logp0 <- approximate_logp0(gamma = pars1[4],
+                                   mu = pars1[2],
+                                   t = plan$units[[1]]$args$brts)
       }
-      if(found == FALSE) {
-        loglik_i <- DAISIE_loglik_CS_choice(
-          pars1 = pars,
-          pars2 = pars2,
-          datalist = datalist[[i]],
-          brts = datalist[[i]]$branching_times,
-          stac = datalist[[i]]$stac,
-          missnumspec = datalist[[i]]$missing_species,
-          methode = methode,
-          CS_version = CS_version,
-          abstolint = abstolint,
-          reltolint = reltolint)
-      }
-      if(loglik_i == -Inf) return(loglik = -Inf)
-      loglik <- loglik + loglik_i
-      if(i == 2 | found == FALSE) {
-        duplicates_check_list[[k]] <- list(stac = datalist[[i]]$stac,
-                                           brts = datalist[[i]]$branching_times,
-                                           missnumspec = datalist[[i]]$missing_species,
-                                           type1or2 = datalist[[i]]$type1or2,
-                                           loglik = loglik_i)
-        k <- k + 1
+      if(logp0 >= 0)
+      {
+        DAISIE_verbose_message(
+          plan$pars2[4], 3,
+          'Positive values of loglik encountered without possibility for ',
+          'approximation. Setting loglik to -Inf.')
+        loglik <- -Inf
+        DAISIE_print_island_loglik(plan, loglik)
+        return(loglik)
       }
     }
+    loglik <- plan$not_present * logp0
+    logcond <- logcondprob(numcolmin = cond, numimm = plan$numimm, logp0 = logp0,
+                           verbose = plan$pars2[4])
+    impossible <- DAISIE_impossible_under_cond(
+      cond = cond,
+      n_type1 = plan$numimm - plan$not_present,
+      logcond = logcond)
+  } else {
+    island_age <- plan$units[[1]]$args$brts
+    logp0_type1 <- unit_logliks[1]
+    if (pars1[4] == 0) {
+      logp0_type1 <- 0
+    } else if(logp0_type1 >= 0 & pars1[2]/pars1[1] > 100)
+    {
+      logp0_type1 <- approximate_logp0(gamma = pars1[4], mu = pars1[2], t = island_age)
+    }
+    logp0_type2 <- unit_logliks[2]
+    if (pars1[9] == 0) {
+      logp0_type2 <- 0
+    } else if(logp0_type2 >= 0 & pars1[7]/pars1[6] > 100)
+    {
+      logp0_type2 <- approximate_logp0(gamma = pars1[9], mu = pars1[7], t = island_age)
+    }
+    loglik <- plan$not_present_type1 * logp0_type1 +
+      plan$not_present_type2 * logp0_type2
+    logcond <- logcondprob(numcolmin = cond,
+                           numimm = c(plan$not_present_type1 + plan$numimm_type1,
+                                      plan$not_present_type2 + plan$numimm_type2),
+                           logp0 = c(logp0_type1,logp0_type2),
+                           verbose = plan$pars2[4])
+    impossible <- DAISIE_impossible_under_cond(
+      cond = cond,
+      n_type1 = plan$numimm_type1,
+      n_type2 = plan$numimm_type2,
+      logcond = logcond)
   }
-  if(length(pars1) == 5) pars1[6] <- 0
+  if (impossible) {
+    return(-Inf)
+  }
+  loglik <- loglik - logcond
+
+  clade_logliks <- unit_logliks[-seq_len(plan$n_p0)]
+  DAISIE_print_clade_logliks(plan, clade_logliks)
+  if (any(clade_logliks == -Inf, na.rm = TRUE)) {
+    loglik <- -Inf
+  } else {
+    for (i in seq_along(plan$clade_unit)) {
+      loglik <- loglik + clade_logliks[plan$clade_unit[i]]
+    }
+  }
+  DAISIE_print_island_loglik(plan, loglik)
+  return(loglik)
+}
+
+# The loglikelihood of each clade of an island (verbose >= 3), from the
+# values of the units of its plan (see DAISIE_loglik_CS_plan()); clades that
+# were not computed (the serial computation stops at the first clade with
+# loglikelihood -Inf) are not printed
+DAISIE_print_clade_logliks <- function(plan, clade_logliks) {
+  if (!isTRUE(plan$pars2[4] >= 3)) {
+    return(invisible(NULL))
+  }
+  clade_units <- plan$units[-seq_len(plan$n_p0)]
+  for (i in seq_along(plan$clade_unit)) {
+    j <- plan$clade_unit[i]
+    if (is.na(clade_logliks[j])) next
+    args <- clade_units[[j]]$args
+    pars <- args$pars1
+    if (length(pars) > 11) {
+      # time-dependent model: the 7 model parameters
+      pars <- pars[1:7]
+    }
+    print_parameters_and_loglik(pars = c(args$stac, pars),
+                                loglik = clade_logliks[j],
+                                verbose = plan$pars2[4],
+                                type = 'clade_loglik')
+  }
+  invisible(NULL)
+}
+
+# The loglikelihood of an island with its parameters (verbose >= 3)
+DAISIE_print_island_loglik <- function(plan, loglik) {
+  if (!isTRUE(plan$pars2[4] >= 3)) {
+    return(invisible(NULL))
+  }
+  pars1 <- plan$pars1
+  if (length(pars1) %in% c(5, 6)) {
+    parnames <- c("lambda^c", "mu", "K", "gamma", "lambda^a",
+                  "prob_init_pres")[seq_along(pars1)]
+  } else if (length(pars1) == 11) {
+    parnames <- c("lambda^c", "mu", "K", "gamma", "lambda^a", "lambda^c2",
+                  "mu2", "K2", "gamma2", "lambda^a2", "prop_type2")
+  } else {
+    # time-dependent model: the 7 model parameters (the area parameters
+    # follow in pars1)
+    pars1 <- pars1[1:7]
+    parnames <- c("lambda^c", "mu", "K", "gamma", "lambda^a", "d", "x")
+  }
   print_parameters_and_loglik(pars = pars1,
                               loglik = loglik,
-                              verbose = pars2[4],
-                              parnames = c("lambda^c", "mu", "K", "gamma", "lambda^a", "prob_init_pres"),
+                              verbose = plan$pars2[4],
+                              parnames = parnames,
                               type = 'island_loglik')
-  return(loglik)
+  invisible(NULL)
 }
 
 print_parameters_and_loglik <- function(pars,
@@ -1294,7 +1619,8 @@ print_parameters_and_loglik <- function(pars,
                                         type = 'island_loglik',
                                         distance_dep = NULL)
 {
-  if (isTRUE(verbose >= 2)) {
+  min_level <- if (type %in% c('clade_loglik', 'island_loglik')) 3 else 0
+  if (isTRUE(verbose >= min_level)) {
     if(type == 'clade_loglik') {
       s1a <- sprintf("Status of colonist: %d", pars[1])
       s1b <- sprintf("Parameters:")
@@ -1316,31 +1642,28 @@ print_parameters_and_loglik <- function(pars,
         }
         if(lpars != length(parnames))
         {
-          warning('The vectors of parameters and parameter names have different lengths.')
-          parnames <- NULL
-        } else {
-          parnames <- paste(parnames, collapse = ', ')
+          # the parameters are printed without names (this does not happen
+          # in DAISIE itself)
+          parnames <- paste0("par", seq_len(lpars))
         }
         if(type == 'island_ML') {
-          s1 <- sprintf("Maximum likelihood parameters: ")
-          s2 <- paste(sprintf("%f", pars), collapse = ', ')
-          s3 <- sprintf("Maximum Loglikelihood: %f", loglik)
-          message(paste(s1, parnames, s2, s3, sep = '\n'))
+          DAISIE_ml_print_estimates(parnames = parnames, pars = pars,
+                                    loglik = loglik, verbose = verbose)
         } else {
           if(type == 'multiple_island_ML') {
-            s1 <- sprintf("Maximum likelihood parameters: ")
-            s2 <- parnames
-            for(i in 1:nrow(pars)) {
-              s2 <- paste(s2,paste(sprintf("%f", pars[i,]), collapse = ', '), sep = '\n')
-            }
-            s3 <- sprintf("Maximum Loglikelihood: %f", loglik)
-            message(paste(s1, s2, s3, sep = '\n'))
+            pars <- as.matrix(pars)
+            s2 <- vapply(seq_len(nrow(pars)), function(i) {
+              paste0("Island ", i, ": ",
+                     DAISIE_format_pars(parnames, pars[i, ]))
+            }, character(1))
+            message(paste(c("Maximum likelihood parameter estimates:", s2,
+                            paste0("Maximum loglikelihood: ",
+                                   format(loglik, digits = 10))),
+                          collapse = '\n'))
           } else {
             if(type == 'island_loglik') {
-              s1 <- sprintf("Parameters: ")
-              s2 <- paste(sprintf("%f", pars), collapse = ', ')
-              s3 <- sprintf("Loglikelihood: %f", loglik)
-              message(paste(s1, parnames, s2, s3, sep = '\n'))
+              message("Island: ", DAISIE_format_pars(parnames, pars),
+                      ", Loglikelihood: ", format(loglik, digits = 10))
             } else {
               stop('Type of printing output unknown')
             }
@@ -1436,7 +1759,18 @@ DAISIE_integrate <- function(initprobs,
                              pars,
                              rtol,
                              atol,
-                             method) {
+                             method,
+                             dd_recolonization = FALSE) {
+  if (tvec[1] == tvec[2]) {
+    # Nothing to integrate: the solution at the end of the interval is the
+    # initial state. This happens when a colonization takes place at the
+    # island age (e.g. the maximum colonization time equals the island age).
+    # deSolve::ode(method = "ode45") must not be called with a zero-length
+    # interval: it then uses hmax = .Machine$double.xmax and evaluates the
+    # right-hand side at absurd times (t ~ 1e307), which makes the state
+    # overflow to Inf/NaN unless the derivative happens to be exactly 0.
+    return(initprobs)
+  }
   if (length(pars) <= 7) {
     return(DAISIE_integrate_const(
       initprobs,
@@ -1445,7 +1779,8 @@ DAISIE_integrate <- function(initprobs,
       pars,
       rtol,
       atol,
-      method)
+      method,
+      dd_recolonization = dd_recolonization)
     )
   } else {
     return(DAISIE_integrate_time(
@@ -1455,12 +1790,14 @@ DAISIE_integrate <- function(initprobs,
       pars,
       rtol,
       atol,
-      method)
+      method,
+      dd_recolonization = dd_recolonization)
     )
   }
 }
 
-DAISIE_integrate_const <- function(initprobs,tvec,rhs_func,pars,rtol,atol,method)
+DAISIE_integrate_const <- function(initprobs,tvec,rhs_func,pars,rtol,atol,method,
+                                   dd_recolonization = FALSE)
 {
   # During code coverage, 'function_as_text' may become:
   #
@@ -1482,7 +1819,7 @@ DAISIE_integrate_const <- function(initprobs,tvec,rhs_func,pars,rtol,atol,method
   if (do_fun_1)
   {
     lx <- (length(initprobs) - 1)/2
-    parsvec <- c(DAISIE_loglik_rhs_precomp(pars,lx))
+    parsvec <- c(DAISIE_loglik_rhs_precomp(pars, lx, dd_recolonization))
     y <- DAISIE_ode_cs(
       initprobs,
       tvec,
@@ -1495,7 +1832,7 @@ DAISIE_integrate_const <- function(initprobs,tvec,rhs_func,pars,rtol,atol,method
   } else if (do_fun_2)
   {
     lx <- (length(initprobs))/4
-    parsvec <- c(DAISIE_loglik_rhs_precomp(pars,lx))
+    parsvec <- c(DAISIE_loglik_rhs_precomp(pars, lx, dd_recolonization))
     y <- DAISIE_ode_cs(initprobs,
                        tvec,
                        parsvec,
@@ -1507,7 +1844,7 @@ DAISIE_integrate_const <- function(initprobs,tvec,rhs_func,pars,rtol,atol,method
   } else if (do_fun_3)
   {
     lx <- (length(initprobs))/3
-    parsvec <- c(DAISIE_loglik_rhs_precomp(pars,lx))
+    parsvec <- c(DAISIE_loglik_rhs_precomp(pars, lx, dd_recolonization))
     y <- DAISIE_ode_cs(initprobs,
                        tvec,
                        parsvec,
@@ -1517,6 +1854,7 @@ DAISIE_integrate_const <- function(initprobs,tvec,rhs_func,pars,rtol,atol,method
                        runmod = "daisie_runmod2")
   } else if (do_fun_4)
   {
+    if (is.list(pars)) pars$dd_recolonization <- dd_recolonization
     parsvec <- DAISIE_loglik_rhs_precomp2(pars)
     y <- DAISIE_ode_cs(initprobs,
                        tvec,
@@ -1571,7 +1909,7 @@ DAISIE_ode_cs <- function(
     probs <- .Call("daisie_odeint_cs", runmod, initprobs, tvec, lx, kk, parsvec[-length(parsvec)], methode, atol, rtol)
   } else if (startsWith(methode, "deSolve_R::")) {
     methode <- substring(methode,12)
-    y <- deSolve::ode(y = initprobs,
+    y <- DAISIE_ode(y = initprobs,
                       times = tvec,
                       func = rhs_func,
                       parms = parsvec,
@@ -1589,7 +1927,7 @@ DAISIE_ode_cs <- function(
     {
       initmod <- "daisie_initmod"
     }
-    y <- deSolve::ode(y = initprobs, parms = c(lx + 0.,kk + 0.), rpar = parsvec[-length(parsvec)],
+    y <- DAISIE_ode(y = initprobs, parms = c(lx + 0.,kk + 0.), rpar = parsvec[-length(parsvec)],
                       times = tvec, func = runmod, initfunc = initmod,
                       ynames = c("SV"), dimens = N + 2, nout = 1, outnames = c("Sum"),
                       dllname = "DAISIE",atol = atol, rtol = rtol, method = methode)[,1:(N + 1)]
@@ -1616,24 +1954,49 @@ DAISIE_ode_FORTRAN <- function(
   } else if (runmod == "daisie_runmod2") {
     lx <- N / 3
   }
-  probs <- deSolve::ode(y = initprobs, parms = c(lx + 0.,kk + 0.), rpar = parsvec[-length(parsvec)],
+  probs <- DAISIE_ode(y = initprobs, parms = c(lx + 0.,kk + 0.), rpar = parsvec[-length(parsvec)],
                         times = tvec, func = runmod, initfunc = "daisie_initmod",
                         ynames = c("SV"), dimens = N + 2, nout = 1, outnames = c("Sum"),
                         dllname = "DAISIE",atol = atol, rtol = rtol, method = methode)[,1:(N + 1)]
   return(probs)
 }
 
-logcondprob <- function(numcolmin, numimm, logp0, fac = 2) {
+# TRUE if the likelihood is zero because of the conditioning (cond, see
+# logcondprob()): the conditioning event is impossible (logcond = -Inf, e.g.
+# without immigration), or the data are impossible under it (fewer observed
+# colonists than cond, or, with two types of species, which is conditioned on
+# at least one colonist of each type, none of one of the types).
+DAISIE_impossible_under_cond <- function(cond, n_type1, n_type2 = NULL, logcond) {
+  if (identical(logcond, -Inf)) {
+    return(TRUE)
+  }
+  if (cond < 1) {
+    return(FALSE)
+  }
+  if (is.null(n_type2)) {
+    return(n_type1 < cond)
+  }
+  return(n_type1 == 0 || n_type2 == 0 || n_type1 + n_type2 < max(cond, 2))
+}
+
+logcondprob <- function(numcolmin, numimm, logp0, fac = 2, verbose = 0) {
   if(numcolmin > sum(numimm)) {
     stop('The minimum number of colonizations cannot be smaller than the number of immigrants.')
   }
   maxi <- min(sum(numimm),fac * numcolmin)
   logcond <- 0
   if(numcolmin >= 1) {
+    # Without immigration (of one of the types) the conditioning event is
+    # impossible
+    if (any(logp0 == 0)) {
+      return(-Inf)
+    }
     if(numcolmin == 1 && length(logp0) == 2) {
-      message('With two types, conditioning on at least one colonization
-              implies at least two colonizations. Therefore, the minimum
-              number of colonizations is changed to 2.\n')
+      DAISIE_verbose_message(
+        verbose, 3,
+        'With two types, conditioning on at least one colonization ',
+        'implies at least two colonizations. Therefore, the minimum ',
+        'number of colonizations is changed to 2.')
       numcolmin <- 2
     }
     lognotp0 <- rep(NA,length(logp0))
@@ -1662,14 +2025,14 @@ logcondprob <- function(numcolmin, numimm, logp0, fac = 2) {
       }
       if(condprob >= 1) {
         logcond <- log(sum(pc[2:numcolmin,1] * pc[numcolmin:2,2]))
-        message('A simple approximation of logcond must be made. Results may be unreliable.')
+        DAISIE_verbose_message(verbose, 3, 'A simple approximation of logcond must be made. Results may be unreliable.')
       } else {
         logcond <- log1p(-condprob)
       }
     } else {
       if(sum(pc) >= 1) {
         logcond <- log(sum(pc[(numcolmin + 1):(maxi + 1)]))
-        message('An approximation of logcond must be made. Results may be unreliable.')
+        DAISIE_verbose_message(verbose, 3, 'An approximation of logcond must be made. Results may be unreliable.')
       } else {
         logcond <- log1p(-sum(pc[-((numcolmin + 1):(maxi + 1))]))
       }

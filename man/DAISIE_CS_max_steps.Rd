@@ -4,14 +4,24 @@
 \alias{DAISIE_CS_max_steps}
 \title{CS iteration control}
 \usage{
-DAISIE_CS_max_steps(max_steps)
+DAISIE_CS_max_steps(max_steps = NULL)
 }
 \arguments{
-\item{max_steps}{\code{max_steps}: sets max. iterations to \code{max_steps}. \cr}
+\item{max_steps}{The new maximum number of steps; a value of 0 or less
+restores the default (1e6). With \code{NULL} (default) the limit is not
+changed.}
 }
 \value{
-current max. iterations
+The current maximum number of steps.
 }
 \description{
-Sets or retrieves the max. number of iterations used by the odeint solver.
+Sets or retrieves the maximum number of steps (evaluations of the
+right-hand side of the differential equations) of the C++ ODE solvers of
+the clade-specific likelihood (\code{methode = "odeint::..."}) for one
+integration. An integration that needs more steps stops with the error
+"too many steps"; in the maximum likelihood functions the loglikelihood of
+that parameter set is then \code{-Inf}. The limit also applies to the
+worker processes of parallel computation. The maximum likelihood functions
+have an argument \code{max_steps} that sets the limit during the
+optimization.
 }

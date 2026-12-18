@@ -26,22 +26,26 @@
 #' 0 - no dependency, positive value - cladogenesis increases with area,
 #' negative value - cladogenesis decreases with area
 #' \cr \code{pars[3]} corresponds to mu_0 (initial extinction rate)
-#' \cr \code{pars[4]} corresponds to x (dependency of extinction on area)
-#' 0 - no dependency, positive value - extinction increases with area,
-#' negative value - extinction decreases with area.
+#' \cr \code{pars[4]} corresponds to x (dependency of extinction on area:
+#' mu = mu_0 * area^-x) 0 - no dependency, positive value - extinction
+#' decreases with area, negative value - extinction increases with area.
 #' \cr \code{pars[5]} corresponds to K_0  (initial
 #' carrying capacity). Set K=Inf for non-diversity dependence.
 #' \cr \code{pars[6]} corresponds to z
 #' (dependency of K on area). 0 - no dependency, positive value - K increases with area,
 #' negative value - K decreases with area.
 #' \cr \code{pars[7]} corresponds to gamma_0 (initial immigration rate)
-#' \cr \code{pars[8]} corresponds to alpha (dependency of immigration on island isolation).
-#' 0 - no dependency, positive value - immigration increases with distance,
-#' negative value - immigration decreases with distance
+#' \cr \code{pars[8]} corresponds to alpha (dependency of immigration on
+#' island isolation: gamma = gamma_0 * distance^-alpha). 0 - no dependency,
+#' positive value - immigration decreases with distance, negative value -
+#' immigration increases with distance. This is the same convention as in
+#' \code{\link{DAISIE_MW_ML}}. In the sigmoidal colonisation model, alpha is
+#' the steepness of the decreasing sigmoid.
 #' \cr \code{pars[9]} corresponds to lambda^a_0 (initial anagenesis rate)
-#' \cr \code{pars[10]} corresponds to beta (dependency of anagenesis on island isolation).
-#' 0 - no dependency,positive value - anagenesis increases with distance, negative value
-#' - anagenesis decreases with distance.
+#' \cr \code{pars[10]} corresponds to beta (dependency of anagenesis on
+#' island isolation: lambda^a = lambda^a_0 * distance^beta). 0 - no
+#' dependency, positive value - anagenesis increases with distance, negative
+#' value - anagenesis decreases with distance.
 #' \cr \code{pars[11]} corresponds to d0, parameter that describes
 #' interactive/additive effect of isolation and area on cladogenesis (power models);
 #' or that describes the shape of the sigmoidal relationship between
@@ -71,6 +75,12 @@
 #' @param sigmoidal_par When distance_dep = 'sigmoidal', sigmoidal_par specifies
 #' to which parameter the sigmoidal relationship with distance is applied.
 #' Options: \cr 'cladogenesis'\cr 'anagenesis' \cr 'colonisation'.
+#' @param use_rcpp If TRUE, use the C++ implementation of the simulation of
+#' each island (see \code{\link{DAISIE_sim_cr}()}). Default is FALSE.
+#' @param dd_recolonization Logical. \code{FALSE} (default): recolonization of
+#' a mainland species that is present on the island as a non-endemic species
+#' is not diversity dependent. \code{TRUE}: recolonization is multiplied by the
+#' diversity-dependence factor, as in DAISIE up to version 5.0.3.
 
 #' @return For each island listed in the rows of archipelago_data, a given number of islands
 #' is simulated depending on the number of replicates specified. The simulations for
@@ -85,7 +95,7 @@
 #' - the number of mainland lineages that are not present on the island \cr
 #' \code{$stt_all} - STT table for all species on the archipelago/island (nI - number of
 #' non-endemic species; nA - number of anagenetic species, nC - number of
-#' cladogenetic species, present - number of independent colonisations present)
+#' cladogenetic species, present - number of independent colonizations present)
 #' \cr \code{$area} Area of the island or archipelago \cr \code{$distance} Distance to the mainland
 #' \cr \code{$name} Name of the island or archipelago \cr
 #'
@@ -134,8 +144,14 @@ DAISIE_sim_MW <- DAISIE_sim_global <- function(
   divdepmodel = 'CS',
   distance_dep = 'power',
   cladogenesis_dep = 'NULL',
-  sigmoidal_par = 'NULL')
+  sigmoidal_par = 'NULL',
+  use_rcpp = FALSE,
+  dd_recolonization = FALSE)
 {
+  check_dd_recolonization(dd_recolonization)
+  if (!isTRUE(divdepmodel %in% c("CS", "IW"))) {
+    stop("divdepmodel must be 'CS' or 'IW'.")
+  }
 
   check_length_pars <- function(length_lim_pars)
   {
@@ -220,7 +236,7 @@ DAISIE_sim_MW <- DAISIE_sim_global <- function(
 
     if(sigmoidal_par == 'anagenesis'){
       lambda_c <- lamc_0 * Area^ y
-      gamma <- (gam_0timesM * Distance^ -alpha)
+      gamma <- (gam_0timesM * Distance^ -alpha)/M
 
       kf <- pars[9]
       xf <- pars[10]
@@ -246,7 +262,16 @@ DAISIE_sim_MW <- DAISIE_sim_global <- function(
   Archipelago <- as.character(Archipelago)
   archipelago_specific <- cbind(Archipelago,Area,Distance,Age,lambda_c,mu,K,gamma,lamda_a)
   message('Input data and local parameters for each island:')
-  message(archipelago_specific)
+  # one line per island (the table is not wrapped)
+  local_pars <- data.frame(Archipelago = Archipelago, Area = Area,
+                           Distance = Distance, Age = Age,
+                           lambda_c = lambda_c, mu = mu, K = K,
+                           gamma = gamma, lambda_a = lamda_a)
+  old_options <- options(width = 10000)
+  table_lines <- utils::capture.output(print(local_pars, digits = 4,
+                                             row.names = FALSE))
+  options(old_options)
+  message(paste(table_lines, collapse = "\n"))
   message('Start of the simulations:')
 
   global_sim <- list()
@@ -261,8 +286,10 @@ DAISIE_sim_MW <- DAISIE_sim_global <- function(
                                   M = M,
                                   pars = pars1,
                                   replicates = replicates,
-                                  divdepmodel = 'CS',
-                                  plot_sims = FALSE)
+                                  divdepmodel = divdepmodel,
+                                  plot_sims = FALSE,
+                                  use_rcpp = use_rcpp,
+                                  dd_recolonization = dd_recolonization)
 
     for(a in 1:length(global_sim[[i]])) {
       global_sim[[i]][[a]][[1]]$area <- area

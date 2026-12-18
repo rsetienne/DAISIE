@@ -1,0 +1,9 @@
+# what a run writes into this folder (the scripts are run in place)
+run/
+trial/
+small/
+logs/
+logs_before_*/
+DAISIE_A_NN_*_trial.rds
+DAISIE_A_NN_*_small.rds
+DAISIE_A_NN_*_production.rds

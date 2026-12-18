@@ -17,7 +17,7 @@
 #'   \item{\code{$stt_all}: STT table for all species on the island
 #'     (nI - number of non-endemic species; nA - number of anagenetic species,
 #'     nC - number of cladogenetic species, present - number of independent
-#'     colonisations present)}
+#'     colonizations present)}
 #'   \item{\code{$brts_table}: Only for simulations under \code{"IW"}. Table
 #' containing information on order of events in the data, for use in maximum
 #' likelihood optimization.).}
@@ -69,8 +69,13 @@ DAISIE_sim_trait_dep <- function(
   cond = 0,
   verbose = TRUE,
   trait_pars = NULL,
-  ...
-) {
+  use_rcpp = FALSE,
+  dd_recolonization = FALSE,
+  ...) {
+  check_cond_attainable(cond = cond,
+                        n_mainland = M + sum(trait_pars$M2),
+                        immig_rates = c(pars[4], trait_pars$immig_rate2))
+  check_dd_recolonization(dd_recolonization)
   total_time <- time
   island_replicates <- list()
   island_ontogeny <- translate_island_ontogeny(island_ontogeny)
@@ -88,7 +93,9 @@ DAISIE_sim_trait_dep <- function(
         hyper_pars = hyper_pars,
         area_pars = area_pars,
         extcutoff = extcutoff,
-        trait_pars = trait_pars
+        trait_pars = trait_pars,
+        use_rcpp = use_rcpp,
+        dd_recolonization = dd_recolonization
       )
       if (verbose == TRUE) {
         message("Island replicate ", rep)
@@ -136,10 +143,12 @@ DAISIE_sim_trait_dep <- function(
               hyper_pars = hyper_pars,
               area_pars = area_pars,
               extcutoff = extcutoff,
-              trait_pars = trait_pars_onecolonize
+              trait_pars = trait_pars_onecolonize,
+              use_rcpp = use_rcpp,
+              dd_recolonization = dd_recolonization
             )
           }
-          for(m_spec in (M + 1):(M + trait_pars$M2)) {
+          for(m_spec in M + seq_len(trait_pars$M2)) {
             ### M1 = 0, M2 = 1
             trait_pars_onecolonize <- create_trait_pars(
               trans_rate = trait_pars$trans_rate,
@@ -158,7 +167,9 @@ DAISIE_sim_trait_dep <- function(
               hyper_pars = hyper_pars,
               area_pars = area_pars,
               extcutoff = extcutoff,
-              trait_pars = trait_pars_onecolonize
+              trait_pars = trait_pars_onecolonize,
+              use_rcpp = use_rcpp,
+              dd_recolonization = dd_recolonization
             )
           }
         }

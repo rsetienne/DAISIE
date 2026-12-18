@@ -15,7 +15,30 @@
 #' If this parameter is not specified, then the information in the data is
 #' used, otherwise the information in the data is overruled.
 #'
+#' @inheritParams DAISIE_ML_output_doc
 #' @inheritParams default_params_doc
+#' @param area_pars Only used when \code{island_ontogeny} is not \code{NA}
+#' (time-dependent model). Numeric vector of length 7 or the list created by
+#' \code{\link{create_area_pars}}. The area parameters are not estimated; the
+#' total island age in \code{area_pars} must exceed the island age in the data.
+#' In that case, ids 1 to 7 (lambda^c, mu, K, gamma, lambda^a, d, x) must all be
+#' specified once, with non-negative values, and \code{ddmodel} 11 is assumed.
+#' @param sea_level Sea level model for the time-dependent model; 0 or
+#' \code{"const"} for constant, 1 or \code{"sine"} for sinusoidal.
+#' @param parallel Parallel computation of the likelihoods of the colonist
+#' lineages (clades), for the clade-specific models (DAISIE and DAISIE_DE, also
+#' with \code{datatype = 'multiple'}). With \code{'auto'} (default), worker
+#' processes are started when a likelihood evaluation takes longer than 0.5
+#' seconds (this can be changed with the option
+#' \code{DAISIE.parallel_threshold}); with \code{'local'} they are always
+#' started; with \code{'no'} the computation is serial. The workers are
+#' started once and kept alive during the whole optimization, and the clades
+#' that take longest to compute are started first. Not used for the relaxed-rate
+#' model with \code{CS_version$parallel = TRUE}, which has its own parallel
+#' computation. See also \code{\link{DAISIE_parallel_start}}.
+#' @param cpus Number of worker processes for parallel computation, at most
+#' the number of available cores (see \code{\link{DAISIE_available_cores}}),
+#' which is also the default (\code{NULL}).
 #'
 #' @return The output is a dataframe containing estimated parameters and
 #' maximum loglikelihood.
@@ -184,7 +207,26 @@ DAISIE_ML_CS <- DAISIE_ML <- function(
     tolint = c(1E-16, 1E-10),
     jitter = 0,
     num_cycles = 1,
-    equal_extinction = TRUE) {
+    equal_extinction = TRUE,
+    area_pars = NULL,
+    sea_level = 0,
+    parallel = "auto",
+    cpus = NULL,
+    max_steps = NULL) {
+
+  verbose <- DAISIE_verbose_level(verbose)
+  old_max_steps <- DAISIE_ml_set_max_steps(max_steps)
+  if (!is.null(old_max_steps)) {
+    on.exit(DAISIE_CS_max_steps(old_max_steps), add = TRUE)
+  }
+  # Worker processes for parallel computation are started (at most) once and
+  # kept alive during the whole optimization
+  if (is.list(CS_version) && isTRUE(CS_version$parallel) &&
+      parallel == "auto") {
+    parallel <- "no"
+  }
+  old_parallel <- DAISIE_parallel_begin(parallel = parallel, cpus = cpus)
+  on.exit(DAISIE_parallel_end(old_parallel), add = TRUE)
 
   if (datatype == "single") {
     if (is.na(island_ontogeny)) {
@@ -234,9 +276,31 @@ DAISIE_ML_CS <- DAISIE_ML <- function(
                           equal_extinction = equal_extinction)
       }
     } else {
-      stop(
-        "Time dependent estimation not yet available. Development ongoing."
-      )
+      if (is.null(area_pars)) {
+        stop(
+          "Time dependent estimation requires area_pars, a vector of length 7 ",
+          "(see create_area_pars())."
+        )
+      }
+      out <- DAISIE_ML_time(datalist = datalist,
+                            initparsopt = initparsopt,
+                            idparsopt = idparsopt,
+                            parsfix = parsfix,
+                            idparsfix = idparsfix,
+                            area_pars = area_pars,
+                            island_ontogeny = island_ontogeny,
+                            sea_level = sea_level,
+                            res = res,
+                            cond = cond,
+                            tol = tol,
+                            maxiter = maxiter,
+                            methode = methode,
+                            optimmethod = optimmethod,
+                            CS_version = CS_version,
+                            verbose = verbose,
+                            tolint = tolint,
+                            jitter = jitter,
+                            num_cycles = num_cycles)
     }
   } else
   {

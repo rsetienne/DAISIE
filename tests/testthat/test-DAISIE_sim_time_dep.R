@@ -95,7 +95,7 @@ test_that("use CS split-rates with cond", {
 
 
 test_that("CS split-rates with cond to without", {
-  set.seed(1) # Always run a different sim
+  set.seed(3) # Always run a different sim
   n_mainland_species <- 1000
   island_age <- 0.4
   clado_rate <- 0.001 # cladogenesis rate
@@ -143,7 +143,7 @@ test_that("CS split-rates with cond to without", {
     out_cond[[1]][[1]]$stt_all[nrow(out_cond[[1]][[1]]$stt_all), 5] >= cond
   )
 
-  set.seed(1)
+  set.seed(3)
   testthat::expect_silent(
     out_no_cond <- DAISIE_sim_time_dep(
       time = island_age,
@@ -511,4 +511,36 @@ test_that("A clean GW ontogeny run should produce no output", {
     ),
     "num_guilds must be numeric"
   )
+})
+
+test_that("IW time-dependent simulation conditions every replicate", {
+  # With cond = 1 each replicate must contain at least one colonist, not just
+  # the first one. Settings make an empty island likely without conditioning.
+  set.seed(1)
+  n_mainland_species <- 100
+  sim <- DAISIE_sim_time_dep(
+    time = 0.4,
+    M = n_mainland_species,
+    pars = c(0.001, 0.5, 5, 0.002, 0.1),
+    replicates = 20,
+    island_ontogeny = "beta",
+    sea_level = "const",
+    divdepmodel = "IW",
+    cond = 1,
+    area_pars = create_area_pars(
+      max_area = 1000,
+      current_area = 500,
+      proportional_peak_t = 0.1,
+      total_island_age = 10,
+      sea_level_amplitude = 0,
+      sea_level_frequency = 0,
+      island_gradient_angle = 0
+    ),
+    hyper_pars = create_hyper_pars(d = 0.2, x = 0.1),
+    extcutoff = 1000,
+    plot_sims = FALSE,
+    verbose = FALSE
+  )
+  not_present <- vapply(sim, function(x) x[[1]]$not_present, numeric(1))
+  testthat::expect_true(all(not_present < n_mainland_species))
 })

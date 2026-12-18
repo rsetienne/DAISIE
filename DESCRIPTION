@@ -1,32 +1,34 @@
 Package: DAISIE
 Type: Package
 Title: Dynamical Assembly of Islands by Speciation, Immigration and Extinction
-Version: 5.0.2
+Version: 5.5.8
 Depends: R (>= 4.2.0)
 biocViews:
 Imports: 
-    DDD (>= 5.0),
+    DDD (>= 5.3.0),
     deSolve,
-    doParallel,
-    foreach,
     graphics,
     magrittr,
     Matrix,
     parallel,
     pracma,
     Rcpp (>= 1.0.10),
+    rootSolve,
+    RcppParallel,
     stats,
-    subplex,
     tensor,
     testit,
-    utils
+    utils,
+    digest
 LinkingTo: 
     Rcpp (>= 1.0.10),
     RcppEigen,
+    RcppParallel,
     BH (>= 1.81.0-1)
 Suggests:
     ape,
     covr,
+    cubature,
     dplyr,
     future,
     future.apply,
@@ -34,15 +36,17 @@ Suggests:
     ggtree (>= 3.0.0),
     gridExtra,
     knitr,
+    parallelly,
     phytools,
+    pkgload,
     pnd,
     purrr,
     rmarkdown,
     testthat (>= 2.1.0),
     tibble,
     tidytree,
-    tidyr
-Enhances: doMC
+    tidyr,
+    withr
 Authors@R: c(
     person(given = "Rampal S.",
            family = "Etienne",
@@ -129,4 +133,4 @@ VignetteBuilder: knitr
 URL: https://github.com/rsetienne/DAISIE,
     https://rsetienne.github.io/DAISIE/
 BugReports: https://github.com/rsetienne/DAISIE/issues
-RoxygenNote: 7.3.3
+Config/roxygen2/version: 8.1.2

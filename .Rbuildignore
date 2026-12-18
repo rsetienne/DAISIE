@@ -23,3 +23,5 @@
 ^docs$
 ^pkgdown$
 ^cran-comments\.md$
+^models$
+^vignettes/.*\.Rmd\.orig$

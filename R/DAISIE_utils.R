@@ -1,145 +1,159 @@
+#' Remove superfluous lines in empty simulations
+#'
+#' @param sims List with output of DAISIE_sim
+#'
+#' @return Output of DAISIE_sim without empty elements
+#' @keywords internal
+remove_empty_elements <- function(sims) {
+  for (i in seq_along(sims)) {
+    if (sum(sims[[i]][[1]]$stt_all[nrow(sims[[i]][[1]]$stt_all), ]) == 0) {
+      sims[[i]][[2]] <- NULL
+    }
+  }
+  return(sims)
+}
 #' Count the number of species
 #'
 #' @param datalistelement something
 #' @keywords internal
 #' @return A numeric value
-countspecies = function(datalistelement)
+countspecies <- function(datalistelement)
 {
-  N = length(datalistelement$branching_times) - 1 + datalistelement$missing_species
+  N <- length(datalistelement$branching_times) - 1 + datalistelement$missing_species
 }
 
-counttype1 = function(datalistelement)
+counttype1 <- function(datalistelement)
 {
-  N1 = 0
+  N1 <- 0
   if(length(datalistelement$type1or2) > 0)
   {
-    N1 = (datalistelement$type1or2 == 1)
+    N1 <- (datalistelement$type1or2 == 1)
   }
 }
 
-countspeciestype1 = function(datalistelement)
+countspeciestype1 <- function(datalistelement)
 {
-  N1 = 0
+  N1 <- 0
   if(length(datalistelement$type1or2) > 0)
   {
     if(datalistelement$type1or2 == 1)
     {
-      N1 = length(datalistelement$branching_times) - 1 + datalistelement$missing_species
+      N1 <- length(datalistelement$branching_times) - 1 + datalistelement$missing_species
     }
   }
 }
 
-countimmi = function(datalistelement)
+countimmi <- function(datalistelement)
 {
   datalistelement$stac != 2
 }
 
-countstac = function(datalistelement,stac)
+countstac <- function(datalistelement,stac)
 {
   return(datalistelement$stac == stac)
 }
 
-fconstr13 = function(x,pars1,x_E,age)
+fconstr13 <- function(x,pars1,x_E,age)
 {
-  lac = pars1[1]
-  laa = pars1[5]
-  ga = pars1[4]
-  A = x - lac
-  C = ga + laa + 2 * lac
-  ff = (1 + A/C * (1 - exp(-C * age))) * exp(-A * age) - (1 - x_E)
+  lac <- pars1[1]
+  laa <- pars1[5]
+  ga <- pars1[4]
+  A <- x - lac
+  C <- ga + laa + 2 * lac
+  ff <- (1 + A/C * (1 - exp(-C * age))) * exp(-A * age) - (1 - x_E)
   return(ff)
 }
 
-fconstr15 = function(x,pars1,x_E,x_I,age)
+fconstr15 <- function(x,pars1,x_E,x_I,age)
 {
-  lac = pars1[1]
-  laa = pars1[5]
-  A = x - lac
-  B_c = -1/age * log(1 - x_I)
-  ga = B_c - x - laa - lac
-  C = ga + laa + 2 * lac
-  ff = (1 + A/C * (1 - exp(-C * age))) * exp(-A * age) - (1 - x_E)
+  lac <- pars1[1]
+  laa <- pars1[5]
+  A <- x - lac
+  B_c <- -1/age * log(1 - x_I)
+  ga <- B_c - x - laa - lac
+  C <- ga + laa + 2 * lac
+  ff <- (1 + A/C * (1 - exp(-C * age))) * exp(-A * age) - (1 - x_E)
   return(ff)
 }
 
-calcMN = function(datalist,pars1)
+calcMN <- function(datalist,pars1)
 {
-  N = sum(unlist(lapply(datalist,countspecies)))
+  N <- sum(unlist(lapply(datalist,countspecies)))
   if(is.null(datalist[[1]]$not_present))
   {
-    M = datalist[[1]]$not_present_type1 + datalist[[1]]$not_present_type2 + length(datalist) - 1
+    M <- datalist[[1]]$not_present_type1 + datalist[[1]]$not_present_type2 + length(datalist) - 1
     if(!is.na(pars1[6]))
     {
       if(is.na(pars1[11]))
       {
-        M = datalist[[1]]$not_present_type1 + sum(unlist(lapply(datalist,counttype1)))
+        M <- datalist[[1]]$not_present_type1 + sum(unlist(lapply(datalist,counttype1)))
       } else {
-        M = M - max(0,DDD::roundn(pars1[11] * M))
+        M <- M - max(0,DDD::roundn(pars1[11] * M))
       }
-      N = sum(unlist(lapply(datalist,countspeciestype1)))
+      N <- sum(unlist(lapply(datalist,countspeciestype1)))
     }
   } else {
-    M = datalist[[1]]$not_present + length(datalist) - 1
+    M <- datalist[[1]]$not_present + length(datalist) - 1
   }
   return(c(M,N))
 }
 
-DAISIE_eq = function(datalist,pars1,pars2)
+DAISIE_eq <- function(datalist,pars1,pars2)
 {
-  eqmodel = pars2[5]
-  ddep = pars2[2]
-  MN = calcMN(datalist,pars1)
-  M = MN[1]
-  N = MN[2]
-  I = sum(unlist(lapply(datalist,countimmi)))
-  rNM = N/M
-  rIM = I/(M - I)
-  rIN = I/(N - I)
-  clado = pars1[1] * ((1 - N/pars1[3])^(ddep == 1 || ddep == 11)) * (exp(-N/pars1[3]))^(ddep == 2 || ddep == 21)
-  ana = pars1[5]
+  eqmodel <- pars2[5]
+  ddep <- pars2[2]
+  MN <- calcMN(datalist,pars1)
+  M <- MN[1]
+  N <- MN[2]
+  I <- sum(unlist(lapply(datalist,countimmi)))
+  rNM <- N/M
+  rIM <- I/(M - I)
+  rIN <- I/(N - I)
+  clado <- pars1[1] * ((1 - N/pars1[3])^(ddep == 1 || ddep == 11)) * (exp(-N/pars1[3]))^(ddep == 2 || ddep == 21)
+  ana <- pars1[5]
   # Equilibrium based on deterministic model in terms of N
   if(eqmodel == 1)
   {
-    immi = pars1[4] * ((1 - N/pars1[3])^(ddep == 11)) * (exp(-N/pars1[3]))^(ddep == 21)
-    ext = clado + immi * (1/rNM - 1)
-    pars1[2] = ext
+    immi <- pars1[4] * ((1 - N/pars1[3])^(ddep == 11)) * (exp(-N/pars1[3]))^(ddep == 21)
+    ext <- clado + immi * (1/rNM - 1)
+    pars1[2] <- ext
   }
   # Equilibrium model based on deterministic model in terms of E and I
   if(eqmodel == 2) # Only eq for N
   {
-    ext = pars1[2]
-    immitot = 1/(1/rNM * 1/(ext - clado) - 1/(ana + clado + ext))
-    immi = immitot / ((1 - N/pars1[3])^(ddep == 11) * (exp(-N/pars1[3]))^(ddep == 21))
-    pars1[4] = immi
+    ext <- pars1[2]
+    immitot <- 1/(1/rNM * 1/(ext - clado) - 1/(ana + clado + ext))
+    immi <- immitot / ((1 - N/pars1[3])^(ddep == 11) * (exp(-N/pars1[3]))^(ddep == 21))
+    pars1[4] <- immi
   }
   if(eqmodel == 3) # Only eq for E
   {
-    immi = pars1[4] * ((1 - N/pars1[3])^(ddep == 11)) * (exp(-N/pars1[3]))^(ddep == 21)
-    ext = clado + (ana + 2 * clado) * rIN
-    pars1[2] = ext
+    immi <- pars1[4] * ((1 - N/pars1[3])^(ddep == 11)) * (exp(-N/pars1[3]))^(ddep == 21)
+    ext <- clado + (ana + 2 * clado) * rIN
+    pars1[2] <- ext
   }
   if(eqmodel == 4) # Only eq for I
   {
-    ext = pars1[2]
-    immitot = (ext + ana + clado) * rIM
-    immi = immitot / ((1 - N/pars1[3])^(ddep == 11) * (exp(-N/pars1[3]))^(ddep == 21))
-    pars1[4] = immi
+    ext <- pars1[2]
+    immitot <- (ext + ana + clado) * rIM
+    immi <- immitot / ((1 - N/pars1[3])^(ddep == 11) * (exp(-N/pars1[3]))^(ddep == 21))
+    pars1[4] <- immi
   }
   if(eqmodel == 5) # Eq for E and I
   {
-    ext = clado + (ana + 2 * clado) * rIN
-    immitot = (ext + ana + clado) * rIM
-    immi = immitot / ((1 - N/pars1[3])^(ddep == 11) * (exp(-N/pars1[3]))^(ddep == 21))
-    pars1[2] = ext
-    pars1[4] = immi
+    ext <- clado + (ana + 2 * clado) * rIN
+    immitot <- (ext + ana + clado) * rIM
+    immi <- immitot / ((1 - N/pars1[3])^(ddep == 11) * (exp(-N/pars1[3]))^(ddep == 21))
+    pars1[2] <- ext
+    pars1[4] <- immi
   }
   if(eqmodel == 13) # Within x_E of equilibrium for E - diversity-dependence not implemented
   {
-    x_E = pars2[10]
-    x_I = pars2[11]
-    age = datalist[[1]]$island_age
-    pars1[2] = stats::uniroot(f = fconstr13,interval = c(pars1[1] + 1E-6, pars1[1] + 10),pars1 = pars1,x_E = x_E, age = age)$root
-    ga_c = -1/age * log(1 - x_I) - pars1[1] - pars1[2] - pars1[5]
+    x_E <- pars2[10]
+    x_I <- pars2[11]
+    age <- datalist[[1]]$island_age
+    pars1[2] <- stats::uniroot(f = fconstr13,interval = c(pars1[1] + 1E-6, pars1[1] + 10),pars1 = pars1,x_E = x_E, age = age)$root
+    ga_c <- -1/age * log(1 - x_I) - pars1[1] - pars1[2] - pars1[5]
     if(pars1[4] < ga_c)
     {
       cat("The non-endemics do not satisfy the equilibrium criterion for these parameters.\n")
@@ -147,52 +161,52 @@ DAISIE_eq = function(datalist,pars1,pars2)
   }
   if(eqmodel == 15) # Within x_E and x_I of equilibrium for both E and I - diversity-dependence not implemented
   {
-    x_E = pars2[10]
-    x_I = pars2[11]
-    age = datalist[[1]]$island_age
-    pars1[2] = stats::uniroot(f = fconstr15,interval = c(pars1[1] + 1E-6, pars1[1] + 10),pars1 = pars1,x_E = x_E, x_I = x_I, age = age)$root
-    pars1[4] = -1/age * log(1 - x_I) - pars1[1] - pars1[2] - pars1[5]
+    x_E <- pars2[10]
+    x_I <- pars2[11]
+    age <- datalist[[1]]$island_age
+    pars1[2] <- stats::uniroot(f = fconstr15,interval = c(pars1[1] + 1E-6, pars1[1] + 10),pars1 = pars1,x_E = x_E, x_I = x_I, age = age)$root
+    pars1[4] <- -1/age * log(1 - x_I) - pars1[1] - pars1[2] - pars1[5]
   }
   return(pars1)
 }
 
-quantiles = function(probdist,probs)
+quantiles <- function(probdist,probs)
 {
-  result = NULL
-  cdf = cumsum(probdist[2,])
+  result <- NULL
+  cdf <- cumsum(probdist[2,])
   for(i in 1:length(probs))
   {
-    n = max(which(cdf <= probs[i]))
-    x = probdist[1,n]
+    n <- max(which(cdf <= probs[i]))
+    x <- probdist[1,n]
     if(cdf[n] == probs[i])
     {
-      result[i] = x
+      result[i] <- x
     } else
       if(n < length(cdf))
       {
-        result[i] = ((x + 1) * (probs[i] - cdf[n]) + x * (cdf[n + 1] - probs[i]))/(cdf[n + 1] - cdf[n])
+        result[i] <- ((x + 1) * (probs[i] - cdf[n]) + x * (cdf[n + 1] - probs[i]))/(cdf[n + 1] - cdf[n])
       } else
       {
-        result[i] = x
+        result[i] <- x
       }
   }
-  names(result) = probs
+  names(result) <- probs
   return(result)
 }
 
-antidiagSums = function(mat)
+antidiagSums <- function(mat)
 {
-  dime = dim(mat)
-  out = rep(0,sum(dime) - 1)
-  nr = nrow(mat)
-  nc = ncol(mat)
+  dime <- dim(mat)
+  out <- rep(0,sum(dime) - 1)
+  nr <- nrow(mat)
+  nc <- ncol(mat)
   for(i in 1:(nr + nc - 1))
   {
-    rownums = min(i,nr):max(1,i - nc + 1)
-    colnums = max(1,i - nr + 1):min(i,nc)
+    rownums <- min(i,nr):max(1,i - nc + 1)
+    colnums <- max(1,i - nr + 1):min(i,nc)
     for(j in 1:length(rownums))
     {
-      out[i] = out[i] + mat[rownums[j],colnums[j]]
+      out[i] <- out[i] + mat[rownums[j],colnums[j]]
     }
   }
   return(out)
@@ -276,7 +290,7 @@ sample_relaxed_rate <- function(pars,
 #'
 #' @inheritParams default_params_doc
 #'
-#' @return Numeric, 0 for null-ontogeny, 1 for beta function
+#' @return Numeric, 0 for null-ontogeny, 1 for beta function, 2 for triangle
 #' @noRd
 translate_island_ontogeny <- function(island_ontogeny) {
 
@@ -285,6 +299,9 @@ translate_island_ontogeny <- function(island_ontogeny) {
   }
   if (island_ontogeny == "beta" || island_ontogeny == 1) {
     island_ontogeny <- 1
+  }
+  if (island_ontogeny == "triangle" || island_ontogeny == 2) {
+    island_ontogeny <- 2
   }
   return(island_ontogeny)
 }
@@ -322,7 +339,7 @@ DAISIE_nonoceanic_spec <- function(prob_samp, prob_nonend, mainland_n) {
   testit::assert(prob_samp <= 1)
   testit::assert(prob_samp >= 0)
   testit::assert(prob_nonend <= 1)
-  testit::assert(prob_nonend  >= 0)
+  testit::assert(prob_nonend >= 0)
   testit::assert(length(mainland_n) > 0)
   if (prob_samp != 0) {
     prob_not_samp <- 1 - prob_samp
@@ -356,7 +373,7 @@ DAISIE_nonoceanic_spec <- function(prob_samp, prob_nonend, mainland_n) {
     if(mainland_n != 0){
       mainland_spec <- seq(1, mainland_n, 1)
     } else {
-      mainland_spec = c()
+      mainland_spec <- c()
     }
   }
   return(list(init_nonend_spec = init_nonend_spec,
@@ -449,7 +466,7 @@ add_column_to_dataframe <- function(df, position, column_to_insert) {
 }
 
 
-#' Print optimisation settings
+#' Print optimization settings
 #'
 #' @inheritParams default_params_doc
 #' @param all_no_shift numeric vector with the standard no shifted values
@@ -457,7 +474,7 @@ add_column_to_dataframe <- function(df, position, column_to_insert) {
 #' if not needed to prevent shift message being generated.
 #'
 #' @return Invisible `NULL`. Prints a `message()` to the console with the parameters
-#'   that are to be optimized, fixed, and shifted if `verbose >= 1`.
+#'   that are to be optimized, fixed, and shifted if `verbose >= 0`.
 #' @noRd
 print_ml_par_settings <- function(namepars,
                                   idparsopt,
@@ -465,7 +482,7 @@ print_ml_par_settings <- function(namepars,
                                   idparsnoshift,
                                   all_no_shift,
                                   verbose) {
-  if (isTRUE(verbose >= 1)) {
+  if (isTRUE(verbose >= 0)) {
 
     if (length(namepars[idparsopt]) == 0) {
       optstr <- "nothing"
@@ -502,20 +519,466 @@ print_ml_par_settings <- function(namepars,
 #'
 #' @inheritParams default_params_doc
 #' @param initloglik A numeric with the value of loglikehood obtained prior to
-#'   optimisation. Only used internally.
+#'   optimization. Only used internally.
 #'
 #' @return Invisible `NULL`. Prints a `message()` to the console with the
-#'   initial loglikelihood if `verbose >= 1`
+#'   initial loglikelihood if `verbose >= 0`, and, if it is finite, that the
+#'   optimization starts.
 #' @noRd
 print_init_ll <- function(initloglik,
                           verbose) {
-  if (isTRUE(verbose >= 1)) {
-    init_ll_msg1 <- "Calculating the likelihood for the initial parameters."
-    init_ll_msg2 <- paste0("The loglikelihood for the initial parameter values is ", initloglik)
-    init_ll_msg3 <- c("Optimizing the likelihood - this may take a while.")
-    message(paste(init_ll_msg1, init_ll_msg2, init_ll_msg3, sep = "\n"))
-
+  if (isTRUE(verbose >= 0)) {
+    init_ll_msg <- paste0("The loglikelihood for the initial parameter values is ",
+                          format(initloglik, digits = 10), ".")
+    if (is.finite(initloglik)) {
+      init_ll_msg <- paste(init_ll_msg,
+                           "Optimizing the likelihood - this may take a while.",
+                           sep = "\n")
+    }
+    message(init_ll_msg)
   }
 
   invisible(NULL)
+}
+
+#### TRAISIE UTILS
+####
+#' @keywords internal
+transf_funcdefpar <- function(idparsfuncdefpar,
+                              functions_defining_params,
+                              idfactorsopt,
+                              trparsfix,
+                              trparsopt,
+                              idparsfix,
+                              idparsopt) {
+  trparfuncdefpar <- NULL
+  ids_all <- c(idparsfix, idparsopt)
+
+  values_all <- c(trparsfix / (1 - trparsfix),
+                  trparsopt / (1 - trparsopt))
+  a_new_envir <- new.env()
+  x <- as.list(values_all)  ## To declare all the ids as variables
+
+  if (is.null(idfactorsopt)) {
+    names(x) <- paste0("par_", ids_all)
+  } else {
+    names(x) <- c(paste0("par_", ids_all), paste0("factor_", idfactorsopt))
+  }
+  list2env(x, envir = a_new_envir)
+
+  for (jj in seq_along(functions_defining_params)) {
+    myfunc <- functions_defining_params[[jj]]
+    environment(myfunc) <- a_new_envir
+    value_func_defining_parm <- local(myfunc(), envir = a_new_envir)
+
+    ## Now, declare the variable that is just calculated, so it is available
+    ## for the next calculation if needed
+    y <- as.list(value_func_defining_parm)
+    names(y) <- paste0("par_", idparsfuncdefpar[jj])
+    list2env(y, envir = a_new_envir)
+
+    if (is.numeric(value_func_defining_parm) == FALSE) {
+      stop("Something went wrong with the calculation of
+                 parameters in 'functions_param_struct'")
+    }
+    trparfuncdefpar <- c(trparfuncdefpar, value_func_defining_parm)
+  }
+  trparfuncdefpar <- trparfuncdefpar / (1 + trparfuncdefpar)
+  rm(a_new_envir)
+  return(trparfuncdefpar)
+}
+
+#' @keywords internal
+update_values_transform_cla <- function(trpars,
+                                        idparslist,
+                                        idpars,
+                                        parvals) {
+  for (i in seq_along(idpars)) {
+    for (j in seq_len(nrow(trpars[[3]]))) {
+      id <- which(idparslist[[1]][[j]] == idpars[i])
+      trpars[[1]][[j]][id] <- parvals[i]
+    }
+    for (j in 2:3) {
+      id <- which(idparslist[[j]] == idpars[i])
+      trpars[[j]][id] <- parvals[i]
+    }
+  }
+  return(trpars)
+}
+
+#' @keywords internal
+transform_params_cla <- function(idparslist,
+                                 idparsfix,
+                                 trparsfix,
+                                 idparsopt,
+                                 trparsopt,
+                                 structure_func,
+                                 idparsfuncdefpar,
+                                 trparfuncdefpar) {
+  trpars1 <- idparslist
+  for (j in seq_len(nrow(trpars1[[3]]))) {
+    trpars1[[1]][[j]][, ] <- NA
+  }
+
+  for (j in 2:3) {
+    trpars1[[j]][] <- NA
+  }
+
+  if (length(idparsfix) != 0) {
+    trpars1 <- update_values_transform_cla(trpars1,
+                                           idparslist,
+                                           idparsfix,
+                                           trparsfix)
+  }
+
+  trpars1 <- update_values_transform_cla(trpars1,
+                                         idparslist,
+                                         idparsopt,
+                                         trparsopt)
+  ## structure_func part
+  if (!is.null(structure_func)) {
+    trpars1 <- update_values_transform_cla(trpars1,
+                                           idparslist,
+                                           idparsfuncdefpar,
+                                           trparfuncdefpar)
+  }
+
+  pre_pars1 <- list()
+  pars1 <- list()
+
+  for (j in seq_len(nrow(trpars1[[3]]))) {
+    pre_pars1[[j]] <- trpars1[[1]][[j]][, ] / (1 - trpars1[[1]][[j]][, ])
+  }
+
+  pars1[[1]] <- pre_pars1
+  for (j in 2:3) {
+    pars1[[j]] <- trpars1[[j]] / (1 - trpars1[[j]])
+  }
+
+  return(pars1)
+}
+
+#' @keywords internal
+update_values_transform <- function(trpars,
+                                    idparslist,
+                                    idpars,
+                                    parvals) {
+  for (i in seq_along(idpars)) {
+    for (j in 1:6) {
+      id <- which(idparslist[[j]] == idpars[i])
+      trpars[[j]][id] <- parvals[i]
+    }
+  }
+  return(trpars)
+}
+
+#' @keywords internal
+transform_params_normal <- function(idparslist,
+                                    idparsfix,
+                                    trparsfix,
+                                    idparsopt,
+                                    trparsopt,
+                                    structure_func,
+                                    idparsfuncdefpar,
+                                    trparfuncdefpar) {
+  trpars1 <- idparslist
+  for (j in 1:6) {
+    trpars1[[j]][] <- NA
+  }
+  if (length(idparsfix) != 0) {
+    trpars1 <- update_values_transform(trpars1,
+                                       idparslist,
+                                       idparsfix,
+                                       trparsfix)
+  }
+
+  trpars1 <- update_values_transform(trpars1,
+                                     idparslist,
+                                     idparsopt,
+                                     trparsopt)
+
+  ## if structure_func part
+  if (is.null(structure_func) == FALSE) {
+    trpars1 <- update_values_transform(trpars1,
+                                       idparslist,
+                                       idparsfuncdefpar,
+                                       trparfuncdefpar)
+  }
+
+  pars1 <- list()
+  for (j in 1:6) {
+    pars1[[j]] <- trpars1[[j]] / (1 - trpars1[[j]])
+  }
+  return(pars1)
+}
+
+#' @keywords internal
+transform_parameters <- function(trparsopt,
+                                 trparsfix,
+                                 idparsopt,
+                                 idparsfix,
+                                 idparslist,
+                                 structure_func = NULL) {
+  if (!is.null(structure_func)) {
+    idparsfuncdefpar <- structure_func[[1]]
+    functions_defining_params <- structure_func[[2]]
+
+    if (length(structure_func[[3]]) > 1) {
+      idfactorsopt <- structure_func[[3]]
+    } else {
+      if (structure_func[[3]] == "noFactor") {
+        idfactorsopt <- NULL
+      } else {
+        idfactorsopt <- structure_func[[3]]
+      }
+    }
+
+    trparfuncdefpar <- transf_funcdefpar(idparsfuncdefpar =
+                                           idparsfuncdefpar,
+                                         functions_defining_params =
+                                           functions_defining_params,
+                                         idfactorsopt = idfactorsopt,
+                                         trparsfix = trparsfix,
+                                         trparsopt = trparsopt,
+                                         idparsfix = idparsfix,
+                                         idparsopt = idparsopt)
+  }
+
+  if (is.list(idparslist[[1]])) {
+    # when the ml function is called from cla_secsse
+    pars1 <- transform_params_cla(idparslist,
+                                  idparsfix,
+                                  trparsfix,
+                                  idparsopt,
+                                  trparsopt,
+                                  structure_func,
+                                  idparsfuncdefpar,
+                                  trparfuncdefpar)
+  } else {
+    # when non-cla option is called
+    pars1 <- transform_params_normal(idparslist,
+                                     idparsfix,
+                                     trparsfix,
+                                     idparsopt,
+                                     trparsopt,
+                                     structure_func,
+                                     idparsfuncdefpar,
+                                     trparfuncdefpar)
+  }
+  return(pars1)
+}
+
+
+#' Times at which speciation or extinction occurs
+#' @title Event times of a (possibly non-ultrametric) phylogenetic tree
+#' @param phy phylogenetic tree of class phylo, without polytomies, rooted and
+#' with branch lengths. Need not be ultrametric.
+#' @return times at which speciation or extinction happens.
+#' @note This script has been modified from BAMMtools' internal function
+#' NU.branching.times
+#' @export
+event_times <- function(phy) {
+  if (ape::is.ultrametric(phy)) {
+    return(ape::branching.times(phy))
+  } else {
+    if (ape::is.binary(phy) == FALSE) {
+      stop("error. Need fully bifurcating (resolved) tree\n")
+    }
+    phy$begin <- rep(0, nrow(phy$edge))
+    phy$end <- rep(0, nrow(phy$edge))
+    fx <- function(phy, node) {
+      cur_time <- 0
+      root <- length(phy$tip.label) + 1
+      if (node > root) {
+        cur_time <- phy$end[which(phy$edge[, 2] == node)]
+      }
+      dset <- phy$edge[, 2][phy$edge[, 1] == node]
+      i1 <- which(phy$edge[, 2] == dset[1])
+      i2 <- which(phy$edge[, 2] == dset[2])
+      phy$end[i1] <- cur_time + phy$edge.length[i1]
+      phy$end[i2] <- cur_time + phy$edge.length[i2]
+      if (dset[1] > length(phy$tip.label)) {
+        phy$begin[phy$edge[, 1] == dset[1]] <- phy$end[i1]
+        phy <- fx(phy, node = dset[1])
+      }
+      if (dset[2] > length(phy$tip.label)) {
+        phy$begin[phy$edge[, 1] == dset[2]] <- phy$end[i2]
+        phy <- fx(phy, node = dset[2])
+      }
+      return(phy)
+    }
+    phy <- fx(phy, node = length(phy$tip.label) + 1)
+    maxbt <- max(phy$end)
+    nodes <- (length(phy$tip.label) + 1):(2 * length(phy$tip.label) - 1)
+    bt <- numeric(length(nodes))
+    names(bt) <- nodes
+    for (i in seq_along(bt)) {
+      tt <- phy$begin[phy$edge[, 1] == nodes[i]][1]
+      bt[i] <- maxbt - tt
+    }
+    return(bt)
+  }
+}
+
+#' @keywords internal
+TRAISIE_check_arguments <- function(brts = NULL,
+                                    parameter = NULL,
+                                    phy = NULL,
+                                    traits = NULL,
+                                    num_observed_states = NULL,
+                                    num_hidden_states = NULL,
+                                    stac = NULL,
+                                    sampling_fraction = NULL) {
+
+  if (is.null(brts)) {
+    stop("brts not provided")
+  }
+  if (is.null(parameter)) {
+    stop("parameters not provided at all")
+  }
+  if (!is.list(parameter)) {
+    stop("parameters need to be provided as a list")
+  }
+  if (is.null(phy)) {
+    stop("phy not provided")
+  }
+  if (is.null(num_observed_states)) {
+    stop("number of observed states not provided")
+  }
+  if (is.null(num_hidden_states)) {
+    stop("number of hidden states not provided")
+  }
+  if (is.null(stac)) {
+    stop("stac not provided")
+  }
+  if (is.null(sampling_fraction)) {
+    stop("sampling_fraction not provided")
+  }
+  # Only require traits if there is more than one state in total
+  total_states <- as.numeric(num_observed_states) *
+    as.numeric(num_hidden_states)
+  if (is.na(total_states))
+    stop("num_observed_states and num_hidden_states must be numeric")
+  if (total_states > 1 && is.null(traits)) {
+    stop("traits not provided (required when total states > 1)")
+  }
+}
+
+#' @keywords internal
+TRAISIE_weights <- function(trait_mainland_ancestor,
+                            num_observed_states,
+                            num_hidden_states,
+                            datalist) {
+  if (!all(is.na(trait_mainland_ancestor)) &&
+      length(trait_mainland_ancestor) == num_observed_states * num_hidden_states) {
+    # this is the case where a full probability distribution is specified across
+    # all observed and hidden states
+
+    weights <- trait_mainland_ancestor / sum(trait_mainland_ancestor)
+  }  else {
+
+    if (all(is.numeric(trait_mainland_ancestor))) {
+      # this is the case when only a probability distribution is specified for
+      # the observed states; this could be c(M0/M, M1/M)
+
+      s <- numeric(num_observed_states * num_hidden_states)
+      weights <- c()
+      for (j in 1:length(trait_mainland_ancestor)) {
+        s[ ((j - 1) * num_hidden_states + 1):(j * num_hidden_states) ] <-
+           rep(trait_mainland_ancestor[j], num_hidden_states)
+
+      }
+      weights <- s / sum(s)
+    } else {
+      # this is the case where nothing is provided, i.e. NA
+      Mp <- datalist[[1]]$Mainland_pool_sizes
+      M <-  datalist[[1]]$M
+      num_hidden_states <- num_hidden_states
+      weights <- TRAISIE_compute_mainland_weights(Mp, M, num_hidden_states)
+    }
+  }
+  return(weights)
+}
+
+#' @keywords internal
+set_and_check_structure_func <- function(idparsfuncdefpar,
+                                         functions_defining_params,
+                                         idparslist,
+                                         idparsopt,
+                                         idfactorsopt,
+                                         idparsfix,
+                                         initfactors) {
+  structure_func <- list()
+  structure_func[[1]] <- idparsfuncdefpar
+  structure_func[[2]] <- functions_defining_params
+
+  # checks specific to when the user has specified factors:
+
+  if (is.null(idfactorsopt) == FALSE) {
+    if (length(initfactors) != length(idfactorsopt)) {
+      stop("idfactorsopt should have the same length as initfactors.")
+    }
+  }
+
+  if (is.list(functions_defining_params) == FALSE) {
+    stop(
+      "The argument functions_defining_params should be a list of
+            functions. See example and vignette"
+    )
+  }
+
+  if (length(functions_defining_params) != length(idparsfuncdefpar)) {
+    stop(
+      "The argument functions_defining_params should have the same
+            length than idparsfuncdefpar"
+    )
+  }
+
+  if (anyDuplicated(c(idparsopt, idparsfix, idparsfuncdefpar)) != 0) {
+    stop("At least one element was asked to be fixed,
+             estimated or a function at the same time")
+  }
+
+  if (identical(as.numeric(sort(
+    c(idparsopt, idparsfix, idparsfuncdefpar)
+  )), as.numeric(sort(unique(
+    unlist(idparslist)
+  )))) == FALSE) {
+    stop(
+      "All elements in idparslist must be included in either
+            idparsopt or idparsfix or idparsfuncdefpar "
+    )
+  }
+  if (is.null(idfactorsopt)) {
+    structure_func[[3]] <- "noFactor"
+  } else {
+    structure_func[[3]] <- idfactorsopt
+  }
+
+  return(structure_func)
+}
+
+# Conditioning a simulation on at least cond colonists (cond > 0) can never be
+# met when there are fewer than cond mainland species, or when no mainland
+# species can colonize (all immigration rates zero) and no species is on the
+# island at its start (initial_presence, non-oceanic islands). The simulation
+# would then be repeated forever, so this gives an error instead.
+check_cond_attainable <- function(cond,
+                                  n_mainland,
+                                  immig_rates,
+                                  initial_presence = FALSE) {
+  if (is.null(cond) || !isTRUE(cond > 0)) {
+    return(invisible(TRUE))
+  }
+  if (cond > n_mainland) {
+    stop("Conditioning on at least ", cond, " colonists is impossible with ",
+         n_mainland, " mainland species.")
+  }
+  immig_rates <- unlist(immig_rates)
+  if (length(immig_rates) > 0 && all(immig_rates == 0) && !initial_presence) {
+    stop("Conditioning on at least ", cond, " colonist(s) is impossible: ",
+         "the immigration rate is zero and no species is on the island at ",
+         "the start.")
+  }
+  invisible(TRUE)
 }

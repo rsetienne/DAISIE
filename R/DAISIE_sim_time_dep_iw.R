@@ -20,8 +20,21 @@ DAISIE_sim_time_dep_iw <- function(total_time,
                                    Amin,
                                    extcutoff,
                                    cond,
-                                   verbose) {
+                                   verbose,
+                                   use_rcpp = FALSE,
+                                   dd_recolonization = FALSE,
+                                   record_events = FALSE) {
   island_replicates <- list()
+  records <- list()
+  area_windows <- get_area_windows(
+    total_time = total_time,
+    area_pars = area_pars,
+    peak = peak,
+    island_ontogeny = island_ontogeny,
+    sea_level = sea_level,
+    Amin = Amin,
+    Amax = Amax
+  )
   for (rep in 1:replicates) {
     if (cond == 0) {
       number_present <- -1
@@ -41,11 +54,21 @@ DAISIE_sim_time_dep_iw <- function(total_time,
         peak = peak,
         Amax = Amax,
         Amin = Amin,
-        extcutoff = extcutoff
+        extcutoff = extcutoff,
+        area_windows = area_windows,
+          use_rcpp = use_rcpp,
+          dd_recolonization = dd_recolonization
       )
-      stac_vec <- unlist(island_replicates)[which(names(unlist(island_replicates)) == "taxon_list.stac")]
+      # Only the replicate being simulated counts towards the conditioning,
+      # not the replicates simulated before it
+      temp_island_replicates <- island_replicates[[rep]]
+      stac_vec <- unlist(temp_island_replicates)[which(names(unlist(temp_island_replicates)) == "taxon_list.stac")]
       present <- which(stac_vec != 0)
       number_present <- length(present)
+    }
+    if (record_events) {
+      records[[rep]] <- DAISIE_event_record(list(island_replicates[[rep]]),
+                                            mainland_n = M)
     }
     if (verbose == TRUE) {
       message("Island replicate ", rep)
@@ -57,6 +80,10 @@ DAISIE_sim_time_dep_iw <- function(total_time,
     M = M,
     sample_freq = sample_freq,
     verbose = verbose)
+  if (record_events) {
+    island_replicates <- DAISIE_attach_event_records(island_replicates,
+                                                     records)
+  }
 
   return(island_replicates)
 }

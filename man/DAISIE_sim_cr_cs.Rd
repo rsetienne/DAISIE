@@ -19,7 +19,9 @@ DAISIE_sim_cr_cs(
   cond,
   verbose,
   files_to_write = 0,
-  use_rcpp = FALSE
+  use_rcpp = FALSE,
+  dd_recolonization = FALSE,
+  record_events = FALSE
 )
 }
 \arguments{
@@ -70,18 +72,18 @@ are simulated (length(pars) = 10). For \code{\link{DAISIE_dataprep}()}
 applies only if number_clade_types = 2.  In \code{\link{DAISIE_dataprep}()}
 the default \code{"proportional"} sets the fraction to be proportional to
 the number of clades of distinct macroevolutionary process that have
-colonised the island.}
+colonized the island.}
 
 \item{replicates_apply_type2}{Applies only when two types of species are
 being simulated. Default replicates_apply_type2 = TRUE runs simulations
-until the number of islands where a type 2 species has colonised is equal
+until the number of islands where a type 2 species has colonized is equal
 to the specified number of replicates. This is recommended if
 \code{prop_type2_pool} is small or if the rate of immigration of type two
 species (\code{pars[9]}) is low, meaning that more replicates are needed to
 achieved an adequate sample size of islands with type 2 species. Setting
 \code{replicates_apply_type2 = FALSE} simulates islands up to the
 specified number of replicates regardless of whether type 2 species have
-colonised or not.}
+colonized or not.}
 
 \item{sample_freq}{Numeric specifing the number of units times should be
 divided by for plotting purposes. Larger values will lead to plots with
@@ -116,17 +118,42 @@ on the island. This last option is not yet available for the IW model \cr}
 \item{verbose}{A numeric vector of length 1, which in simulations and
 `DAISIEdataprep()` can be `1` or `0`, where `1` gives intermediate output
 should be printed.
-For ML functions a numeric determining if intermediate output should be
-printed. The default: `0` does not print, `1` prints the initial
-likelihood and the settings that were selected (which parameters are
-to be optimised, fixed or shifted), `2` prints the same as `1 and also the
-intermediate output of the parameters and loglikelihood, while `3` the
-same as `2` and prints intermediate progress during likelihood computation.}
+For the maximum likelihood functions the level of output, from `-1` (no
+output) to `3`; see \code{\link{DAISIE_ML}()}.}
 
 \item{files_to_write}{number of files to write simulations to file}
 
-\item{use_rcpp}{If TRUE, use Rcpp implementation of DAISIE simulation core.
-Default is FALSE.}
+\item{use_rcpp}{If TRUE, run the Monte Carlo loop of the simulation in C++
+(via Rcpp) instead of R. The C++ implementation coexists with the R
+implementation, which remains the default (FALSE). For the simulation
+models with time-dependent rates, shifts in rates, trait-dependence and
+the split-rates model (\code{DAISIE_sim_time_dep()},
+\code{DAISIE_sim_cr_shift()}, \code{DAISIE_sim_trait_dep()},
+\code{DAISIE_sim_trait_dep_2K()}) and for \code{DAISIE_sim_cr()} with
+species present on the island at the start (\code{nonoceanic_pars}) the
+C++ code uses R's random number generator and draws random numbers in the
+same order as the R code. Hence, for the same seed (\code{set.seed()}),
+the C++ and the R implementation return identical simulations, but the
+C++ implementation is faster. For other cases of \code{DAISIE_sim_cr()}
+the C++ implementation has its own random number generator, so
+simulations are statistically equivalent but not identical to the ones of
+the R implementation. Default is FALSE.}
+
+\item{dd_recolonization}{Logical. \code{FALSE} (default): recolonization of
+a mainland species that is present on the island as a non-endemic species
+is not diversity dependent, because it adds no species.
+\code{TRUE}: recolonization is multiplied by the diversity-dependence
+factor, as in DAISIE up to version 5.0.3. For the clade-specific
+likelihood this is element \code{dd_recolonization} of \code{CS_version}
+(see \code{\link{create_CS_version}}).}
+
+\item{record_events}{Logical. \code{TRUE} stores the events of each
+replicate (colonizations, cladogenesis, anagenesis and extinctions, with
+their times and the numbers of species and immigrants of the clade,
+island or guild before and after them) and the settings of the
+simulation in the element \code{event_record} of the first element of
+the replicate, for \code{\link{DAISIE_realized_rates}()}. Only for one
+type of species. Default \code{FALSE}.}
 }
 \value{
 A list. The highest level of the least corresponds to each individual

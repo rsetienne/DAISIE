@@ -17,6 +17,8 @@ default_params_doc(
   sample_freq,
   plot_sims,
   verbose,
+  dd_recolonization,
+  record_events,
   area_pars,
   hyper_pars,
   island_ontogeny,
@@ -137,9 +139,20 @@ default_params_doc(
   islands,
   sort_clade_sizes,
   equal_extinction,
-  sampling,
   files_to_write,
-  use_rcpp
+  use_rcpp,
+  atol,
+  rtol,
+  sampling,
+  n_integration,
+  num_threads,
+  num_observed_states,
+  num_hidden_states,
+  sampling_fraction,
+  parameter,
+  trait_mainland_ancestor,
+  traits,
+  rhs
 )
 }
 \arguments{
@@ -204,18 +217,18 @@ are simulated (length(pars) = 10). For \code{\link{DAISIE_dataprep}()}
 applies only if number_clade_types = 2.  In \code{\link{DAISIE_dataprep}()}
 the default \code{"proportional"} sets the fraction to be proportional to
 the number of clades of distinct macroevolutionary process that have
-colonised the island.}
+colonized the island.}
 
 \item{replicates_apply_type2}{Applies only when two types of species are
 being simulated. Default replicates_apply_type2 = TRUE runs simulations
-until the number of islands where a type 2 species has colonised is equal
+until the number of islands where a type 2 species has colonized is equal
 to the specified number of replicates. This is recommended if
 \code{prop_type2_pool} is small or if the rate of immigration of type two
 species (\code{pars[9]}) is low, meaning that more replicates are needed to
 achieved an adequate sample size of islands with type 2 species. Setting
 \code{replicates_apply_type2 = FALSE} simulates islands up to the
 specified number of replicates regardless of whether type 2 species have
-colonised or not.}
+colonized or not.}
 
 \item{sample_freq}{Numeric specifing the number of units times should be
 divided by for plotting purposes. Larger values will lead to plots with
@@ -230,12 +243,24 @@ type 2.}
 \item{verbose}{A numeric vector of length 1, which in simulations and
 `DAISIEdataprep()` can be `1` or `0`, where `1` gives intermediate output
 should be printed.
-For ML functions a numeric determining if intermediate output should be
-printed. The default: `0` does not print, `1` prints the initial
-likelihood and the settings that were selected (which parameters are
-to be optimised, fixed or shifted), `2` prints the same as `1 and also the
-intermediate output of the parameters and loglikelihood, while `3` the
-same as `2` and prints intermediate progress during likelihood computation.}
+For the maximum likelihood functions the level of output, from `-1` (no
+output) to `3`; see \code{\link{DAISIE_ML}()}.}
+
+\item{dd_recolonization}{Logical. \code{FALSE} (default): recolonization of
+a mainland species that is present on the island as a non-endemic species
+is not diversity dependent, because it adds no species.
+\code{TRUE}: recolonization is multiplied by the diversity-dependence
+factor, as in DAISIE up to version 5.0.3. For the clade-specific
+likelihood this is element \code{dd_recolonization} of \code{CS_version}
+(see \code{\link{create_CS_version}}).}
+
+\item{record_events}{Logical. \code{TRUE} stores the events of each
+replicate (colonizations, cladogenesis, anagenesis and extinctions, with
+their times and the numbers of species and immigrants of the clade,
+island or guild before and after them) and the settings of the
+simulation in the element \code{event_record} of the first element of
+the replicate, for \code{\link{DAISIE_realized_rates}()}. Only for one
+type of species. Default \code{FALSE}.}
 
 \item{area_pars}{A named list containing area and sea level parameters as
 created by \code{\link{create_area_pars}()}:
@@ -261,12 +286,13 @@ calculations as returned by \code{\link{create_hyper_pars}()}:
 \item{island_ontogeny}{In \code{\link{DAISIE_sim_time_dep}()},
 \code{\link{DAISIE_ML_CS}} and plotting a string describing the type of
 island ontogeny. Can be \code{"const"}, \code{"beta"} for a beta function
-describing area through time. \cr In all other functions a
-numeric describing the type of island ontogeny. Can be \code{0} for
-constant, \code{1} for a beta function describing area through time. In ML
-functions \code{island_ontogeny = NA} assumes constant ontogeny. Time
-dependent estimation is not yet available as development is still ongoing.
-Will return an error if called in that case.}
+or \code{"triangle"} for a triangular shape describing area through time.
+\cr In all other functions a numeric describing the type of island
+ontogeny. Can be \code{0} for constant, \code{1} for a beta function or
+\code{2} for a triangular shape describing area through time. In
+\code{\link{DAISIE_ML_CS}()} \code{island_ontogeny = NA} (default)
+assumes constant ontogeny; otherwise the time-dependent model is fitted,
+with the area set by \code{area_pars}.}
 
 \item{sea_level}{In \code{\link{DAISIE_sim_time_dep}()} and plotting a
 string describing the type of sea level. Can be \code{"const"} or
@@ -356,7 +382,7 @@ through time.}
 
 \item{...}{Any arguments to pass on to plotting functions.}
 
-\item{datalist}{Data object containing information on colonisation and
+\item{datalist}{Data object containing information on colonization and
   branching times. This object can be generated using the DAISIE_dataprep
   function, which converts a user-specified data table into a data object,
   but the object can of course also be entered directly.
@@ -487,6 +513,11 @@ solvers (steppers) are:
 \code{"odeint::runge_kutta_fehlberg78"}
 \code{"odeint::runge_kutta_dopri5"}
 \code{"odeint::bulirsch_stoer"}
+\code{"odeint::rosenbrock4"} (a stiff solver using a sparse, banded
+Jacobian; useful when the explicit steppers fail with 'too many steps',
+e.g. for the relaxed-rate model; available for the CS, time-dependent,
+DAISIE_DE, TRAISIE and IW models; for the IW model it is correct but,
+the system not being stiff, slower than the explicit steppers)
 without \code{odeint::}-prefix, \code{\link[deSolve]{ode}} method is
 assumed. The default method overall is
 \code{"lsodes"} for \code{\link{DAISIE_ML_CS}()}
@@ -495,7 +526,7 @@ and \code{"ode45"} from \code{\link[deSolve]{ode}()} for
 
 \item{optimmethod}{Method used in likelihood optimization. Default is
 `simplex` in the standard Clade Specific scenario. Alternative is `subplex`
-(see `\link[subplex]{subplex}()` for full details) which was the default
+(see \code{\link[DDD]{optimizer}()} for full details) which was the default
 method in previous versions. In the Island Wide, two type scenarios, and
 split rate scenarios the default remains `subplex`.}
 
@@ -516,6 +547,11 @@ contain more elements:
   \item{sampling}, choice between 'n' (n-sampling) and 'rho' (rho-sampling).
   This choice only has effect when function_to_optimize is DAISIE_DE; for
   the others sampling is always n-sampling.
+  \item{n_method}, only for function_to_optimize = 'DAISIE_DE' with
+  sampling = 'n': the method to compute the n-sampling likelihood of clades
+  with missing species, 'power_series' (default), 'cauchy', 'central' or
+  'forward'; it is set to NA when sampling = 'rho', where it is not used.
+  See \code{\link{DAISIE_DE_loglik_CS}}.
   \item{integration_method: the method used to do integraion in the relaxed
   rate model. Options are:
   \code{'standard'} the default numerical integration
@@ -533,14 +569,20 @@ contain more elements:
   \item{seed: seed of the random number generator in case of 'MC'}
   \item{sample_size: size of sample in case of 'MC' or 'stratified'}
   \item{parallel: use parallel computing or not in case of 'MC' or 'stratified'}
-  \item{n_cores: number of cores to use when run in parallel}}}
+  \item{n_cores: number of cores to use when run in parallel}
+  \item{dd_recolonization: \code{FALSE} (default) or \code{TRUE}, is
+  recolonization diversity dependent? With \code{TRUE} recolonization (the
+  colonization by a mainland species that is already present on the island
+  as a non-endemic species) is multiplied by the diversity-dependence factor
+  of colonization, as in DAISIE up to version 5.0.3. See
+  \code{\link{create_CS_version}}.}}}
 
 \item{tolint}{Vector of two elements containing the absolute and relative
 tolerance of the integration.}
 
 \item{datatable}{Data frame (table) with user-specified data. See file
 \code{Galapagos_datatable} for a template of an input table. Each row on the
-table represents and independent colonisation event. Table has the
+table represents and independent colonization event. Table has the
 following four columns. \cr \cr \code{$Clade_name} - name of independent
 colonization event \cr \code{$Status} - One of the following categories:
 \cr * "Non_endemic": applies to non-endemic species for cases where both
@@ -553,7 +595,7 @@ applicable for both cladogenetic and anagenetic species \cr *
 individuals of the species have not been sampled and only the age of the
 species is available. This could apply to endemic species that have
 recently gone extinct because of antropogenic causes that are (evidently)
-not modelled, and for which no DNA data is available.\cr *
+not modeled, and for which no DNA data is available.\cr *
 "Endemic&Non_Endemic": when endemic clade is present and its mainland
 ancestor has re-colonized \cr \code{$Missing_species} - Number of island
 species that were not sampled for particular clade (only applicable for
@@ -583,7 +625,7 @@ data table (e.g. \code{list_type2_clades = "Finches"}).  If
 specified (default).}
 
 \item{epss}{Default= 1E-5 should be appropriate in most cases. This value
-is used to set the maximum age of colonisation of "Non_endemic_MaxAge" and
+is used to set the maximum age of colonization of "Non_endemic_MaxAge" and
 "Endemic_MaxAge" species to an age that is slightly younger than the island
 for cases when the age provided for that species is older than the island.
 The new maximum age is then used as an upper bound to integrate over all.}
@@ -721,7 +763,7 @@ at the end of the simulation).}
 
 \item{jitter}{Numeric for \code{\link[DDD]{optimizer}()}. Jitters the
 parameters being optimized by the specified amount which should be very
-small, e.g. 1e-5. Jitter when \code{link{subplex}{subplex}()} produces
+small, e.g. 1e-5. Use jitter when \code{subplex} produces
 incorrect output due to parameter transformation.}
 
 \item{num_cycles}{The number of cycles the optimizer will go through.
@@ -793,13 +835,77 @@ clade sizes in the same order as they appear in the input datalist.}
 non-endemic species are different, otherwise they are set equal in
 optimization}
 
-\item{sampling}{Determines whether n-sampling or rho-sampling should be used when
-function_to_optimize = 'DAISIE_DE'.}
-
 \item{files_to_write}{number of files to write simulations to file}
 
-\item{use_rcpp}{If TRUE, use Rcpp implementation of DAISIE simulation core.
-Default is FALSE.}
+\item{use_rcpp}{If TRUE, run the Monte Carlo loop of the simulation in C++
+(via Rcpp) instead of R. The C++ implementation coexists with the R
+implementation, which remains the default (FALSE). For the simulation
+models with time-dependent rates, shifts in rates, trait-dependence and
+the split-rates model (\code{DAISIE_sim_time_dep()},
+\code{DAISIE_sim_cr_shift()}, \code{DAISIE_sim_trait_dep()},
+\code{DAISIE_sim_trait_dep_2K()}) and for \code{DAISIE_sim_cr()} with
+species present on the island at the start (\code{nonoceanic_pars}) the
+C++ code uses R's random number generator and draws random numbers in the
+same order as the R code. Hence, for the same seed (\code{set.seed()}),
+the C++ and the R implementation return identical simulations, but the
+C++ implementation is faster. For other cases of \code{DAISIE_sim_cr()}
+the C++ implementation has its own random number generator, so
+simulations are statistically equivalent but not identical to the ones of
+the R implementation. Default is FALSE.}
+
+\item{atol}{A numeric specifying the absolute tolerance of integration.}
+
+\item{rtol}{A numeric specifying the relative tolerance of integration.}
+
+\item{sampling}{Determines whether n-sampling (\code{"n"}: the numbers of
+missing species are known) or rho-sampling (\code{"rho"}: sampling
+fractions) is used, when function_to_optimize = 'DAISIE_DE' and in the
+TRAISIE likelihood (\code{\link{TRAISIE_loglik_CS}()},
+\code{\link{TRAISIE_ml}()}).}
+
+\item{n_integration}{Only for TRAISIE with \code{sampling = "n"}: how the
+likelihood is summed over the unknown trait states of the missing species.
+\code{"power_series"} (default) propagates the state variables as power
+series (in C++); \code{"grid"} evaluates the Cauchy integral on an evenly
+spaced grid of angles; \code{"hcubature"} evaluates it with adaptive
+integration (\code{cubature::hcubature()}, needs the suggested package
+cubature).}
+
+\item{num_threads}{number of threads to be used. Default is one thread.}
+
+\item{num_observed_states}{The number of observed trait states.}
+
+\item{num_hidden_states}{The number of hidden trait states.}
+
+\item{sampling_fraction}{vector that states the sampling proportion per
+observed trait state. It must have as many elements as there are trait states.}
+
+\item{parameter}{vector of parameters in the following order: lambda_c, mu, gamma,
+lambda_a, q and p.}
+
+\item{trait_mainland_ancestor}{This is the trait of the mainland ancestor of
+a given lineage, that is the trait of the species at the stem of the tree.
+In the data, this is given as a vector. For example, for data with a trait
+with three observed states, it the trait of the mainland ancestor of one of
+the lineages is 0,  trait_mainland_ancestor <- c(1,0,0) for that lineage}
+
+\item{traits}{vector with trait states for each tip in the phylogeny. The
+order of the states must be the same as the tree tips.}
+
+\item{rhs}{Only for the island-wide (IW) model: how the right-hand side of
+the differential equations and the step at the nodes are evaluated.
+\code{"tables"} (the default) builds coefficient arrays of the size of the
+state space in R; \code{"direct"} computes the coefficients from the state
+itself in C++ and stores nothing per state, which needs less memory
+for large problems (about 2 to 2.5 times less in our benchmarks);
+\code{"compact"} is \code{"direct"} that also does not store the states
+with probability exactly 0 (helps when the box, \code{pars2[1]}, is
+larger than about half of a finite \code{K}, and with many events). All
+give the same likelihood
+(to the tolerance of the solver). \code{"direct"} and \code{"compact"}
+need one of the C++ solvers (\code{methode = "odeint::..."}, for
+\code{"compact"} not \code{"odeint::rosenbrock4"}); see
+\code{\link{DAISIE_loglik_IW}()}.}
 }
 \value{
 Nothing

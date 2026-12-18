@@ -27,11 +27,12 @@ DAISIE_MW_ML(
   distance_dep = "power",
   parallel = "local",
   cpus = 3,
-  num_cycles = 1
+  num_cycles = 1,
+  max_steps = NULL
 )
 }
 \arguments{
-\item{datalist}{Data object containing information on colonisation and
+\item{datalist}{Data object containing information on colonization and
 branching times of species for several islands or archipelagos, as well as the area,
 isolation and age of each of the islands/archipelagos. See data(archipelagos41) for
 an example.}
@@ -51,10 +52,10 @@ id = 6 corresponds to z (exponent of area for clade-level carrying capacity) \cr
 id = 7 corresponds to gamma0 (immigration rate for unit distance) \cr
 id = 8 corresponds to alpha (exponent of 1/distance for immigration rate) \cr id = 9 corresponds to lambda^a0 (anagenesis rate for
 unit distance) \cr
-id = 10 corresponds to beta (exponent of 1/distance for anagenesis rate) \cr
+id = 10 corresponds to beta (exponent of distance for anagenesis rate) \cr
 id = 11 corresponds to d0 in models M15 to M19, and models with
 distance_dep = 'sigmoidal_col', 'sigmoidal_ana' or 'sigmoidal_clado';
-or d0 for colonisation (when specifying distance_dep = 'sigmoidal_col_ana'\cr
+or d0 for colonization (when specifying distance_dep = 'sigmoidal_col_ana'\cr
 id = 12 corresponds to d0 for anagenesis when specifying
 distance_dep = 'sigmoidal_col_ana' \cr}
 
@@ -92,6 +93,11 @@ solvers (steppers) are:
 \code{"odeint::runge_kutta_fehlberg78"}
 \code{"odeint::runge_kutta_dopri5"}
 \code{"odeint::bulirsch_stoer"}
+\code{"odeint::rosenbrock4"} (a stiff solver using a sparse, banded
+Jacobian; useful when the explicit steppers fail with 'too many steps',
+e.g. for the relaxed-rate model; available for the CS, time-dependent,
+DAISIE_DE, TRAISIE and IW models; for the IW model it is correct but,
+the system not being stiff, slower than the explicit steppers)
 without \code{odeint::}-prefix, \code{\link[deSolve]{ode}} method is
 assumed. The default method overall is
 \code{"lsodes"} for \code{\link{DAISIE_ML_CS}()}
@@ -99,8 +105,8 @@ and \code{"ode45"} from \code{\link[deSolve]{ode}()} for
 \code{\link{DAISIE_ML_IW}()}.}
 
 \item{optimmethod}{Method used in likelihood optimization. Default is
-"subplex" (see subplex package). Alternative is 'simplex' which was the
-method in previous versions.}
+"subplex" (see \code{\link[DDD]{optimizer}()}). Previous versions
+used 'simplex', which is still available.}
 
 \item{CS_version}{a numeric or list. Default is CS_version = list(model = 1,
 function_to_optimize = 'DAISIE'), but for a relaxed-rate model the list can
@@ -119,6 +125,11 @@ contain more elements:
   \item{sampling}, choice between 'n' (n-sampling) and 'rho' (rho-sampling).
   This choice only has effect when function_to_optimize is DAISIE_DE; for
   the others sampling is always n-sampling.
+  \item{n_method}, only for function_to_optimize = 'DAISIE_DE' with
+  sampling = 'n': the method to compute the n-sampling likelihood of clades
+  with missing species, 'power_series' (default), 'cauchy', 'central' or
+  'forward'; it is set to NA when sampling = 'rho', where it is not used.
+  See \code{\link{DAISIE_DE_loglik_CS}}.
   \item{integration_method: the method used to do integraion in the relaxed
   rate model. Options are:
   \code{'standard'} the default numerical integration
@@ -136,10 +147,50 @@ contain more elements:
   \item{seed: seed of the random number generator in case of 'MC'}
   \item{sample_size: size of sample in case of 'MC' or 'stratified'}
   \item{parallel: use parallel computing or not in case of 'MC' or 'stratified'}
-  \item{n_cores: number of cores to use when run in parallel}}}
+  \item{n_cores: number of cores to use when run in parallel}
+  \item{dd_recolonization: \code{FALSE} (default) or \code{TRUE}, is
+  recolonization diversity dependent? With \code{TRUE} recolonization (the
+  colonization by a mainland species that is already present on the island
+  as a non-endemic species) is multiplied by the diversity-dependence factor
+  of colonization, as in DAISIE up to version 5.0.3. See
+  \code{\link{create_CS_version}}.}}}
 
-\item{verbose}{sets whether parameters and likelihood should be printed (1)
-or not (0)}
+\item{verbose}{Level of output during the optimization, the same for all
+maximum likelihood functions. Each level includes the output of the
+lower levels:
+\describe{
+  \item{\code{-1}}{No output, apart from warnings (e.g. when the
+    optimization has not converged).}
+  \item{\code{0} (default)}{The settings (which parameters are optimized
+    and which are fixed), the loglikelihood at the initial parameter
+    values, the maximum likelihood estimates with the maximum
+    loglikelihood, and the number of parameter sets for which the
+    likelihood could not be computed (because the ODE solver failed, or
+    because of other numerical problems) and was set to \code{-Inf}.}
+  \item{\code{1}}{The iterations of the optimizer. With
+    \code{optimmethod = "simplex"} one line per iteration with the
+    number of the iteration, the parameters, the loglikelihood and the
+    step of the simplex (initial, reflect, expand, contract or shrink).
+    With \code{"subplex"} (and \code{"DEoptim"}), which report nothing
+    during the optimization, one line each time a higher loglikelihood
+    is found. At the end the optimizer prints its result.}
+  \item{\code{2}}{One line per likelihood evaluation with the values of
+    the optimized parameters and the loglikelihood (marked "best so far"
+    when it is higher than all previous ones), and the reason when the
+    loglikelihood is set to \code{-Inf}.}
+  \item{\code{3}}{Details of each likelihood evaluation: the
+    loglikelihood of each clade and each island (also when the clades are
+    computed in parallel), notes on numerical problems, and the progress
+    of the computation (in \code{\link{DAISIE_ML_IW}()} the number of the
+    branching time and the size of the system of equations, in
+    \code{\link{DAISIE_MW_ML}()} a progress bar for the clades of all
+    archipelagos). Some numerical notes are not shown when they occur in
+    a parallel worker process.}
+}
+The output of levels 0, 2 and 3 is given as messages (see
+\code{\link{suppressMessages}()}), the iterations of the optimizer are
+printed to the console. \code{TRUE} and \code{FALSE} are accepted and mean
+\code{1} and \code{-1}.}
 
 \item{tolint}{Vector of two elements containing the absolute and relative
 tolerance of the integration}
@@ -172,15 +223,37 @@ models from Valente et al 2020 (Supplementary Data Table 1 and 2) is given below
 * M23 and M27 - 'sigmoidal_col_ana' \cr}
 
 \item{parallel}{Sets whether parallel computation should be used. Use 'no'
-if no parallel computing should be used, 'cluster' for parallel computing on
-a unix/linux cluster, and 'local' for parallel computation on a local
-machine.}
+if no parallel computing should be used, and 'local' (or, equivalently,
+'cluster') for parallel computation: the likelihoods of the clades of all
+islands are distributed over \code{cpus} worker processes, with the clades
+that take longest to compute first. The workers are started once and kept
+alive during the whole optimization. With 'auto', parallel computation is
+only used if a likelihood evaluation takes longer than 0.5 seconds (option
+\code{DAISIE.parallel_threshold}).}
 
-\item{cpus}{Number of cpus used in parallel computing. Default is 3. Will
-not have an effect if parallel = 'no'.}
+\item{cpus}{Number of worker processes used in parallel computing, at most
+the number of available cores (see \code{\link{DAISIE_available_cores}}).
+Default is 3. \code{NULL} means the number of available cores. Will not
+have an effect if parallel = 'no'.}
 
 \item{num_cycles}{The number of cycles the optimizer will go through.
 Default is 1.}
+
+\item{max_steps}{Maximum number of steps (evaluations of the right-hand
+side of the differential equations) of the C++ ODE solvers of the
+clade-specific likelihood (\code{methode = "odeint::..."}) for one
+integration, during the optimization. A parameter set that needs more
+steps gets loglikelihood \code{-Inf}, and the optimizer moves on. With
+the default, \code{NULL}, the limit set by
+\code{\link{DAISIE_CS_max_steps}()} is used (1e6, unless changed). A lower
+limit, e.g. \code{1e5}, avoids spending a long time on parameter sets
+with very large rates (e.g. cladogenesis and extinction rates of hundreds
+per unit of time on an old island with a large K), whose likelihood is
+very low anyway. It must be large enough for the parameter sets of
+interest: check the number of parameter sets for which the solver failed,
+which is reported at \code{verbose >= 0}. The previous limit is restored
+at the end. Not used by \code{function_to_optimize = "DAISIE_DE"} and the
+deSolve methods (e.g. \code{methode = "lsodes"}).}
 }
 \value{
 The output is a dataframe containing estimated parameters and
@@ -198,13 +271,13 @@ the carrying-capacity for unit area}
 \item{z}{ gives the maximum likelihood estimate of z, the exponent of area
 for the carrying capacity}
 \item{gamma0}{ gives the maximum likelihood
-estimate of gamma0, the immigration rate for unit distance} \item{y}{ gives
-the maximum likelihood estimate of alpha, the exponent of 1/distance for the
-rate of colonization}
+estimate of gamma0, the immigration rate for unit distance} \item{alpha}{
+gives the maximum likelihood estimate of alpha, the exponent of 1/distance
+for the rate of colonization}
 \item{lambda_a0}{ gives the maximum likelihood
 estimate of lambda^a0, the rate of anagenesis for unit distance}
 \item{beta}{ gives the maximum likelihood estimate of beta, the exponent of
-1/distance for the rate of anagenesis}
+distance for the rate of anagenesis}
 \item{d0}{ gives the maximum likelihood estimate of d0, the parameter that
 controls the interactive or sigmoidal functions}
 \item{loglik}{ gives the maximum loglikelihood}

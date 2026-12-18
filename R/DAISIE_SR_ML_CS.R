@@ -26,7 +26,7 @@ DAISIE_SR_loglik_all_choosepar <- function(
       if (min(pars1) < 0) {
          loglik <- -Inf
       } else {
-         loglik <- DAISIE_SR_loglik_CS(
+         loglik <- DAISIE_loglik_for_optimizer(DAISIE_SR_loglik_CS(
            pars1 = pars1,
            pars2 = pars2,
            datalist = datalist,
@@ -34,10 +34,10 @@ DAISIE_SR_loglik_all_choosepar <- function(
            CS_version = CS_version,
            abstolint = abstolint,
            reltolint = reltolint
-           )
+           ), verbose = pars2[4])
       }
       if (is.nan(loglik) || is.na(loglik)) {
-         warning("There are parameter values used which cause numerical problems.\n")
+         DAISIE_ml_problem("nan", verbose = pars2[4])
          loglik <- -Inf
       }
    }
@@ -63,8 +63,9 @@ DAISIE_SR_loglik_all_choosepar <- function(
 #' used, otherwise the information in the data is overruled.
 #'
 #' @aliases DAISIE_SR_ML_CS DAISIE_SR_ML
+#' @inheritParams DAISIE_ML_output_doc
 #' @inheritParams default_params_doc
-#' @param datalist Data object containing information on colonisation and
+#' @param datalist Data object containing information on colonization and
 #' branching times. This object can be generated using the DAISIE_dataprep
 #' function, which converts a user-specified data table into a data object, but
 #' the object can of course also be entered directly. It is an R list object
@@ -136,17 +137,20 @@ DAISIE_SR_loglik_all_choosepar <- function(
 #' @param methode Method of the ODE-solver. See package deSolve for details.
 #'   Default is "lsodes"
 #' @param optimmethod Method used in likelihood optimization. Default is
-#'   "subplex" (see subplex package). Alternative is 'simplex' which was the
-#'   method in previous versions.
-#' @param verbose sets whether parameters and likelihood should be printed (1)
-#'   or not (0).
+#'   "subplex" (see \code{\link[DDD]{optimizer}()}). Previous versions
+#'   used 'simplex', which is still available.
 #' @param tolint Vector of two elements containing the absolute and relative
 #'   tolerance of the integration.
 #' @param jitter Numeric for \code{\link[DDD]{optimizer}()}. Jitters the
 #'   parameters being optimized by the specified amount which should be very
-#'   small, e.g. 1e-5. Jitter when \code{link[subplex]{subplex}()} produces
+#'   small, e.g. 1e-5. Use jitter when \code{subplex} produces
 #'   incorrect output due to parameter transformation.
 #'
+#' @param parallel Parallel computation of the likelihoods of the colonist
+#' lineages: \code{'auto'} (default), \code{'local'} or \code{'no'}; see
+#' \code{\link{DAISIE_ML}}.
+#' @param cpus Number of worker processes for parallel computation; see
+#' \code{\link{DAISIE_ML}}.
 #' @return The output is a dataframe containing estimated parameters and
 #' maximum loglikelihood.  \item{lambda_c}{ gives the maximum likelihood
 #' estimate of lambda^c, the rate of cladogenesis} \item{mu}{ gives the maximum
@@ -323,7 +327,15 @@ DAISIE_SR_ML_CS <- DAISIE_SR_ML <- function(
   verbose = 0,
   tolint = c(1E-16, 1E-10),
   jitter = 0,
-  num_cycles = 1) {
+  num_cycles = 1,
+  parallel = "auto",
+  cpus = NULL,
+  max_steps = NULL) {
+  verbose <- DAISIE_verbose_level(verbose)
+  # Worker processes for parallel computation are started (at most) once and
+  # kept alive during the whole optimization
+  old_parallel <- DAISIE_parallel_begin(parallel = parallel, cpus = cpus)
+  on.exit(DAISIE_parallel_end(old_parallel), add = TRUE)
 # datalist = list of all data: branching times, status of clade, and numnber of missing species
 # datalist[[,]][1] = list of branching times (positive, from present to past)
 # - max(brts) = age of the island
@@ -365,7 +377,7 @@ DAISIE_SR_ML_CS <- DAISIE_SR_ML <- function(
 #  . cond == 0 : no conditioning
 #  . cond == 1 : conditioning on presence on the island
 
-  out2err <- data.frame(lambda_c = NA, mu = NA, K = NA, gamma = NA, lambda_a2 = NA, lambda_c2 = NA, mu2 = NA, K2 = NA, gamma2 = NA, lambda_a2 = NA, tshift = NA, loglik = NA, df = NA, conv = NA)
+  out2err <- data.frame(lambda_c = NA, mu = NA, K = NA, gamma = NA, lambda_a2 = NA, lambda_c2 = NA, mu2 = NA, K2 = NA, gamma2 = NA, tshift = NA, loglik = NA, df = NA, conv = NA)
   out2err <- invisible(out2err)
   idpars <- sort(c(idparsopt, idparsfix, idparsnoshift))
   missnumspec <- unlist(lapply(datalist, function(list) {
@@ -416,18 +428,25 @@ DAISIE_SR_ML_CS <- DAISIE_SR_ML <- function(
   trparsfix <- parsfix / (1 + parsfix)
   trparsfix[which(parsfix == Inf)] <- 1
   pars2 <- c(res, ddmodel, cond, verbose, island_ontogeny, tol, maxiter)
-  optimpars <- c(tol, maxiter)
+  optimpars <- c(tol, maxiter, DAISIE_ddd_verbose(verbose))
+  old_max_steps <- DAISIE_ml_set_max_steps(max_steps)
+  if (!is.null(old_max_steps)) {
+    on.exit(DAISIE_CS_max_steps(old_max_steps), add = TRUE)
+  }
+  DAISIE_ml_problems_reset()
   initloglik <- DAISIE_SR_loglik_all_choosepar(trparsopt = trparsopt, trparsfix = trparsfix, idparsopt = idparsopt, idparsfix = idparsfix, idparsnoshift = idparsnoshift, pars2 = pars2, datalist = datalist, methode = methode, CS_version = CS_version, abstolint = tolint[1], reltolint = tolint[2])
-  message("The loglikelihood for the initial parameter values is ", initloglik)
+  print_init_ll(initloglik = initloglik, verbose = verbose)
   if (initloglik == -Inf) {
-    message("The initial parameter values have a likelihood that is equal to 0 or below machine precision. Try again with different initial values.")
+    warning("The initial parameter values have a likelihood that is equal to 0 or below machine precision. Try again with different initial values.")
     return(out2err)
   }
-  message("Optimizing the likelihood - this may take a while.", "\n")
   out <- DDD::optimizer(
     optimmethod = optimmethod,
     optimpars = optimpars,
-    fun = DAISIE_SR_loglik_all_choosepar,
+    fun = DAISIE_ml_trace(DAISIE_SR_loglik_all_choosepar,
+                          parnames = namepars[idparsopt],
+                          verbose = verbose,
+                          optimmethod = optimmethod),
     trparsopt = trparsopt,
     idparsopt = idparsopt,
     trparsfix = trparsfix,
@@ -442,6 +461,7 @@ DAISIE_SR_ML_CS <- DAISIE_SR_ML <- function(
     jitter = jitter,
     num_cycles = num_cycles
   )
+  DAISIE_ml_problems_report(verbose)
   if (out$conv != 0) {
     warning("Optimization has not converged. Try again with different initial values.")
     out2 <- out2err
@@ -466,8 +486,7 @@ DAISIE_SR_ML_CS <- DAISIE_SR_ML <- function(
     MLpars1[8] <- Inf
   }
   out2 <- data.frame(lambda_c = MLpars1[1], mu = MLpars1[2], K = MLpars1[3], gamma = MLpars1[4], lambda_a = MLpars1[5], lambda_c2 = MLpars1[6], mu2 = MLpars1[7], K2 = MLpars1[8], gamma2 = MLpars1[9], lambda_a2 = MLpars1[10], tshift = MLpars1[11], loglik = ML, df = length(initparsopt), conv = unlist(out$conv))
-  s1 <- sprintf("Maximum likelihood parameter estimates: lambda_c: %f, mu: %f, K: %f, gamma: %f, lambda_a: %f, lambda_c2: %f, mu2: %f, K2: %f, gamma2: %f, lambda_a2: %f, time of shift: %f", MLpars1[1], MLpars1[2], MLpars1[3], MLpars1[4], MLpars1[5], MLpars1[6], MLpars1[7], MLpars1[8], MLpars1[9], MLpars1[10], MLpars1[11])
-  s2 <- sprintf("Maximum loglikelihood: %f", ML)
-  message("\n", s1, "\n", s2, "\n")
+  DAISIE_ml_print_estimates(parnames = namepars, pars = MLpars1,
+                            loglik = ML, verbose = verbose)
   return(invisible(out2))
 }

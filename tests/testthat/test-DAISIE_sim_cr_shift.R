@@ -16,7 +16,10 @@ test_that("us CS split-rates with cond", {
   set.seed(Sys.time()) # Always run a different sim
   time <- 10
   M <- 10
-  pars <- c(1, 1, 1, 0.1, 1, 1, 1, 1, 0.1, 1)
+  # With a colonization rate of 0.1 an island with at least cond = 5
+  # colonists is rare, and the run time (rejection of islands until one
+  # qualifies) varied from 1 to 30 s with the seed; with 0.3 it is below 1 s.
+  pars <- c(1, 1, 1, 0.3, 1, 1, 1, 1, 0.3, 1)
   replicates <- 1
   divdepmodel <- "CS"
   shift_times <- 5

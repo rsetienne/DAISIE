@@ -22,7 +22,8 @@ update_rates(
   num_immigrants,
   mainland_n,
   trait_pars = NULL,
-  island_spec = NULL
+  island_spec = NULL,
+  dd_recolonization = FALSE
 )
 }
 \arguments{
@@ -68,12 +69,13 @@ present and the \code{area_pars}.}
 \item{island_ontogeny}{In \code{\link{DAISIE_sim_time_dep}()},
 \code{\link{DAISIE_ML_CS}} and plotting a string describing the type of
 island ontogeny. Can be \code{"const"}, \code{"beta"} for a beta function
-describing area through time. \cr In all other functions a
-numeric describing the type of island ontogeny. Can be \code{0} for
-constant, \code{1} for a beta function describing area through time. In ML
-functions \code{island_ontogeny = NA} assumes constant ontogeny. Time
-dependent estimation is not yet available as development is still ongoing.
-Will return an error if called in that case.}
+or \code{"triangle"} for a triangular shape describing area through time.
+\cr In all other functions a numeric describing the type of island
+ontogeny. Can be \code{0} for constant, \code{1} for a beta function or
+\code{2} for a triangular shape describing area through time. In
+\code{\link{DAISIE_ML_CS}()} \code{island_ontogeny = NA} (default)
+assumes constant ontogeny; otherwise the time-dependent model is fitted,
+with the area set by \code{area_pars}.}
 
 \item{sea_level}{In \code{\link{DAISIE_sim_time_dep}()} and plotting a
 string describing the type of sea level. Can be \code{"const"} or
@@ -113,6 +115,14 @@ number of mainland species.}
 
 \item{island_spec}{Matrix with current state of simulation containing number
 of species.}
+
+\item{dd_recolonization}{Logical. \code{FALSE} (default): recolonization of
+a mainland species that is present on the island as a non-endemic species
+is not diversity dependent, because it adds no species.
+\code{TRUE}: recolonization is multiplied by the diversity-dependence
+factor, as in DAISIE up to version 5.0.3. For the clade-specific
+likelihood this is element \code{dd_recolonization} of \code{CS_version}
+(see \code{\link{create_CS_version}}).}
 }
 \value{
 a named list with the updated effective rates.
@@ -124,14 +134,14 @@ max extinction horizon at time t.
 \seealso{
 \code{\link{update_max_rates}()}
 
-Other rate calculations: 
-\code{\link{DAISIE_plot_area}()},
-\code{\link{get_ana_rate}()},
-\code{\link{get_ext_rate}()},
-\code{\link{get_immig_rate}()},
-\code{\link{island_area}()},
-\code{\link{island_area_vector}()},
-\code{\link{update_max_rates}()}
+Other rate calculations:
+\code{\link[=DAISIE_ggplot_area]{DAISIE_ggplot_area()}},
+\code{\link[=get_ana_rate]{get_ana_rate()}},
+\code{\link[=get_ext_rate]{get_ext_rate()}},
+\code{\link[=get_immig_rate]{get_immig_rate()}},
+\code{\link[=island_area]{island_area()}},
+\code{\link[=island_area_vector]{island_area_vector()}},
+\code{\link[=update_max_rates]{update_max_rates()}}
 }
 \concept{rate calculations}
 \keyword{internal}

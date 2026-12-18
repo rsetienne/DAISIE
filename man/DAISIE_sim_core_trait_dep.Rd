@@ -13,7 +13,9 @@ DAISIE_sim_core_trait_dep(
   hyper_pars,
   area_pars,
   extcutoff = 1000,
-  trait_pars = NULL
+  trait_pars = NULL,
+  use_rcpp = FALSE,
+  dd_recolonization = FALSE
 )
 }
 \arguments{
@@ -56,12 +58,13 @@ argument is the mean of the gamma distribution for the relaxed parameter.}
 \item{island_ontogeny}{In \code{\link{DAISIE_sim_time_dep}()},
 \code{\link{DAISIE_ML_CS}} and plotting a string describing the type of
 island ontogeny. Can be \code{"const"}, \code{"beta"} for a beta function
-describing area through time. \cr In all other functions a
-numeric describing the type of island ontogeny. Can be \code{0} for
-constant, \code{1} for a beta function describing area through time. In ML
-functions \code{island_ontogeny = NA} assumes constant ontogeny. Time
-dependent estimation is not yet available as development is still ongoing.
-Will return an error if called in that case.}
+or \code{"triangle"} for a triangular shape describing area through time.
+\cr In all other functions a numeric describing the type of island
+ontogeny. Can be \code{0} for constant, \code{1} for a beta function or
+\code{2} for a triangular shape describing area through time. In
+\code{\link{DAISIE_ML_CS}()} \code{island_ontogeny = NA} (default)
+assumes constant ontogeny; otherwise the time-dependent model is fitted,
+with the area set by \code{area_pars}.}
 
 \item{sea_level}{In \code{\link{DAISIE_sim_time_dep}()} and plotting a
 string describing the type of sea level. Can be \code{"const"} or
@@ -106,6 +109,30 @@ rate preventing it from being too large and slowing down simulation.}
   \item{[7]:A numeric with the number of species with trait state 2 on
    mainland}
 }}
+
+\item{use_rcpp}{If TRUE, run the Monte Carlo loop of the simulation in C++
+(via Rcpp) instead of R. The C++ implementation coexists with the R
+implementation, which remains the default (FALSE). For the simulation
+models with time-dependent rates, shifts in rates, trait-dependence and
+the split-rates model (\code{DAISIE_sim_time_dep()},
+\code{DAISIE_sim_cr_shift()}, \code{DAISIE_sim_trait_dep()},
+\code{DAISIE_sim_trait_dep_2K()}) and for \code{DAISIE_sim_cr()} with
+species present on the island at the start (\code{nonoceanic_pars}) the
+C++ code uses R's random number generator and draws random numbers in the
+same order as the R code. Hence, for the same seed (\code{set.seed()}),
+the C++ and the R implementation return identical simulations, but the
+C++ implementation is faster. For other cases of \code{DAISIE_sim_cr()}
+the C++ implementation has its own random number generator, so
+simulations are statistically equivalent but not identical to the ones of
+the R implementation. Default is FALSE.}
+
+\item{dd_recolonization}{Logical. \code{FALSE} (default): recolonization of
+a mainland species that is present on the island as a non-endemic species
+is not diversity dependent, because it adds no species.
+\code{TRUE}: recolonization is multiplied by the diversity-dependence
+factor, as in DAISIE up to version 5.0.3. For the clade-specific
+likelihood this is element \code{dd_recolonization} of \code{CS_version}
+(see \code{\link{create_CS_version}}).}
 }
 \description{
 Internal function of the DAISIE simulation

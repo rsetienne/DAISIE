@@ -6,7 +6,7 @@
 #' @description
 #' This function simulates islands with given cladogenesis,
 #' extinction, Kprime, immigration and anagenesis parameters, all of which
-#' modelled as time-constant parameters. If a single
+#' modeled as time-constant parameters. If a single
 #' parameter set is provided (5 parameters) it simulates islands where all
 #' species have the same macro-evolutionary process. If two paramater sets
 #' (10 parameters) are provided, it simulates islands where two different
@@ -32,15 +32,15 @@
 #'   \item{\code{$stt_all}: STT table for all species on the island
 #'     (nI - number of non-endemic species; nA - number of anagenetic species,
 #'     nC - number of cladogenetic species, present - number of independent
-#'     colonisations present)}
+#'     colonizations present)}
 #'   \item{\code{$stt_stt_type1}: STT table for type 1 species on the island -
 #'     only if 2 types of species were simulated (nI - number of non-endemic
 #'     species; nA - number of anagenetic species, nC - number of cladogenetic
-#'     species, present - number of independent colonisations present).}
+#'     species, present - number of independent colonizations present).}
 #'   \item{\code{$stt_stt_type2}: STT table for type 2 species on the island
 #'      - only if 2 types of species were simulated (nI - number of non-endemic
 #'      species; nA - number of anagenetic species, nC - number of cladogenetic
-#'      species, present - number of independent colonisations present ).}
+#'      species, present - number of independent colonizations present ).}
 #'   \item{\code{$brts_table}: Only for simulations under \code{"IW"}. Table
 #' containing information on order of events in the data, for use in maximum
 #' likelihood optimization.).}
@@ -99,7 +99,7 @@
 #' ## Simulate 2 islands for 1 million years with two types of species (type1
 #' ## and type 2). Pool size 100
 #' ## Fraction of type 2 species in source pool is 0.15. Function will
-#' ## simulate until number of islands where type 2 species has colonised is
+#' ## simulate until number of islands where type 2 species has colonized is
 #' ## equal to number specified in replicates.
 #'
 #' clado_rate <- 0.5
@@ -182,8 +182,14 @@ DAISIE_sim_cr <- DAISIE_sim <- function(
   verbose = TRUE,
   files_to_write = FALSE,
   use_rcpp = FALSE,
-  ...
-) {
+  dd_recolonization = FALSE,
+  record_events = FALSE,
+  ...) {
+  check_cond_attainable(cond = cond,
+                        n_mainland = M,
+                        immig_rates = pars[seq(4, length(pars), by = 5)],
+                        initial_presence = isTRUE(nonoceanic_pars[1] > 0))
+  check_dd_recolonization(dd_recolonization)
   testit::assert(
     "length(pars) is not five and/or shift_times is not null, set
     five parameters with no shift_times or ten parameters with
@@ -201,6 +207,9 @@ DAISIE_sim_cr <- DAISIE_sim <- function(
   )
   testit::assert(are_hyper_pars(hyper_pars = hyper_pars))
   testit::assert(are_area_pars(area_pars = area_pars))
+  if (record_events && length(pars) != 5) {
+    stop("record_events is only available for one type of species.")
+  }
 
   total_time <- time
 
@@ -216,7 +225,9 @@ DAISIE_sim_cr <- DAISIE_sim <- function(
       area_pars = area_pars,
       cond = cond,
       verbose = verbose,
-      use_rcpp = use_rcpp)
+      use_rcpp = use_rcpp,
+      dd_recolonization = dd_recolonization,
+      record_events = record_events)
   }
   if (divdepmodel == "CS") {
     island_replicates <- DAISIE_sim_cr_cs(
@@ -233,7 +244,9 @@ DAISIE_sim_cr <- DAISIE_sim <- function(
       cond = cond,
       verbose = verbose,
       files_to_write = files_to_write,
-      use_rcpp = use_rcpp)
+      use_rcpp = use_rcpp,
+      dd_recolonization = dd_recolonization,
+      record_events = record_events)
   }
   if (divdepmodel == "GW") {
     island_replicates <- DAISIE_sim_cr_gw(
@@ -247,7 +260,28 @@ DAISIE_sim_cr <- DAISIE_sim <- function(
       hyper_pars = hyper_pars,
       area_pars = area_pars,
       verbose = verbose,
-      use_rcpp = use_rcpp)
+      use_rcpp = use_rcpp,
+      dd_recolonization = dd_recolonization,
+      record_events = record_events)
+  }
+  if (record_events) {
+    # the settings needed for the model rates of DAISIE_realized_rates(); the
+    # area is constant (1), and extinction has no cutoff
+    island_replicates <- DAISIE_add_event_settings(
+      island_replicates,
+      list(simulation = "cr",
+           divdepmodel = divdepmodel,
+           total_time = total_time,
+           M = M,
+           pars = pars,
+           hyper_pars = hyper_pars,
+           area_pars = area_pars,
+           island_ontogeny = 0,
+           sea_level = 0,
+           peak = NULL,
+           extcutoff = NULL,
+           dd_recolonization = dd_recolonization,
+           num_guilds = num_guilds))
   }
   if (plot_sims == TRUE) {
     DAISIE_plot_sims(

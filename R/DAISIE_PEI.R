@@ -189,31 +189,31 @@ DAISIE_margprobdist <- function(pars1,
                                 pb = NULL) {
    if(is.null(pb))
    {
-      pb = DAISIE_probdist(pars1,pars2,tvec,initEI,initprobs)
+      pb <- DAISIE_probdist(pars1,pars2,tvec,initEI,initprobs)
    }
-   lx = pars2[1]
-   pbE = matrix(nrow = length(tvec) + 1,ncol = lx)
-   pbI = matrix(nrow = length(tvec) + 1,ncol = lx)
-   pbN = matrix(nrow = length(tvec) + 1,ncol = 2 * lx - 1)
+   lx <- pars2[1]
+   pbE <- matrix(nrow = length(tvec) + 1,ncol = lx)
+   pbI <- matrix(nrow = length(tvec) + 1,ncol = lx)
+   pbN <- matrix(nrow = length(tvec) + 1,ncol = 2 * lx - 1)
    for(i in 1:(length(tvec) + 1))
    {
-      pbEI = pb[i,2:(lx * lx + 1)]
-      dim(pbEI) = c(lx,lx)
-      pbE[i,1:lx] = rowSums(pbEI)
-      pbI[i,1:lx] = colSums(pbEI)
-      pbN[i,1:(2 * lx - 1)] = antidiagSums(pbEI)
+      pbEI <- pb[i,2:(lx * lx + 1)]
+      dim(pbEI) <- c(lx,lx)
+      pbE[i,1:lx] <- rowSums(pbEI)
+      pbI[i,1:lx] <- colSums(pbEI)
+      pbN[i,1:(2 * lx - 1)] <- antidiagSums(pbEI)
    }
-   out = list(pbE,pbI,pbN)
-   names(out) = c("pE","pI","pN")
+   out <- list(pbE,pbI,pbN)
+   names(out) <- c("pE","pI","pN")
    return(out)
 }
 
-DAISIE_numcol_dist = function(pars1,
+DAISIE_numcol_dist <- function(pars1,
                               pars2,
                               tvec) {
-   y = DAISIE_probdist(pars1,c(pars2[1],1),tvec)
-   lx = pars2[1]
-   probs00 = y[2:(length(tvec) + 1),2]
+   y <- DAISIE_probdist(pars1,c(pars2[1],1),tvec)
+   lx <- pars2[1]
+   probs00 <- y[2:(length(tvec) + 1),2]
    probstp <- y[2, 2:(lx * lx + 1)]
    probseq <- y[3, 2:(lx * lx + 1)]
    dim(probstp) <- c(lx, lx)
@@ -227,7 +227,7 @@ DAISIE_numcol_dist = function(pars1,
    message("The true value for the expected number of endemics is ", expEINtp[[1]])
    expEteqapprox <- sum(ee * probseq)
    expEINteq <- DAISIE_ExpEIN(Inf, pars1, 1)
-   message("The total sum of the probabilities at the second time is ", sum(probstp))
+   message("The total sum of the probabilities at the second time is ", sum(probseq))
    message("The approximation for the expected number of endemics is ", expEteqapprox)
    message("The true value for the expected number of endemics is ", expEINteq[[1]])
    utils::flush.console()
@@ -237,10 +237,15 @@ DAISIE_numcol_dist = function(pars1,
    } else {
       Mnonfinches <- M
    }
-   pC <- stats::dbinom(0:Mnonfinches, Mnonfinches, 1 - probs00)
+   # the distribution of the number of colonizations at each time
+   pC <- t(vapply(probs00, function(p00) {
+      stats::dbinom(0:Mnonfinches, Mnonfinches, 1 - p00)
+   }, numeric(Mnonfinches + 1)))
+   dimnames(pC) <- list(tvec, 0:Mnonfinches)
    expC <- Mnonfinches * (1 - probs00)
    message(
-      "The approximation for the expected number of colonizations is ", expC
+      "The approximation for the expected number of colonizations is ",
+      paste(expC, collapse = ", ")
    )
    out <- list(pC, expC, expEINtp, expEtpapprox, expEINteq, expEteqapprox)
    names(out) <- list(
@@ -251,7 +256,6 @@ DAISIE_numcol_dist = function(pars1,
       "expEINteq",
       "expEteqapprox"
    )
-
    return(out)
 }
 
@@ -341,8 +345,10 @@ DAISIE_KLdist <- function(pars1, pars2, tvec) {
    M <- pars2[2]
    tp <- tvec[1]
    teq <- tvec[2]
-   probstp <- y[2, 2:(lx * lx + 1)]
-   probseq <- y[3, 2:(lx * lx + 1)]
+   # the ODE solver can give tiny negative probabilities, whose logarithm is
+   # NaN
+   probstp <- pmax(y[2, 2:(lx * lx + 1)], 0)
+   probseq <- pmax(y[3, 2:(lx * lx + 1)], 0)
    dim(probstp) <- c(lx, lx)
    dim(probseq) <- c(lx, lx)
    ee <- rep(0:(lx - 1), lx)
@@ -350,11 +356,13 @@ DAISIE_KLdist <- function(pars1, pars2, tvec) {
    expEapprox <- sum(ee * probstp)
    message(sum(probstp))
    message(expEapprox)
-   message(DAISIE_ExpEIN(teq, pars1, M)[[1]])
+   message(DAISIE_ExpEIN(tp, pars1, M)[[1]])
    expEapprox <- sum(ee * probseq)
    message(sum(probseq))
    message(expEapprox)
    message(DAISIE_ExpEIN(Inf, pars1, M)[[1]])
-   KLdist <- sum(probseq * log(probseq / probstp))
+   KLdist_vec <- probseq * log(probseq / probstp)
+   KLdist_vec[which(probseq == 0)] <- 0
+   KLdist <- sum(KLdist_vec)
    return(KLdist)
 }

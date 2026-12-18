@@ -13,7 +13,9 @@ DAISIE_sim_MW(
   divdepmodel = "CS",
   distance_dep = "power",
   cladogenesis_dep = "NULL",
-  sigmoidal_par = "NULL"
+  sigmoidal_par = "NULL",
+  use_rcpp = FALSE,
+  dd_recolonization = FALSE
 )
 }
 \arguments{
@@ -34,22 +36,26 @@ potentially colonize the island(s).}
 0 - no dependency, positive value - cladogenesis increases with area,
 negative value - cladogenesis decreases with area
 \cr \code{pars[3]} corresponds to mu_0 (initial extinction rate)
-\cr \code{pars[4]} corresponds to x (dependency of extinction on area)
-0 - no dependency, positive value - extinction increases with area,
-negative value - extinction decreases with area.
+\cr \code{pars[4]} corresponds to x (dependency of extinction on area:
+mu = mu_0 * area^-x) 0 - no dependency, positive value - extinction
+decreases with area, negative value - extinction increases with area.
 \cr \code{pars[5]} corresponds to K_0  (initial
 carrying capacity). Set K=Inf for non-diversity dependence.
 \cr \code{pars[6]} corresponds to z
 (dependency of K on area). 0 - no dependency, positive value - K increases with area,
 negative value - K decreases with area.
 \cr \code{pars[7]} corresponds to gamma_0 (initial immigration rate)
-\cr \code{pars[8]} corresponds to alpha (dependency of immigration on island isolation).
-0 - no dependency, positive value - immigration increases with distance,
-negative value - immigration decreases with distance
+\cr \code{pars[8]} corresponds to alpha (dependency of immigration on
+island isolation: gamma = gamma_0 * distance^-alpha). 0 - no dependency,
+positive value - immigration decreases with distance, negative value -
+immigration increases with distance. This is the same convention as in
+\code{\link{DAISIE_MW_ML}}. In the sigmoidal colonisation model, alpha is
+the steepness of the decreasing sigmoid.
 \cr \code{pars[9]} corresponds to lambda^a_0 (initial anagenesis rate)
-\cr \code{pars[10]} corresponds to beta (dependency of anagenesis on island isolation).
-0 - no dependency,positive value - anagenesis increases with distance, negative value
-- anagenesis decreases with distance.
+\cr \code{pars[10]} corresponds to beta (dependency of anagenesis on
+island isolation: lambda^a = lambda^a_0 * distance^beta). 0 - no
+dependency, positive value - anagenesis increases with distance, negative
+value - anagenesis decreases with distance.
 \cr \code{pars[11]} corresponds to d0, parameter that describes
 interactive/additive effect of isolation and area on cladogenesis (power models);
 or that describes the shape of the sigmoidal relationship between
@@ -84,6 +90,14 @@ same as model M18 in Valente et al 2020)}
 \item{sigmoidal_par}{When distance_dep = 'sigmoidal', sigmoidal_par specifies
 to which parameter the sigmoidal relationship with distance is applied.
 Options: \cr 'cladogenesis'\cr 'anagenesis' \cr 'colonisation'.}
+
+\item{use_rcpp}{If TRUE, use the C++ implementation of the simulation of
+each island (see \code{\link{DAISIE_sim_cr}()}). Default is FALSE.}
+
+\item{dd_recolonization}{Logical. \code{FALSE} (default): recolonization of
+a mainland species that is present on the island as a non-endemic species
+is not diversity dependent. \code{TRUE}: recolonization is multiplied by the
+diversity-dependence factor, as in DAISIE up to version 5.0.3.}
 }
 \value{
 For each island listed in the rows of archipelago_data, a given number of islands
@@ -99,7 +113,7 @@ components: \cr \code{$island_age} - the island or archipelago age \code{$not_pr
 - the number of mainland lineages that are not present on the island \cr
 \code{$stt_all} - STT table for all species on the archipelago/island (nI - number of
 non-endemic species; nA - number of anagenetic species, nC - number of
-cladogenetic species, present - number of independent colonisations present)
+cladogenetic species, present - number of independent colonizations present)
 \cr \code{$area} Area of the island or archipelago \cr \code{$distance} Distance to the mainland
 \cr \code{$name} Name of the island or archipelago \cr
 

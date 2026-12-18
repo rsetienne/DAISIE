@@ -20,8 +20,21 @@ DAISIE_sim_time_dep_gw <- function(total_time,
                                    Amax,
                                    Amin,
                                    extcutoff,
-                                   verbose) {
+                                   verbose,
+                                   use_rcpp = FALSE,
+                                   dd_recolonization = FALSE,
+                                   record_events = FALSE) {
   island_replicates <- list()
+  records <- list()
+  area_windows <- get_area_windows(
+    total_time = total_time,
+    area_pars = area_pars,
+    peak = peak,
+    island_ontogeny = island_ontogeny,
+    sea_level = sea_level,
+    Amin = Amin,
+    Amax = Amax
+  )
   if (!is.numeric(num_guilds)) {
     stop("num_guilds must be numeric")
   }
@@ -44,10 +57,17 @@ DAISIE_sim_time_dep_gw <- function(total_time,
         peak = peak,
         Amax = Amax,
         Amin = Amin,
-        extcutoff = extcutoff
+        extcutoff = extcutoff,
+        area_windows = area_windows,
+          use_rcpp = use_rcpp,
+          dd_recolonization = dd_recolonization
       )
     }
     island_replicates[[rep]] <- full_list
+    if (record_events) {
+      records[[rep]] <- DAISIE_event_record(full_list,
+                                            mainland_n = guild_size)
+    }
     if (verbose == TRUE) {
       message("Island replicate ", rep)
     }
@@ -59,6 +79,10 @@ DAISIE_sim_time_dep_gw <- function(total_time,
     sample_freq = sample_freq,
     num_guilds = num_guilds,
     verbose = verbose)
+  if (record_events) {
+    island_replicates <- DAISIE_attach_event_records(island_replicates,
+                                                     records)
+  }
 
   return(island_replicates)
 }

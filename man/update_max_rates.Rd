@@ -16,7 +16,8 @@ update_max_rates(
   num_immigrants,
   mainland_n,
   Amin,
-  Amax
+  Amax,
+  dd_recolonization = FALSE
 )
 }
 \arguments{
@@ -55,6 +56,14 @@ number of mainland species.}
 \item{Amin}{A numeric value for minimum island area during the simulation.}
 
 \item{Amax}{A numeric value for maximum island area during the simulation.}
+
+\item{dd_recolonization}{Logical. \code{FALSE} (default): recolonization of
+a mainland species that is present on the island as a non-endemic species
+is not diversity dependent, because it adds no species.
+\code{TRUE}: recolonization is multiplied by the diversity-dependence
+factor, as in DAISIE up to version 5.0.3. For the clade-specific
+likelihood this is element \code{dd_recolonization} of \code{CS_version}
+(see \code{\link{create_CS_version}}).}
 }
 \value{
 a named list with the updated effective rates.
@@ -65,14 +74,14 @@ Internal function that updates the all the max rates at time t.
 \seealso{
 \code{\link{update_rates}()}
 
-Other rate calculations: 
-\code{\link{DAISIE_plot_area}()},
-\code{\link{get_ana_rate}()},
-\code{\link{get_ext_rate}()},
-\code{\link{get_immig_rate}()},
-\code{\link{island_area}()},
-\code{\link{island_area_vector}()},
-\code{\link{update_rates}()}
+Other rate calculations:
+\code{\link[=DAISIE_ggplot_area]{DAISIE_ggplot_area()}},
+\code{\link[=get_ana_rate]{get_ana_rate()}},
+\code{\link[=get_ext_rate]{get_ext_rate()}},
+\code{\link[=get_immig_rate]{get_immig_rate()}},
+\code{\link[=island_area]{island_area()}},
+\code{\link[=island_area_vector]{island_area_vector()}},
+\code{\link[=update_rates]{update_rates()}}
 }
 \concept{rate calculations}
 \keyword{internal}

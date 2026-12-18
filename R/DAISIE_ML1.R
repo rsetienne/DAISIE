@@ -51,7 +51,7 @@ DAISIE_loglik_all_choosepar <- function(trparsopt,
     if (min(pars1) < 0 | (pars1[6] > 1 && non_oceanic_option == TRUE)) {
       loglik <- -Inf
     } else {
-      loglik <- DAISIE_loglik_all(
+      loglik <- DAISIE_loglik_for_optimizer(DAISIE_loglik_all(
         pars1 = pars1,
         pars2 = pars2,
         datalist = datalist,
@@ -59,10 +59,10 @@ DAISIE_loglik_all_choosepar <- function(trparsopt,
         CS_version = CS_version,
         abstolint = abstolint,
         reltolint = reltolint
-      )
+      ), verbose = pars2[4])
     }
     if (is.nan(loglik) || is.na(loglik)) {
-      message("There are parameter values used which cause numerical problems.")
+      DAISIE_ml_problem("nan", verbose = pars2[4])
       loglik <- -Inf
     }
   }
@@ -71,6 +71,7 @@ DAISIE_loglik_all_choosepar <- function(trparsopt,
 
 #' Computes MLE for single type species under a clade specific scenario
 #'
+#' @inheritParams DAISIE_ML_output_doc
 #' @inheritParams default_params_doc
 #'
 #' @keywords internal
@@ -165,20 +166,23 @@ DAISIE_ML1 <- function(
   #  . eqmodel = 4 : equilibrium is assumed on immigrants using deterministic equation for endemics and immigrants
   #  . eqmodel = 5 : equilibrium is assumed on endemics and immigrants using deterministic equation for endemics and immigrants
 
+  verbose <- DAISIE_verbose_level(verbose)
   if(!is.list(CS_version)) CS_version <- as.list(CS_version)
   function_to_optimize <- CS_version$function_to_optimize
   if(is.null(function_to_optimize)) function_to_optimize <- 'DAISIE'
   if(function_to_optimize == 'DAISIE_DE') {
     DAISIE_loglik_all_choosepar_fun <- DAISIE_DE_loglik_all_choosepar
     if(equal_extinction == TRUE && 3 %in% idparsopt) {
-      message('You are setting equal extinction of endemic and non-endemic species,
+      warning('You are setting equal extinction of endemic and non-endemic species,
 but you are also optimizing the extinction rate for non-endemic species.
 This is inconsistent. Optimization will proceed with the extinction rate of
-non-endemic species fixed to the value of endemic species.\n')
+non-endemic species fixed to the value of endemic species.')
       initparsopt <- initparsopt[-which(idparsopt == 3)]
       idparsopt <- idparsopt[-which(idparsopt == 3)]
-      idparsfix <- sort(c(idparsfix, 3))
-      parsfix[which(idparsfix == 3)] <- Inf
+      idparsfix <- c(idparsfix, 3)
+      parsfix <- c(parsfix, Inf)
+      parsfix <- parsfix[order(idparsfix)]
+      idparsfix <- idparsfix[order(idparsfix)]
     }
   } else
   {
@@ -249,6 +253,14 @@ non-endemic species fixed to the value of endemic species.\n')
                                        column_to_insert = nc)
   }
 
+  if (function_to_optimize == 'DAISIE_DE') {
+    # the DE model has extinction rates of endemics and non-endemics instead
+    # of K
+    namepars[namepars == "mu"] <- "mu_E"
+    namepars[namepars == "K"] <- "mu_NE"
+    namepars[namepars == "mu2"] <- "mu2_E"
+    namepars[namepars == "K2"] <- "mu2_NE"
+  }
   print_ml_par_settings(
     namepars = namepars,
     idparsopt = idparsopt,
@@ -290,7 +302,8 @@ non-endemic species fixed to the value of endemic species.\n')
     if (ddmodel == 3) {
       warning("Equilibrium optimization is not implemented for ddmodel = 3")
     } else {
-      message(
+      DAISIE_verbose_message(
+        verbose, 0,
         "You are assuming equilibrium. Extinction and/or immigration will
           be considered a function of the other parameters, the species
           pool size, the number of endemics,
@@ -315,7 +328,20 @@ non-endemic species fixed to the value of endemic species.\n')
     x_I
   )
 
-  optimpars <- c(tol, maxiter)
+  if (sum(idparsnoshift %in% all_no_shift) != 5 && cond == 1) {
+    DAISIE_verbose_message(
+      verbose, 0,
+      "With two types, conditioning on at least one colonization implies ",
+      "at least two colonizations. Therefore, the minimum number of ",
+      "colonizations is changed to 2."
+    )
+  }
+
+  optimpars <- c(tol, maxiter, DAISIE_ddd_verbose(verbose))
+  # names of the optimized parameters for the output of each likelihood
+  # evaluation (verbose >= 2)
+  namepars_opt <- namepars[idparsopt]
+  DAISIE_ml_problems_reset()
 
   initloglik <- DAISIE_loglik_all_choosepar_fun(
     trparsopt = trparsopt,
@@ -343,11 +369,13 @@ non-endemic species fixed to the value of endemic species.\n')
     return(out2err)
   }
 
-
   out <- DDD::optimizer(
     optimmethod = optimmethod,
     optimpars = optimpars,
-    fun = DAISIE_loglik_all_choosepar_fun,
+    fun = DAISIE_ml_trace(DAISIE_loglik_all_choosepar_fun,
+                          parnames = namepars_opt,
+                          verbose = verbose,
+                          optimmethod = optimmethod),
     trparsopt = trparsopt,
     idparsopt = idparsopt,
     trparsfix = trparsfix,
@@ -364,6 +392,7 @@ non-endemic species fixed to the value of endemic species.\n')
     num_cycles = num_cycles,
     equal_extinction = equal_extinction
   )
+  DAISIE_ml_problems_report(verbose)
   if (out$conv != 0) {
     warning(
       "Optimization has not converged.
@@ -418,7 +447,7 @@ non-endemic species fixed to the value of endemic species.\n')
       conv = unlist(out$conv)
     )
     pars_to_print <- MLpars1[1:11]
-    parnames <- c('lambda^c','mu','K','gamma','lambda^a','lambda^c2','mu2','K2','gamma2','lambda^a2','prop_type2')
+    parnames <- c('lambda_c','mu','K','gamma','lambda_a','lambda_c2','mu2','K2','gamma2','lambda_a2','prop_type2')
   } else if (all(all_no_shift == 7:11)) {
     out2 <- data.frame(
       lambda_c = MLpars1[1],
@@ -432,7 +461,7 @@ non-endemic species fixed to the value of endemic species.\n')
       conv = unlist(out$conv)
     )
     pars_to_print <- MLpars1[1:6]
-    parnames <- c("lambda^c", "mu", "K", "gamma", "lambda^a", "prob_init_pres")
+    parnames <- c("lambda_c", "mu", "K", "gamma", "lambda_a", "prob_init_pres")
   } else {
     out2 <- data.frame(
       lambda_c = MLpars1[1],
@@ -445,7 +474,7 @@ non-endemic species fixed to the value of endemic species.\n')
       conv = unlist(out$conv)
     )
     pars_to_print <- MLpars1[1:5]
-    parnames <- c('lambda^c','mu','K','gamma','lambda^a')
+    parnames <- c('lambda_c','mu','K','gamma','lambda_a')
   }
   if(function_to_optimize == 'DAISIE_DE') {
     parnames[which(parnames == 'mu')] <- 'mu_E'
@@ -461,7 +490,8 @@ non-endemic species fixed to the value of endemic species.\n')
   if (eqmodel > 0) {
     M <- calcMN(datalist, MLpars1)
     ExpEIN <- DAISIE_ExpEIN(datalist[[1]]$island_age, MLpars1, M) # nolint start
-    message(
+    DAISIE_verbose_message(
+      verbose, 0,
       paste0("The expected number of endemics, non-endemics, and the total at ",
         "these parameters is: "),
       paste(ExpEIN[[1]], ExpEIN[[2]], ExpEIN[[3]])

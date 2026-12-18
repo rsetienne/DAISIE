@@ -8,7 +8,9 @@ DAISIE_loglik_IW_choosepar <- function(
   datalist,
   methode = "ode45",
   abstolint = 1E-16,
-  reltolint = 1E-14
+  reltolint = 1E-14,
+  rhs = "tables",
+  dd_recolonization = FALSE
 ) {
   trpars1 <- rep(0, 5)
   trpars1[idparsopt] <- trparsopt
@@ -22,17 +24,19 @@ DAISIE_loglik_IW_choosepar <- function(
     if (min(pars1) < 0) {
       loglik <- -Inf
     } else {
-      loglik = DAISIE_loglik_IW(
+      loglik <- DAISIE_loglik_for_optimizer(DAISIE_loglik_IW(
         pars1 = pars1,
         pars2 = pars2,
         datalist = datalist,
         methode = methode,
         abstolint = abstolint,
-        reltolint = reltolint
-      )
+        reltolint = reltolint,
+        rhs = rhs,
+        dd_recolonization = dd_recolonization
+      ), verbose = pars2[4])
     }
     if (is.nan(loglik) || is.na(loglik)) {
-      warning("There are parameter values used which cause numerical problems.")
+      DAISIE_ml_problem("nan", verbose = pars2[4])
       loglik <- -Inf
     }
   }
@@ -54,6 +58,7 @@ DAISIE_loglik_IW_choosepar <- function(
 #' when the length of initparsopt is different from the length of idparsopt,
 #' and the length of parsfix is different from the length of idparsfix.\cr
 #'
+#' @inheritParams DAISIE_ML_output_doc
 #' @inheritParams default_params_doc
 #'
 #' @return The output is a dataframe containing estimated parameters and
@@ -91,7 +96,11 @@ DAISIE_ML_IW <- function(
   verbose = 0,
   tolint = c(1E-16, 1E-14),
   jitter = 0,
-  num_cycles = 1) {
+  num_cycles = 1,
+  rhs = "tables",
+  dd_recolonization = FALSE) {
+  check_dd_recolonization(dd_recolonization)
+  verbose <- DAISIE_verbose_level(verbose)
 
   out2err <- data.frame(lambda_c = NA, mu = NA, K = NA, gamma = NA, lambda_a = NA, loglik = NA, df = NA, conv = NA)
   out2err <- invisible(out2err)
@@ -102,7 +111,7 @@ DAISIE_ML_IW <- function(
   if (is.null(np)) {
     np <- datalist[[1]]$not_present_type1 + datalist[[1]]$not_present_type2
   }
-  np = datalist[[1]]$not_present
+  np <- datalist[[1]]$not_present
   if (is.null(np)) {
     np <- datalist[[1]]$not_present_type1 + datalist[[1]]$not_present_type2
     warning('Number of species not present is misspecified.\n')
@@ -147,18 +156,21 @@ DAISIE_ML_IW <- function(
   trparsfix <- parsfix / (1 + parsfix)
   trparsfix[which(parsfix == Inf)] <- 1
   pars2 <- c(res, ddmodel, cond, verbose)
-  optimpars <- c(tol, maxiter)
-  initloglik <- DAISIE_loglik_IW_choosepar(trparsopt = trparsopt, trparsfix = trparsfix, idparsopt = idparsopt, idparsfix = idparsfix, M = M, pars2 = pars2, datalist = datalist, methode = methode, abstolint = tolint[1], reltolint = tolint[2])
-  message("The loglikelihood for the initial parameter values is ", initloglik)
+  optimpars <- c(tol, maxiter, DAISIE_ddd_verbose(verbose))
+  DAISIE_ml_problems_reset()
+  initloglik <- DAISIE_loglik_IW_choosepar(trparsopt = trparsopt, trparsfix = trparsfix, idparsopt = idparsopt, idparsfix = idparsfix, M = M, pars2 = pars2, datalist = datalist, methode = methode, abstolint = tolint[1], reltolint = tolint[2], rhs = rhs, dd_recolonization = dd_recolonization)
+  print_init_ll(initloglik = initloglik, verbose = verbose)
   if (initloglik == -Inf) {
     warning("The initial parameter values have a likelihood that is equal to 0 or below machine precision. Try again with different initial values.\n")
     return(out2err)
   }
-  message("Optimizing the likelihood - this may take a while.")
   out <- DDD::optimizer(
     optimmethod = optimmethod,
     optimpars = optimpars,
-    fun = DAISIE_loglik_IW_choosepar,
+    fun = DAISIE_ml_trace(DAISIE_loglik_IW_choosepar,
+                          parnames = namepars[idparsopt],
+                          verbose = verbose,
+                          optimmethod = optimmethod),
     trparsopt = trparsopt,
     idparsopt = idparsopt,
     trparsfix = trparsfix,
@@ -169,9 +181,12 @@ DAISIE_ML_IW <- function(
     methode = methode,
     abstolint = tolint[1],
     reltolint = tolint[2],
+    rhs = rhs,
+    dd_recolonization = dd_recolonization,
     jitter = jitter,
     num_cycles = num_cycles
   )
+  DAISIE_ml_problems_report(verbose)
   if (out$conv != 0) {
     warning("Optimization has not converged. Try again with different initial values.")
     out2 <- out2err
@@ -189,6 +204,7 @@ DAISIE_ML_IW <- function(
   print_parameters_and_loglik(pars = MLpars1[1:5],
                               loglik = ML,
                               verbose = verbose,
+                              parnames = namepars,
                               type = 'island_ML')
   return(invisible(out2))
 }

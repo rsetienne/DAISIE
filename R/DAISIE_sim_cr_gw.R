@@ -15,8 +15,11 @@ DAISIE_sim_cr_gw <- function(total_time,
                                         hyper_pars,
                                         area_pars,
                                         verbose,
-                                        use_rcpp = FALSE) {
+                                        use_rcpp = FALSE,
+                                        dd_recolonization = FALSE,
+                                        record_events = FALSE) {
   island_replicates <- list()
+  records <- list()
   if (!is.numeric(num_guilds)) {
     stop("num_guilds must be numeric")
   }
@@ -35,10 +38,15 @@ DAISIE_sim_cr_gw <- function(total_time,
           nonoceanic_pars = nonoceanic_pars,
           hyper_pars = hyper_pars,
           area_pars = area_pars,
-          use_rcpp = use_rcpp
+          use_rcpp = use_rcpp,
+          dd_recolonization = dd_recolonization
         )
     }
     island_replicates[[rep]] <- full_list
+    if (record_events) {
+      records[[rep]] <- DAISIE_event_record(full_list,
+                                            mainland_n = guild_size)
+    }
     if (verbose == TRUE) {
       message("Island replicate ", rep)
     }
@@ -50,6 +58,10 @@ DAISIE_sim_cr_gw <- function(total_time,
     sample_freq = sample_freq,
     num_guilds = num_guilds,
     verbose = verbose)
+  if (record_events) {
+    island_replicates <- DAISIE_attach_event_records(island_replicates,
+                                                     records)
+  }
 
   return(island_replicates)
 }

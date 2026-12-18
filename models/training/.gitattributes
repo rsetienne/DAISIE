@@ -1,0 +1,5 @@
+# The scripts are run on a Linux cluster: keep their line endings as LF also when this repository is checked out on Windows.
+*.sh  text eol=lf
+*.py  text eol=lf
+*.R   text eol=lf
+*.md  text eol=lf
