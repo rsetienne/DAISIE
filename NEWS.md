@@ -1,3 +1,33 @@
+# DAISIE 5.5.9
+
+* The vignettes `demo_sim`, `demo_optimize`, `demo_CSvsIW` and `stac_key`
+are merged into one vignette, "Introduction to DAISIE"
+(`vignette("DAISIE_intro", package = "DAISIE")`), with a table of contents.
+It covers the island data (data table, datalist and `stac`), simulation
+(constant rates, diversity dependence, two types of clades, the
+time-dependent model and realized rates), maximum likelihood (including the
+D–E approach) and the comparison of clade-specific and island-wide
+diversity dependence for the *Eleutherodactylus* frogs. Errors in the old
+vignettes are corrected: the D–E example used
+`function_to_optimize = "DAISIE-DE"`, which is not an option, and so
+computed the standard likelihood (the option is `"DAISIE_DE"`); the
+island-wide simulation of the frogs overwrote the clade-specific one, so
+only one of them was plotted; the example of a higher rate of cladogenesis
+for the Darwin's finches used the same rate for both types and referred to
+replicate 15 of 10. The frogs are now simulated with 10 replicates, as the
+other examples, instead of 100, to keep the vignette fast.
+* `DAISIE_plot_island()` printed the number of species (`n=`) and of missing
+species (`m=`) of a clade so close together that they overlapped each other
+and the point of the clade; they are now printed in two lines above the
+point.
+* The vignette outputs (`vignettes/*.html` and `vignettes/*.R`) are no longer
+tracked; `R CMD build` makes them. The figures of the vignettes are in
+`vignettes/figures/`.
+* The README links to the new vignette, the FAQs and DAISIE_A.
+* Removed the unused files `doc/DAISIE_macOS.md` (the links to it in this
+file point to an earlier commit and keep working), `pics/Codecov.png`,
+`pics/TravisCI.png` and the empty `R/.gitignore`.
+
 # DAISIE 5.5.8
 
 * `TRAISIE_sim_CS()` lost species: when a mainland species colonized the

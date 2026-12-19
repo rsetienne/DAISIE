@@ -16,11 +16,11 @@ vignette: >
 #   knitr::knit("DAISIE_A.Rmd.orig", output = "DAISIE_A.Rmd")
 # because it needs a trained model that is not part of the package and a
 # maximum likelihood fit that takes more than an hour. The figures are saved
-# as DAISIE_A-*.png in the same folder.
+# as figures/DAISIE_A-*.png; commit them together with DAISIE_A.Rmd.
 knitr::opts_chunk$set(
   collapse = TRUE,
   comment = "#>",
-  fig.path = "DAISIE_A-",
+  fig.path = "figures/DAISIE_A-",
   fig.width = 7,
   fig.height = 4.5,
   dpi = 96,

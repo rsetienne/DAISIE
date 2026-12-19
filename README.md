@@ -11,9 +11,11 @@ DAISIE is an `R` package that simulates and computes the (maximum) likelihood of
 
 The model can be fitted to both empirical dated phylogenies and simulated data.
 
--   For an overview of the simulation functionality see [here](https://cran.r-project.org/package=DAISIE/vignettes/demo_sim.html).
--   Details and an overview of the maximum likelihood inference capabilities to estimate parameters see [here](https://cran.r-project.org/package=DAISIE/vignettes/demo_optimize.html).
--   For details on comparing between two diversity dependence models see [here](https://cran.r-project.org/package=DAISIE/vignettes/demo_CSvsIW.html).
+-   [Introduction to DAISIE](https://cran.r-project.org/package=DAISIE/vignettes/DAISIE_intro.html): preparing island data, simulating islands, estimating parameters by maximum likelihood, and comparing clade-specific and island-wide diversity dependence.
+-   [DAISIE FAQs](https://cran.r-project.org/package=DAISIE/vignettes/DAISIE_FAQs.html): answers to frequently asked questions.
+-   [DAISIE_A](https://cran.r-project.org/package=DAISIE/vignettes/DAISIE_A.html): the archipelago model.
+
+In R, `browseVignettes("DAISIE")` lists the vignettes of the installed version.
 
 The `DAISIE` package has a stable version on [CRAN](https://cran.r-project.org/package=DAISIE) and a development version on GitHub.
 

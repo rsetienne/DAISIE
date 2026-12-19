@@ -17,3 +17,5 @@ src/*.gcno
 **/Rplots.pdf
 Meta
 docs
+vignettes/*.html
+vignettes/*.R

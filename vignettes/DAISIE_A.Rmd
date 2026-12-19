@@ -73,7 +73,7 @@ divergence steps (*k* = 2). Time is in millions of years and the archipelago
 is 4 million years old.
 
 <div class="figure" style="text-align: center">
-<img src="DAISIE_A-layout-figure-1.png" alt="The layout n3_line_k2: three islands on a line, each reached from the mainland."  />
+<img src="figures/DAISIE_A-layout-figure-1.png" alt="The layout n3_line_k2: three islands on a line, each reached from the mainland."  />
 <p class="caption">The layout n3_line_k2: three islands on a line, each reached from the mainland.</p>
 </div>
 
@@ -118,7 +118,7 @@ DAISIE_A_plot_stt_islands(sims)
 ```
 
 <div class="figure" style="text-align: center">
-<img src="DAISIE_A-stt-1.png" alt="Species through time on each island in 20 simulated archipelagos: median (line), 50% and 95% ranges (shaded)."  />
+<img src="figures/DAISIE_A-stt-1.png" alt="Species through time on each island in 20 simulated archipelagos: median (line), 50% and 95% ranges (shaded)."  />
 <p class="caption">Species through time on each island in 20 simulated archipelagos: median (line), 50% and 95% ranges (shaded).</p>
 </div>
 
@@ -157,7 +157,7 @@ legend(3.8, max(colSums(composition)), rownames(composition),
 ```
 
 <div class="figure" style="text-align: center">
-<img src="DAISIE_A-composition-1.png" alt="The species on each island of the first simulated archipelago."  />
+<img src="figures/DAISIE_A-composition-1.png" alt="The species on each island of the first simulated archipelago."  />
 <p class="caption">The species on each island of the first simulated archipelago.</p>
 </div>
 
@@ -187,7 +187,7 @@ text(x0 + (0:2) * step, length(phy$tip.label) + 2.5, 1:3, cex = 0.8)
 ```
 
 <div class="figure" style="text-align: center">
-<img src="DAISIE_A-phylogeny-1.png" alt="The largest clade of the first simulated archipelago; the squares show on which of the islands 1, 2 and 3 each species occurs."  />
+<img src="figures/DAISIE_A-phylogeny-1.png" alt="The largest clade of the first simulated archipelago; the squares show on which of the islands 1, 2 and 3 each species occurs."  />
 <p class="caption">The largest clade of the first simulated archipelago; the squares show on which of the islands 1, 2 and 3 each species occurs.</p>
 </div>
 
@@ -311,7 +311,7 @@ plot(fit, per_time = TRUE, marks = list(true = true_rates))
 ```
 
 <div class="figure" style="text-align: center">
-<img src="DAISIE_A-nn-plot-1.png" alt="Posterior of the rates estimated by the neural network, per million years (K per clade and island), with the true values (red)."  />
+<img src="figures/DAISIE_A-nn-plot-1.png" alt="Posterior of the rates estimated by the neural network, per million years (K per clade and island), with the true values (red)."  />
 <p class="caption">Posterior of the rates estimated by the neural network, per million years (K per clade and island), with the true values (red).</p>
 </div>
 
@@ -327,7 +327,7 @@ plot(fit, which = "pairs", per_time = TRUE)
 ```
 
 <div class="figure" style="text-align: center">
-<img src="DAISIE_A-nn-pairs-1.png" alt="Posterior draws of the neural network (logarithmic axes, rates per million years)."  />
+<img src="figures/DAISIE_A-nn-pairs-1.png" alt="Posterior draws of the neural network (logarithmic axes, rates per million years)."  />
 <p class="caption">Posterior draws of the neural network (logarithmic axes, rates per million years).</p>
 </div>
 
@@ -385,7 +385,7 @@ plot(fit, per_time = TRUE,
 ```
 
 <div class="figure" style="text-align: center">
-<img src="DAISIE_A-compare-plot-1.png" alt="Posterior of the neural network with the true values (red) and the maximum likelihood estimates (blue)."  />
+<img src="figures/DAISIE_A-compare-plot-1.png" alt="Posterior of the neural network with the true values (red) and the maximum likelihood estimates (blue)."  />
 <p class="caption">Posterior of the neural network with the true values (red) and the maximum likelihood estimates (blue).</p>
 </div>
 
@@ -460,7 +460,7 @@ plot(fit_dd, per_time = TRUE, marks = list(true = c(true_rates, K = 15)))
 ```
 
 <div class="figure" style="text-align: center">
-<img src="DAISIE_A-dd-plot-1.png" alt="Posterior for the archipelago with diversity dependence (K = 15), with the true values (red)."  />
+<img src="figures/DAISIE_A-dd-plot-1.png" alt="Posterior for the archipelago with diversity dependence (K = 15), with the true values (red)."  />
 <p class="caption">Posterior for the archipelago with diversity dependence (K = 15), with the true values (red).</p>
 </div>
 

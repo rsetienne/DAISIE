@@ -73,9 +73,12 @@ DAISIE_plot_island <- function (island, island_age = NA) {
            col = (stac == 1) * 1 + (stac == 2) * 4 + (stac == 3) * 4 + (stac == 4) * 1 + (stac == 5) * 4,
            bg = (stac == 1) * 0 + (stac == 2) * 4 + (stac == 3) * 4 + (stac == 4) * 1 + (stac == 5) * 0,
            cex = 1.5)
-    graphics::text(position[i], ymax * (brts[1] / ymax + 0.035), labels = paste("n=", length(brts), sep = ""), cex = 0.6)
-    graphics::text(position[i], ymax * (brts[1] / ymax + 0.02), labels = paste("m=", island[[i]]$missing_species, sep = ""),
-         cex = 0.6)
+    # The number of species (n) and of missing species (m) in two lines
+    # above the point, so that they do not overlap each other or the point
+    graphics::text(position[i], brts[1],
+                   labels = paste0("n=", length(brts), "\nm=",
+                                   island[[i]]$missing_species),
+                   pos = 3, offset = 0.8, cex = 0.6)
     if (length(brts) > 1) {
       graphics::points(rep(position[i], length(brts) - 1), brts[-1], pch = 3, cex = 1)
       }

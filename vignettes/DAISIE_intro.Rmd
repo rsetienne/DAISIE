@@ -1,0 +1,772 @@
+---
+title: "Introduction to DAISIE"
+author: "Luis M. Valente, Albert B. Phillimore, Rampal S. Etienne"
+date: "`r trimws(format(Sys.Date(), '%e %B %Y'))`"
+output:
+  rmarkdown::html_vignette:
+    toc: true
+vignette: >
+  %\VignetteIndexEntry{Introduction to DAISIE}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>"
+)
+```
+
+DAISIE (Dynamic Assembly of Island biotas through Speciation, Immigration
+and Extinction) is a model of the colonization of an island from a mainland
+and of the speciation and extinction of the colonists on the island. This
+vignette shows how to prepare island data, simulate islands and estimate
+the parameters of the model by maximum likelihood. Two other vignettes
+cover more specific topics: `vignette("DAISIE_FAQs", package = "DAISIE")`
+answers frequently asked questions, and
+`vignette("DAISIE_A", package = "DAISIE")` introduces the archipelago model
+DAISIE_A.
+
+When you use DAISIE, please cite:
+
+* Valente LM, Phillimore AB, Etienne RS (2015) Equilibrium and
+  non-equilibrium dynamics simultaneously operate in the Galápagos islands.
+  *Ecology Letters* 18: 844–852.
+  [doi:10.1111/ele.12461](https://doi.org/10.1111/ele.12461)
+* for the island-wide model: Etienne RS, Haegeman B, Dugo-Cota Á, Vilà C,
+  Gonzalez-Voyer A, Valente L (2023) The phylogenetic limits to
+  diversity-dependent diversification. *Systematic Biology* 72: 433–445.
+  [doi:10.1093/sysbio/syac074](https://doi.org/10.1093/sysbio/syac074)
+
+```{r}
+library(DAISIE)
+```
+
+## Island data
+
+### The data table
+
+The data of an island are entered as a table (a data frame). As an example
+we use the birds of the Galápagos:
+
+```{r}
+data(Galapagos_datatable)
+```
+
+```{r echo = FALSE}
+# Spaces after the commas let the long lists of branching times wrap
+knitr::kable(transform(Galapagos_datatable,
+                       Branching_times = gsub(",", ", ", Branching_times)))
+```
+
+Each row of the table is an independent colonization of the island. The table
+has four columns, whose headers must be written exactly as here:
+
+* `Clade_name`: the name of the colonizing lineage (for example a clade code
+  or a genus name).
+* `Status`: one of the following:
+    * `Endemic`: an endemic species or an endemic clade (both anagenetic
+      species and radiations) with an approximately known time of
+      colonization.
+    * `Non_endemic`: a species that also occurs on the mainland, with a time
+      of colonization based on a phylogeny in which both island and
+      mainland populations were sampled.
+    * `Endemic_MaxAge` and `Non_endemic_MaxAge`: as `Endemic` and
+      `Non_endemic`, but the given time of colonization is only an upper
+      bound. DAISIE then assumes that colonization took place at any time
+      between this upper bound and the present, or the first branching time
+      of the clade if there is one. This applies, for example, when the
+      island population has not been sampled but the age of the species is
+      known. If the time of colonization is not known at all, give `NA` in
+      `Branching_times`; DAISIE then assumes that colonization took place at
+      any time since the emergence of the island.
+    * `Endemic_MaxAge_MinAge` and `Non_endemic_MaxAge_MinAge`: as the
+      previous, with also a lower bound for the time of colonization.
+    * `Endemic&Non_Endemic`: an endemic clade whose mainland ancestor has
+      colonized the island again. For remote islands this is expected to be
+      very rare.
+* `Missing_species`: the number of island species of the clade that are not
+  in the phylogeny (only for radiations).
+* `Branching_times`: the time of colonization (the stem age of the lineage),
+  followed by the branching times within the island if there are any,
+  separated by semicolons. If species within the radiation occur outside the
+  island (for example after back-colonization of the mainland), their
+  branching times should be left out, because the mainland pool is treated
+  as static. If branching times are unknown, do not replace them with `NA`;
+  add the corresponding number of species to `Missing_species` instead.
+
+The function `DAISIE_plot_island()` shows the data, with the times of
+colonization and the branching times (ticks) of each lineage; the dashed
+line is the age of the island:
+
+```{r fig.width=7, fig.height=7}
+DAISIE_plot_island(Galapagos_datatable, island_age = 4)
+```
+
+### The datalist
+
+Before the data can be analysed, the table must be converted into a DAISIE
+datalist with `DAISIE_dataprep()`. Here we assume that the Galápagos islands
+are four million years old (`island_age = 4`) and that the mainland pool
+holds 1000 species that can colonize them (`M = 1000`):
+
+```{r}
+Galapagos_datalist <- DAISIE_dataprep(
+  datatable = Galapagos_datatable,
+  island_age = 4,
+  M = 1000
+)
+```
+
+The stem ages of *Coccyzus* and *Pyrocephalus* are older than the island.
+`DAISIE_dataprep()` reports this and replaces them by (just under) the age of the island,
+as an upper bound to the time of colonization; with the status
+`Non_endemic_MaxAge` these species can have colonized the island at any time
+since its emergence. (A clade with status `Endemic` or `Non_endemic` and a
+stem age older than the island gets the corresponding `MaxAge` status.)
+`DAISIE_plot_island()` above prepared the data in the same way, which is why
+the same messages appeared there.
+
+Here all lineages follow the same macroevolutionary process. In a second
+datalist we allow the Darwin's finches to be a separate type of clade, with
+rates that can differ from those of the other clades
+(`number_clade_types = 2` and `list_type2_clades = "Finches"`). We set the
+proportion of species of the mainland pool that are of the type of the
+finches to 0.163 (`prop_type2_pool = 0.163`). If `prop_type2_pool` is not
+given, it is the proportion of the colonizations of the island that are of
+type 2 (1/8 = 0.125 here).
+
+```{r}
+Galapagos_datalist_2types <- DAISIE_dataprep(
+  datatable = Galapagos_datatable,
+  island_age = 4,
+  M = 1000,
+  number_clade_types = 2,
+  list_type2_clades = "Finches",
+  prop_type2_pool = 0.163
+)
+```
+
+Both datalists are also included in the package
+(`data(Galapagos_datalist)` and `data(Galapagos_datalist_2types)`). The
+first element of a datalist holds the age of the island and the number of
+mainland species that are not on the island; each following element holds
+one colonizing lineage, with its branching times, the number of missing
+species and the status of the clade, `stac`.
+
+### The status of a clade, `stac`
+
+`stac` ("status of the clade") tells the likelihood functions the
+endemicity of a clade and the kind of data that are available for it. It is
+set by `DAISIE_dataprep()` from the column `Status` of the table:
+
+```{r}
+data(stac_table)
+knitr::kable(stac_table)
+```
+
+## Simulating islands
+
+`DAISIE_sim_cr()` simulates islands with constant rates, from the emergence
+of the island until the present. The parameters `pars` are, in this order,
+the rate of cladogenesis λ^c^, the rate of extinction μ, the carrying
+capacity *K*′ (the maximum number of species of a clade), the rate of
+colonization γ and the rate of anagenesis λ^a^. The other arguments are the
+age of the island (`time`), the size of the mainland pool (`M`) and the
+number of islands to simulate (`replicates`).
+
+```{r}
+n_mainland_species <- 1000
+island_age <- 4
+```
+
+To shorten the run time of this vignette we simulate only a few replicates;
+increase `n_replicates` for more accurate results:
+
+```{r}
+n_replicates <- 10
+set.seed(42)
+```
+
+### Constant rates without diversity dependence
+
+```{r fig.width=7, fig.height=7}
+clado_rate <- 2.550687345 # cladogenesis rate
+ext_rate <- 2.683454548 # extinction rate
+clade_carr_cap <- Inf # clade-level carrying capacity
+imm_rate <- 0.00933207 # immigration rate
+ana_rate <- 1.010073119 # anagenesis rate
+
+island_replicates <- DAISIE_sim_cr(
+  time = island_age,
+  M = n_mainland_species,
+  pars = c(clado_rate, ext_rate, clade_carr_cap, imm_rate, ana_rate),
+  replicates = n_replicates,
+  plot_sims = FALSE,
+  verbose = FALSE
+)
+DAISIE_plot_sims(island_replicates = island_replicates)
+```
+
+`DAISIE_plot_sims()` shows the accumulation of all species, the endemic and
+the non-endemic species through time, with the 95% range of the total
+number of species across the replicates. The object `island_replicates`
+contains `r n_replicates` simulated islands in the format of DAISIE. Each of
+them can be viewed separately: `island_replicates[[1]]` is the first. It
+contains a table of the number of species through time and the branching
+times of each colonizing lineage that is present at the end of the
+simulation.
+
+### Diversity dependence
+
+With a carrying capacity *K*′ = 10, the rates of cladogenesis and
+colonization of a clade decline with its number of species:
+
+```{r fig.width=7, fig.height=7}
+clade_carr_cap <- 10.0 # clade-level carrying capacity
+
+island_replicates_K <- DAISIE_sim_cr(
+  time = island_age,
+  M = n_mainland_species,
+  pars = c(clado_rate, ext_rate, clade_carr_cap, imm_rate, ana_rate),
+  replicates = n_replicates,
+  plot_sims = FALSE,
+  verbose = FALSE
+)
+DAISIE_plot_sims(island_replicates_K)
+```
+
+### Two types of clades
+
+Two types of clades, for example the Darwin's finches with a higher rate of
+cladogenesis than the other clades, are simulated with ten parameters: the
+five parameters of type 1 followed by the five of type 2. The proportion of
+type 2 species in the mainland pool is set with `prop_type2_pool`:
+
+```{r fig.width=7, fig.height=7}
+clado_rate_1 <- 0.38 # cladogenesis rate
+ext_rate_1 <- 0.55 # extinction rate
+clade_carr_cap_1 <- Inf # clade-level carrying capacity
+imm_rate_1 <- 0.04 # immigration rate
+ana_rate_1 <- 1.10 # anagenesis rate
+
+clado_rate_2 <- 0.8 # cladogenesis rate
+ext_rate_2 <- ext_rate_1 # extinction rate
+clade_carr_cap_2 <- clade_carr_cap_1 # clade-level carrying capacity
+imm_rate_2 <- imm_rate_1 # immigration rate
+ana_rate_2 <- ana_rate_1 # anagenesis rate
+
+island_replicates_2types <- DAISIE_sim_cr(
+  time = island_age,
+  M = n_mainland_species,
+  pars = c(
+    clado_rate_1, ext_rate_1, clade_carr_cap_1, imm_rate_1, ana_rate_1,
+    clado_rate_2, ext_rate_2, clade_carr_cap_2, imm_rate_2, ana_rate_2
+  ),
+  replicates = n_replicates,
+  prop_type2_pool = 0.163,
+  plot_sims = FALSE,
+  verbose = FALSE
+)
+DAISIE_plot_sims(island_replicates_2types)
+```
+
+There are now three plots: all species, the species of type 1 and the
+species of type 2. Each replicate (for example
+`island_replicates_2types[[1]]`) contains the branching times and the
+species through time of all species and of each type.
+
+### Islands whose area changes through time
+
+In the time-dependent model (`DAISIE_sim_time_dep()`) the area of the island
+changes through time, and with it the rates. The area follows the ontogeny of
+the island, `"beta"` (the island emerges, grows to its maximum area and then
+erodes) or `"triangle"` (linear growth and decline), and/or a sinusoidal
+change of the sea level (`"sine"`). The shape is set with
+`create_area_pars()`: the maximum and current area, the time of the peak as a
+proportion of the total lifespan of the island (which must be longer than the
+simulated time), the amplitude and frequency of the sea-level oscillation, and
+the slope of the island. The cladogenesis rate is proportional to *A*^*d*^
+and the extinction rate to *A*^−*x*^, with the exponents *d* and *x* given by
+`create_hyper_pars()`, and the carrying capacity of a clade is *KA*, so that
+*K* is a density (per unit of area). Here the island is 10 million years old
+(`current_island_age`, the time since its emergence, which is the argument
+`time` of `DAISIE_sim_time_dep()`) and will disappear when it is 12 million
+years old (`total_island_age`). It reached its maximum area of 5000 km² 3.6
+million years after its emergence and has eroded to 1500 km² today:
+
+```{r}
+area_pars <- create_area_pars(
+  max_area = 5000,
+  current_area = 1500,
+  proportional_peak_t = 0.3,
+  total_island_age = 12,
+  sea_level_amplitude = 0,
+  sea_level_frequency = 0,
+  island_gradient_angle = 0
+)
+hyper_pars <- create_hyper_pars(d = 0.25, x = 0.15)
+current_island_age <- 10
+```
+
+`DAISIE_plot_area()` shows the area from the emergence of the island to the
+present:
+
+```{r fig.width=7, fig.height=4}
+DAISIE_plot_area(
+  current_island_age = current_island_age,
+  area_pars = area_pars,
+  island_ontogeny = "beta",
+  sea_level = "const"
+)
+```
+
+The simulation stores the events of each replicate (`record_events = TRUE`)
+for the realized rates below, and uses the faster C++ code
+(`use_rcpp = TRUE`):
+
+```{r fig.width=7, fig.height=7}
+set.seed(42)
+island_replicates_time <- DAISIE_sim_time_dep(
+  time = current_island_age,
+  M = n_mainland_species,
+  pars = c(0.1, 1.5, 0.02, 0.005, 0.3), # lambda^c, mu, K (per area), gamma, lambda^a
+  replicates = n_replicates,
+  area_pars = area_pars,
+  hyper_pars = hyper_pars,
+  island_ontogeny = "beta",
+  sea_level = "const",
+  plot_sims = FALSE,
+  verbose = FALSE,
+  record_events = TRUE,
+  use_rcpp = TRUE
+)
+DAISIE_plot_sims(island_replicates_time)
+```
+
+The number of species rises quickly while the island grows and then levels
+off: as the island erodes, cladogenesis slows down (its rate is proportional
+to *A*^*d*^, and the carrying capacity *KA* of the clades shrinks) and
+extinction speeds up (its rate is proportional to *A*^−*x*^).
+
+### Realized rates
+
+How fast did the simulated islands actually gain and lose species?
+`DAISIE_realized_rates()` estimates the realized per-lineage rates in a
+simulation made with `record_events = TRUE`. It counts the colonizations,
+cladogenesis, anagenesis and extinction events in time windows and divides
+each count by the time that the lineages at risk spent on the island in the
+window: the mainland species for colonization, the island species for
+cladogenesis and extinction, and the non-endemic species for anagenesis. For
+the same windows it gives the per-lineage rate of the model, integrated along
+the simulated history (the diversity of each clade and the island area
+through time), so that one can see how the realized rates scatter around the
+rates of the model, and how both change with the ontogeny of the island. Each
+window ends where the model expects 25 events (argument `n_min`), or earlier
+if the rate of the model changes by more than 10% within it (argument
+`max_change`); the windows are therefore long when there are few lineages and
+short when there are many, and the realized rate has a relative error of
+about 20%. With diversity dependence, the rates include the factor
+1 − *N*/(*KA*) of the realized diversity *N*, so the per-lineage
+cladogenesis rate falls as the island fills up and erodes. When an island is
+submerged (area 0, possible with sea-level change), the extinction rate jumps
+to its cutoff (argument `extcutoff`) and all species go extinct almost
+instantly; such a window contains many extinctions in a very short time, and
+the rate of the model, which is integrated up to the exact moment of
+submergence, accounts for them.
+
+```{r fig.width=7, fig.height=7}
+rates <- DAISIE_realized_rates(island_replicates_time)
+head(rates[rates$rate == "cladogenesis" & rates$replicate == 1, ])
+par(mfrow = c(2, 2), mar = c(4, 4.5, 2, 1))
+for (type in c("colonization", "cladogenesis", "anagenesis", "extinction")) {
+  r <- rates[rates$replicate == 1 & rates$rate == type & !is.na(rates$realized), ]
+  plot(r$time, r$realized, type = "n", xlim = c(current_island_age, 0),
+       ylim = c(0, 2 * max(c(r$realized, r$model))),
+       xlab = "Time before present", ylab = "Rate per lineage", main = type)
+  segments(r$time, r$lower, r$time, r$upper, col = "grey")
+  segments(r$time_start, r$model, r$time_end, r$model, col = "red", lwd = 2)
+  points(r$time, r$realized, pch = 16, cex = 0.6)
+}
+```
+
+The black points are the realized rates of the first replicate with their 95%
+confidence intervals (grey, columns `lower` and `upper`), the red lines the
+rates of the model in the same windows. The first windows are short, because
+the island grows quickly and the rates of the model change quickly; they
+contain few events, so their realized rates are very uncertain. Colonization
+and anagenesis have few events in total and therefore only one or two
+windows. `attr(rates, "windows")` summarizes the windows. Overlapping windows
+are obtained with `method = "sliding"`, and windows of a given width with
+argument `window`.
+
+The confidence intervals treat the events in a window as a Poisson process:
+if the per-lineage rate *r* is constant within the window, the number of
+events *n* has a Poisson distribution with mean *rE*, where *E* is the
+exposure (column `exposure`). The intervals are the exact (Garwood) 95%
+confidence intervals of this mean, divided by *E*: the lower bound is
+`qgamma(0.025, n) / E` (0 if *n* = 0) and the upper bound
+`qgamma(0.975, n + 1) / E`, the 2.5% and 97.5% quantiles of gamma
+distributions with shapes *n* and *n* + 1 and rate 1. If the rate changes
+within the window, *n*/*E* estimates its average over the lineages and the
+time they spent on the island, which is also how the rate of the model in
+the window is computed. The intervals are approximate, because the exposure
+itself depends on the events (an extinction, for example, ends the exposure
+of a lineage).
+
+The realized rates can also be compared with the rates of other parameters,
+for example the maximum likelihood estimates obtained from the species at the
+present (argument `model`, a data frame as returned by `DAISIE_ML()`, with
+one row for all replicates or one row per replicate). The rates of the
+estimates are then computed along the same simulated history, which shows how
+well the rates through time are recovered from the extant species:
+
+```{r eval = FALSE}
+estimates <- DAISIE_ML(
+  datalist = island_replicates_time[[1]],
+  initparsopt = c(0.1, 1.5, 0.02, 0.005, 0.3, 0.25, 0.15),
+  idparsopt = 1:7,
+  parsfix = NULL,
+  idparsfix = NULL,
+  island_ontogeny = "beta",
+  area_pars = area_pars,
+  ddmodel = 11
+)
+rates_estimates <- DAISIE_realized_rates(island_replicates_time,
+                                         model = estimates,
+                                         replicates = 1)
+```
+
+## Maximum likelihood
+
+### Settings
+
+`DAISIE_ML()` estimates the parameters of the model by maximum likelihood.
+The parameters are, in this order: (1) the rate of cladogenesis λ^c^, (2)
+the rate of extinction μ, (3) the carrying capacity *K*′ (the maximum number
+of species that a clade can attain on the island), (4) the rate of
+colonization γ and (5) the rate of anagenesis λ^a^. Rates are per species
+per unit of time: per island species for cladogenesis, extinction and
+anagenesis, and per mainland species for colonization. The most important
+arguments are:
+
+* `datalist`: the datalist.
+* `ddmodel`: the kind of diversity dependence:
+    * `ddmodel = 0` (default): no diversity dependence;
+    * `ddmodel = 1`: linear diversity dependence in the rate of cladogenesis;
+    * `ddmodel = 11`: linear diversity dependence in the rates of
+      cladogenesis and colonization;
+    * `ddmodel = 2`: exponential diversity dependence in the rate of
+      cladogenesis;
+    * `ddmodel = 21`: exponential diversity dependence in the rates of
+      cladogenesis and colonization.
+* `idparsopt`: the numbers of the parameters to estimate, for example
+  `idparsopt = 1:5` for all parameters, `idparsopt = c(1, 3, 4, 5)` for all
+  but the rate of extinction, and `idparsopt = c(2, 3, 4)` for all but
+  cladogenesis and anagenesis.
+* `initparsopt`: the initial values of these parameters for the
+  optimization.
+* `idparsfix`: the numbers of the parameters that are fixed (`NULL` if
+  there are none), and `parsfix` their values. For example, to start all
+  rates at 0.1 and fix *K*′ at 20, use `initparsopt = c(0.1, 0.1, 0.1, 0.1)`,
+  `idparsopt = c(1, 2, 4, 5)`, `parsfix = 20` and `idparsfix = 3`.
+
+There are many other options; see `?DAISIE_ML`. Optimization can end in a
+local optimum of the likelihood, in particular when many parameters are
+estimated. We therefore strongly recommend to try several sets of initial
+values for each model, and to run a second optimization that starts from
+the estimates of the first. The initial values used in this vignette may not
+be appropriate for your data. Initial values must also be feasible: a *K*′
+smaller than the number of species of a clade in the data, for example, has
+likelihood 0. The likelihoods of different models fitted to the same data
+can be compared with information criteria such as AIC and BIC.
+
+The optimizations below take minutes to hours and are therefore not run in
+this vignette.
+
+### The Galápagos birds
+
+To estimate all five parameters with linear diversity dependence in the
+rates of cladogenesis and colonization (`ddmodel = 11`), starting from
+λ^c^ = 2.5, μ = 2.7, *K*′ = 20, γ = 0.009 and λ^a^ = 1.01:
+
+```{r eval = FALSE}
+data(Galapagos_datalist)
+DAISIE_ML(
+  datalist = Galapagos_datalist,
+  initparsopt = c(2.5, 2.7, 20, 0.009, 1.01),
+  ddmodel = 11,
+  idparsopt = 1:5,
+  parsfix = NULL,
+  idparsfix = NULL
+)
+```
+
+`DAISIE_ML()` first prints the parameters that are estimated and fixed and
+the loglikelihood of the initial values, and at the end the maximum
+likelihood estimates and the maximum loglikelihood. It returns them as a
+data frame.
+
+Without diversity dependence (`ddmodel = 0`), *K*′ (parameter 3) is fixed
+at infinity:
+
+```{r eval = FALSE}
+DAISIE_ML(
+  datalist = Galapagos_datalist,
+  initparsopt = c(2.5, 2.7, 0.009, 1.01),
+  ddmodel = 0,
+  idparsopt = c(1, 2, 4, 5),
+  parsfix = Inf,
+  idparsfix = 3
+)
+```
+
+Without diversity dependence and without anagenesis, *K*′ and λ^a^
+(parameters 3 and 5) are fixed at infinity and 0:
+
+```{r eval = FALSE}
+DAISIE_ML(
+  datalist = Galapagos_datalist,
+  initparsopt = c(2.5, 2.7, 0.009),
+  ddmodel = 0,
+  idparsopt = c(1, 2, 4),
+  parsfix = c(Inf, 0),
+  idparsfix = c(3, 5)
+)
+```
+
+### The Galápagos birds with two types of clades
+
+With two types of clades (`Galapagos_datalist_2types`), the parameters of
+type 2 follow those of type 1 in the same order: (6) λ^c^, (7) μ, (8)
+*K*′, (9) γ and (10) λ^a^ of type 2. Parameter 11 is the proportion of
+type 2 species in the mainland pool. Parameters of type 2 that are equal to
+those of type 1 are given in `idparsnoshift`. To let the finches have their
+own rate of cladogenesis, with linear diversity dependence and the
+proportion of type 2 species fixed at 0.163:
+
+```{r eval = FALSE}
+data(Galapagos_datalist_2types)
+DAISIE_ML(
+  datalist = Galapagos_datalist_2types,
+  initparsopt = c(0.38, 0.55, 20, 0.004, 1.1, 2.28),
+  ddmodel = 11,
+  idparsopt = 1:6,
+  parsfix = 0.163,
+  idparsfix = 11,
+  idparsnoshift = c(7, 8, 9, 10)
+)
+```
+
+and to let them have their own rates of cladogenesis and extinction,
+without diversity dependence:
+
+```{r eval = FALSE}
+DAISIE_ML(
+  datalist = Galapagos_datalist_2types,
+  initparsopt = c(0.38, 0.55, 0.004, 1.1, 2.28, 2),
+  ddmodel = 0,
+  idparsopt = c(1, 2, 4, 5, 6, 7),
+  parsfix = c(Inf, 0.163),
+  idparsfix = c(3, 11),
+  idparsnoshift = c(8, 9, 10)
+)
+```
+
+### The D–E approach
+
+Without diversity dependence, the likelihood can also be computed with the
+D–E approach (`function_to_optimize = "DAISIE_DE"` in the argument
+`CS_version` of `DAISIE_ML()` and `DAISIE_loglik_CS()`). It gives the same
+likelihood as the standard approach, but is faster. It also allows
+ρ-sampling (`sampling = "rho"`: a sampling fraction is known) besides
+*n*-sampling (`sampling = "n"`: the number of missing species is known); the
+standard approach always uses *n*-sampling. For the Galápagos birds, with
+λ^c^ = 2.5, μ = 2.7, γ = 0.009 and λ^a^ = 0.01:
+
+```{r}
+pars1 <- c(2.5, 2.7, Inf, 0.009, 0.01)
+pars2 <- c(100, 0, 0, 0) # lx, ddmodel, cond, verbose
+DAISIE_loglik_CS(
+  pars1 = pars1,
+  pars2 = pars2,
+  datalist = Galapagos_datalist,
+  CS_version = list(model = 1, function_to_optimize = "DAISIE_DE",
+                    sampling = "rho")
+)
+DAISIE_loglik_CS(
+  pars1 = pars1,
+  pars2 = pars2,
+  datalist = Galapagos_datalist,
+  CS_version = list(model = 1, function_to_optimize = "DAISIE",
+                    sampling = "n")
+)
+```
+
+The two loglikelihoods are equal here, because the Galápagos datalist has
+no missing species.
+
+## Clade-specific and island-wide diversity dependence
+
+### The *Eleutherodactylus* frogs of Hispaniola
+
+The frogs of the genus *Eleutherodactylus* on Hispaniola (Etienne et al.
+2023) are 65 extant species that are the result of five independent
+colonizations of the island. The times of colonization and the branching
+times were taken from the dated phylogeny of Dugo-Cota et al. (2019,
+*Ecology Letters* 22: 884–893):
+
+```{r}
+data(frogs_datatable)
+```
+
+```{r echo = FALSE}
+knitr::kable(transform(frogs_datatable,
+                       Branching_times = gsub(",", ", ", Branching_times)))
+```
+
+We assume that Hispaniola is 30 million years old and that the mainland
+pool holds 300 species:
+
+```{r}
+frogs_datalist <- DAISIE_dataprep(
+  datatable = frogs_datatable,
+  island_age = 30,
+  M = 300
+)
+```
+
+The datalist is also included in the package (`data(frogs_datalist)`).
+
+```{r fig.width=7, fig.height=5}
+DAISIE_plot_island(frogs_datalist)
+```
+
+### Models
+
+We fit five models to these data:
+
+* **DI**: no diversity dependence (*K*′ = ∞).
+* **CS**: clade-specific diversity dependence: *K*′ is the maximum number
+  of species of each clade.
+* **CS_no_ana**: as CS, without anagenesis (the CS model of Etienne et al.
+  2023).
+* **IW**: island-wide diversity dependence: *K*′ is the maximum number of
+  species on the island, across all clades.
+* **IW_no_ana**: as IW, without anagenesis (the IW model of Etienne et al.
+  2023).
+
+The CS models are fitted with `DAISIE_ML()`, the IW models with
+`DAISIE_ML_IW()`. The initial values below are close to the estimates of
+Etienne et al. (2023). The IW models need much memory and a long run time;
+we recommend to fit them on a cluster. The CS models can be fitted on a
+laptop.
+
+The DI model has four parameters (λ^c^, μ, γ and λ^a^); *K*′ is fixed at
+infinity:
+
+```{r eval = FALSE}
+DAISIE_ML(
+  datalist = frogs_datalist,
+  initparsopt = c(0.18, 0.03, 0.0006, 2),
+  idparsopt = c(1, 2, 4, 5),
+  ddmodel = 0,
+  parsfix = Inf,
+  idparsfix = 3
+)
+```
+
+which gives
+
+```{r echo = FALSE}
+readRDS(system.file("extdata", "frog_M1_ML.rds", package = "DAISIE",
+                    mustWork = TRUE))
+```
+
+The CS model has five parameters:
+
+```{r eval = FALSE}
+DAISIE_ML(
+  datalist = frogs_datalist,
+  initparsopt = c(0.44, 0.11, 36.44, 0.0007, 2),
+  idparsopt = 1:5,
+  ddmodel = 11,
+  parsfix = NULL,
+  idparsfix = NULL
+)
+```
+
+The CS_no_ana model has four; λ^a^ is fixed at 0:
+
+```{r eval = FALSE}
+DAISIE_ML(
+  datalist = frogs_datalist,
+  initparsopt = c(0.44, 0.11, 36.44, 0.0007),
+  idparsopt = 1:4,
+  ddmodel = 11,
+  parsfix = 0,
+  idparsfix = 5
+)
+```
+
+The IW model has five parameters:
+
+```{r eval = FALSE}
+DAISIE_ML_IW(
+  datalist = frogs_datalist,
+  initparsopt = c(0.41, 0.17, 131.7, 0.0012, 2),
+  idparsopt = 1:5,
+  ddmodel = 11,
+  parsfix = NULL,
+  idparsfix = NULL
+)
+```
+
+and the IW_no_ana model four:
+
+```{r eval = FALSE}
+DAISIE_ML_IW(
+  datalist = frogs_datalist,
+  initparsopt = c(0.40, 0.17, 131.83, 0.0012),
+  idparsopt = 1:4,
+  ddmodel = 11,
+  parsfix = 0,
+  idparsfix = 5
+)
+```
+
+### Simulating under the fitted models
+
+`DAISIE_sim_cr()` simulates both models: `divdepmodel = "CS"` for
+clade-specific and `divdepmodel = "IW"` for island-wide diversity
+dependence. With the parameters of the CS_no_ana and IW_no_ana models, for
+30 million years:
+
+```{r fig.width=7, fig.height=7}
+set.seed(1)
+frogs_sims_CS <- DAISIE_sim_cr(
+  time = 30,
+  M = 300,
+  pars = c(0.44, 0.11, 36.44, 0.0007, 0),
+  divdepmodel = "CS",
+  replicates = n_replicates,
+  plot_sims = FALSE,
+  verbose = FALSE
+)
+DAISIE_plot_sims(frogs_sims_CS)
+```
+
+```{r fig.width=7, fig.height=7}
+set.seed(1)
+frogs_sims_IW <- DAISIE_sim_cr(
+  time = 30,
+  M = 300,
+  pars = c(0.40, 0.17, 131.83, 0.0012, 0),
+  divdepmodel = "IW",
+  replicates = n_replicates,
+  plot_sims = FALSE,
+  verbose = FALSE
+)
+DAISIE_plot_sims(frogs_sims_IW)
+```
