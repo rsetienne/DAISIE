@@ -26,9 +26,11 @@ DAISIE model, \code{2} for multi-rate DAISIE, or \code{0} for IW test
 model}
 
 \item{function_to_optimize}{likelihood function that must be optimized in ML,
-either 'DAISIE', 'DAISIE_approx', or 'DAISIE_DE'}
+either 'DAISIE', 'DAISIE_approx', or 'DAISIE_DE'; other values give an
+error}
 
-\item{sampling}{sampling method, either 'n' or 'rho'}
+\item{sampling}{sampling method, either 'n' or 'rho'; other values give an
+error}
 
 \item{n_method}{method for n-sampling of clades with missing species when
 function_to_optimize = 'DAISIE_DE': 'power_series' (default), 'cauchy',

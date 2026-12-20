@@ -64,9 +64,12 @@ contain more elements:
    optimized. Options are:
   \code{"DAISIE"}, default, the full DAISIE loglikelihood
   \code{"DAISIE_approx"}, an approximate loglikelihood
-  \code{"DAISIE_DE"}, an exact loglikelkhood for K = Inf based on the D-E
-  approach}
-  \item{sampling}, choice between 'n' (n-sampling) and 'rho' (rho-sampling).
+  \code{"DAISIE_DE"}, an exact loglikelihood for K = Inf based on the D-E
+  approach. Other values give an error. The shift model
+  (\code{DAISIE_SR_ML_CS()}) is only available with \code{"DAISIE"}, the
+  time-dependent model not with \code{"DAISIE_DE"}.}
+  \item{sampling}, choice between 'n' (n-sampling, default) and 'rho'
+  (rho-sampling); other values give an error.
   This choice only has effect when function_to_optimize is DAISIE_DE; for
   the others sampling is always n-sampling.
   \item{n_method}, only for function_to_optimize = 'DAISIE_DE' with

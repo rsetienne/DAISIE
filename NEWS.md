@@ -1,3 +1,22 @@
+# DAISIE 5.5.10
+
+* A misspelt `function_to_optimize` or `sampling` in `CS_version` was
+ignored without a warning: `function_to_optimize = "DAISIE-DE"` (as in the
+old optimization vignette) computed the standard DAISIE likelihood, and
+`sampling = "Rho"` gave n-sampling. `DAISIE_loglik_CS()`,
+`DAISIE_ML()`/`DAISIE_ML_CS()`, `DAISIE_MW_ML()`, `DAISIE_SR_ML_CS()` and
+`create_CS_version()` now stop with an error unless `function_to_optimize`
+is `"DAISIE"`, `"DAISIE_approx"` or `"DAISIE_DE"` and `sampling` is `"n"` or
+`"rho"`. `DAISIE_SR_ML_CS()` also stops for `"DAISIE_approx"` and
+`"DAISIE_DE"`, which the shift model does not compute (it computed the
+standard likelihood instead). `DAISIE_DE_loglik_CS()` likewise stops unless
+its argument `sampling` is `"n"` or `"rho"`.
+* `DAISIE_loglik_CS()` and `DAISIE_ML()` with
+`function_to_optimize = "DAISIE_DE"` and no `sampling` in `CS_version`
+stopped with "missing value where TRUE/FALSE needed"; they now use
+n-sampling, the default of `create_CS_version()`.
+* `/doc/` (made by `devtools::build_vignettes()`) is added to `.gitignore`.
+
 # DAISIE 5.5.9
 
 * The vignettes `demo_sim`, `demo_optimize`, `demo_CSvsIW` and `stac_key`

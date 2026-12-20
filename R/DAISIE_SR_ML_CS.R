@@ -387,6 +387,14 @@ DAISIE_SR_ML_CS <- DAISIE_SR_ML <- function(
     warning("This version of CS is not yet implemented")
     return(out2err)
   }
+  check_CS_version(CS_version)
+  if (is.list(CS_version) && !is.null(CS_version$function_to_optimize) &&
+      CS_version$function_to_optimize != "DAISIE") {
+    stop(
+      "The shift model is only available with ",
+      "CS_version$function_to_optimize = \"DAISIE\"."
+    )
+  }
   if (sum(missnumspec) > (res - 1)) {
     warning("The number of missing species is too large relative to the resolution of the ODE.")
     return(out2err)

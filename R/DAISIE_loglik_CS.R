@@ -1267,9 +1267,11 @@ DAISIE_loglik_CS_plan <- function(
     abstolint = 1E-16,
     reltolint = 1E-10) {
 
+  check_CS_version(CS_version)
   if (length(CS_version) > 1) {
     if (length(CS_version$function_to_optimize) > 0) {
       if( CS_version$function_to_optimize == 'DAISIE_DE') {
+        sampling <- CS_version_sampling(CS_version)
         return(DAISIE_DE_loglik_CS_plan(pars1 = pars1,
                                         pars2 = pars2,
                                         datalist = datalist,
@@ -1277,9 +1279,9 @@ DAISIE_loglik_CS_plan <- function(
                                         abstolint = abstolint,
                                         reltolint = reltolint,
                                         equal_extinction = TRUE,
-                                        sampling = CS_version$sampling,
+                                        sampling = sampling,
                                         n_method = DAISIE_DE_n_method(
-                                          sampling = CS_version$sampling,
+                                          sampling = sampling,
                                           n_method = CS_version$n_method)))
       }
     }

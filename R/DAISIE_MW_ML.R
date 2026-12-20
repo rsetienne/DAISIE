@@ -380,6 +380,7 @@ DAISIE_MW_ML <- function(
 )
 {
   verbose <- DAISIE_verbose_level(verbose)
+  check_CS_version(CS_version)
   distance_dep_options1 <- distance_dep_options1_fun()
   numpars <- 10 + is.element(distance_dep,distance_dep_options1) + 2 * (distance_dep == 'sigmoidal_col_ana')
   if(numpars == 11)

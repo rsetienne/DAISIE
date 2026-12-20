@@ -19,3 +19,4 @@ Meta
 docs
 vignettes/*.html
 vignettes/*.R
+/doc/

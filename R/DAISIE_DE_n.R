@@ -268,7 +268,8 @@ DAISIE_DE_n <- function(DAISIE_DE_function,
 #'   \code{NA} when \code{sampling = "rho"} (the method is then not used),
 #'   and otherwise \code{n_method}, checked against the available methods,
 #'   with \code{NULL} or \code{NA} meaning the default
-#'   \code{"power_series"}.
+#'   \code{"power_series"}. Stops if \code{sampling} is not \code{"n"} or
+#'   \code{"rho"} (any other value gave n-sampling up to version 5.5.9).
 #' @param sampling \code{"n"} or \code{"rho"}.
 #' @param n_method \code{"power_series"}, \code{"cauchy"}, \code{"central"},
 #'   \code{"forward"}, \code{NA} or \code{NULL}.
@@ -276,6 +277,9 @@ DAISIE_DE_n <- function(DAISIE_DE_function,
 #' @keywords internal
 #' @noRd
 DAISIE_DE_n_method <- function(sampling, n_method = NULL) {
+  if (!is_one_of(sampling, c("n", "rho"))) {
+    stop("sampling must be \"n\" or \"rho\", not ", deparse(sampling), ".")
+  }
   if (identical(sampling, "rho")) {
     return(NA_character_)
   }

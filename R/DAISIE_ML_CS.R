@@ -215,6 +215,7 @@ DAISIE_ML_CS <- DAISIE_ML <- function(
     max_steps = NULL) {
 
   verbose <- DAISIE_verbose_level(verbose)
+  check_CS_version(CS_version)
   old_max_steps <- DAISIE_ml_set_max_steps(max_steps)
   if (!is.null(old_max_steps)) {
     on.exit(DAISIE_CS_max_steps(old_max_steps), add = TRUE)

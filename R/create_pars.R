@@ -183,8 +183,10 @@ create_trait_pars_2K <- function(trans_rate,
 #' DAISIE model, \code{2} for multi-rate DAISIE, or \code{0} for IW test
 #' model
 #' @param function_to_optimize likelihood function that must be optimized in ML,
-#'  either 'DAISIE', 'DAISIE_approx', or 'DAISIE_DE'
-#' @param sampling sampling method, either 'n' or 'rho'
+#'  either 'DAISIE', 'DAISIE_approx', or 'DAISIE_DE'; other values give an
+#'  error
+#' @param sampling sampling method, either 'n' or 'rho'; other values give an
+#'  error
 #' @param n_method method for n-sampling of clades with missing species when
 #'  function_to_optimize = 'DAISIE_DE': 'power_series' (default), 'cauchy',
 #'  'central' or 'forward'; see \code{\link{DAISIE_DE_loglik_CS}}. Only
@@ -251,6 +253,8 @@ create_CS_version <- function(model = 1,
                               n_cores = 1,
                               dd_recolonization = FALSE) {
   check_dd_recolonization(dd_recolonization)
+  check_CS_version(list(function_to_optimize = function_to_optimize,
+                        sampling = sampling))
 
   if (model != 1 && model != 2 && model != 3) {
     stop("model must be either 1, 2 or 3")

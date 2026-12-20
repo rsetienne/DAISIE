@@ -13,7 +13,7 @@ DAISIE_DE_loglik_all_choosepar <- function(trparsopt,
                                            abstolint = 1E-15,
                                            reltolint = 1E-15,
                                            equal_extinction = TRUE) {
-  sampling <- CS_version$sampling
+  sampling <- CS_version_sampling(CS_version)
   n_method <- DAISIE_DE_n_method(sampling = sampling,
                                  n_method = CS_version$n_method)
   if (sum(idparsnoshift == (6:10)) != 5) {
